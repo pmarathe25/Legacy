@@ -705,6 +705,10 @@ pub enum CoreRunEvent {
         at_millis: u128,
         events: Vec<game_autowork::requests::Event>,
     },
+    ThermalInjuries {
+        at_millis: u128,
+        events: Vec<game_environment::thermal::Injury>,
+    },
     Arrivals(CoreArrivals),
     Deferred(Vec<u64>),
     Work(game_lot_runtime::EarlyWorkEvents),
@@ -4198,6 +4202,12 @@ impl CoreHost {
                 run.events.push(CoreRunEvent::WorkRequestExpiry {
                     at_millis: self.core.simulated_millis(),
                     events: elapsed.work_request_expiries,
+                });
+            }
+            if !elapsed.thermal_injuries.is_empty() {
+                run.events.push(CoreRunEvent::ThermalInjuries {
+                    at_millis: self.core.simulated_millis(),
+                    events: elapsed.thermal_injuries,
                 });
             }
             if run.record_pastimes(elapsed.pastimes) {

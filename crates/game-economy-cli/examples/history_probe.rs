@@ -182,6 +182,13 @@ fn run_steps(
                     }))?;
                     ("work_request_expiry", events.len())
                 }
+                CoreRunEvent::ThermalInjuries { at_millis, events } => {
+                    write_line(&mut writer, &json!({
+                        "kind":"thermal_injuries", "step":step,
+                        "at_millis":at_millis, "events":events
+                    }))?;
+                    ("thermal_injuries", events.len())
+                }
                 CoreRunEvent::Meetings(rows) => ("meetings", rows.len()),
                 CoreRunEvent::ElapsedEncounters {
                     meetings,

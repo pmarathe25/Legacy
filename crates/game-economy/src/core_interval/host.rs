@@ -51,6 +51,7 @@ mod scheduler;
 mod shared_work;
 mod site_lifecycle;
 mod sites;
+mod temperature;
 mod skills;
 mod social;
 mod soil_amendment;
@@ -1195,6 +1196,14 @@ impl CoreHost {
                 })?;
             }
             crate::environment::validate(environment.as_ref(), &view, &goods)?;
+            if let Some(hardiness) = environment.as_ref()
+                .and_then(|owner| owner.thermal.as_ref())
+                .and_then(|thermal| thermal.hardiness)
+                && family.as_ref().and_then(|family| family.traits.as_ref())
+                    .is_none_or(|catalog| catalog.loci.iter().all(|row| row.id != hardiness.locus))
+            {
+                return Err("unknown inherited thermal hardiness locus".into());
+            }
             let now = core.simulated_millis();
             if let Some(owner) = &environment
                 && let Some(active) = owner.seasonal_storage_at(now)

@@ -7603,6 +7603,7 @@ fn boundary_cultivation_uses_real_seeds_grows_and_harvests_after_reload() {
                     harvest_allowed: harvest,
                 };
                 seasonal.environment = Some(game_environment::Environment {
+                    thermal: None,
                     clothing: vec![],
                     clothing_choices: vec![],
                     exposure_period_millis: None,
@@ -7638,6 +7639,7 @@ fn boundary_cultivation_uses_real_seeds_grows_and_harvests_after_reload() {
                 exposure.core.people.truncate(2);
                 exposure.agriculture = None;
                 exposure.environment = Some(game_environment::Environment {
+                    thermal: None,
                     clothing: vec![],
                     clothing_choices: vec![],
                     exposure_period_millis: None,
@@ -9002,6 +9004,7 @@ fn core_host_cultivation_benchmark() {
             }
         }),
         environment: exposure.then(|| game_environment::Environment {
+            thermal: None,
             clothing: vec![],
             clothing_choices: vec![],
             exposure_period_millis: None,

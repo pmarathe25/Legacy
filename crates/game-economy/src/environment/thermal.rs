@@ -1,0 +1,178 @@
+//! Match voluntary protection choices to physical shelter and personal custody.
+use super::*;
+use game_environment::thermal::{Body, Exposure, Injury};
+use std::cmp::Reverse;
+
+pub struct ThermalProgress {
+    pub bodies: Vec<Body>,
+    pub injuries: Vec<Injury>,
+    pub casualties: Vec<u64>,
+}
+
+struct Sample {
+    region: u64,
+    previous: Option<Body>,
+    outside: Exposure,
+    inside: Exposure,
+    seeks_shelter: bool,
+}
+
+pub fn apply_thermal(
+    environment: &Environment,
+    view: &View,
+    travel: Option<&Travel>,
+    people: &mut [Person],
+    tick: u64,
+    sample_millis: u128,
+    tolerance: &HashMap<u64, u32>,
+) -> Option<ThermalProgress> {
+    let thermal = environment.thermal.as_ref()?;
+    let period = environment
+        .exposure_period_millis
+        .expect("validated elapsed climate");
+    let cycle = sample_millis / u128::from(period);
+    let season = environment
+        .season_at(sample_millis, tick)
+        .map(|season| season.name.as_str());
+    let climates: HashMap<_, _> = environment
+        .regions
+        .par_iter()
+        .filter_map(|hazard| Some((hazard.region, thermal.climate(hazard.region, season)?)))
+        .collect();
+    let journeys: HashMap<_, _> = travel
+        .map_or(&[][..], |owner| owner.journeys.as_slice())
+        .par_iter()
+        .map(|journey| (journey.person, journey.source))
+        .collect();
+    let samples: Vec<_> = people
+        .par_iter()
+        .map(|person| {
+            if person.health == 0 {
+                return None;
+            }
+            let region = person
+                .region
+                .or_else(|| journeys.get(&person.id).copied())?;
+            let previous = thermal.body(person.id);
+            let wetness = previous.map_or(0, |body| body.wetness);
+            let climate = climates.get(&region).copied();
+            if climate.is_none() && previous.is_none() {
+                return None;
+            }
+            let outside = thermal.conditions(climate, wetness, false);
+            let inside = thermal.conditions(climate, wetness, true);
+            let seeks_shelter = person.region.is_some()
+                && climate.is_some()
+                && thermal.wants_shelter(person.id, outside, inside);
+            Some(Sample {
+                region,
+                previous,
+                outside,
+                inside,
+                seeks_shelter,
+            })
+        })
+        .collect();
+    let mut seekers: Vec<_> = people
+        .par_iter()
+        .zip(&samples)
+        .filter_map(|(person, sample)| {
+            let sample = sample.as_ref().filter(|sample| sample.seeks_shelter)?;
+            Some((sample.region, person.id))
+        })
+        .collect();
+    seekers.par_sort_unstable();
+    let capacity: HashMap<_, _> = environment
+        .regions
+        .par_iter()
+        .filter_map(|hazard| {
+            let first = seekers.partition_point(|row| row.0 < hazard.region);
+            let last = seekers.partition_point(|row| row.0 <= hazard.region);
+            let count = last - first;
+            let capacity = shelter_capacity(hazard, view, count);
+            (capacity > 0).then_some((hazard.region, (first, count, capacity)))
+        })
+        .collect();
+    let rows: Vec<_> = people
+        .par_iter_mut()
+        .zip(samples)
+        .filter_map(|(person, sample)| {
+            let sample = sample?;
+            let good_stock = view.container(Place::Person(person.id));
+            let sheltered = sample.seeks_shelter
+                && capacity
+                    .get(&sample.region)
+                    .is_some_and(|&(first, count, capacity)| {
+                        let Ok(index) = seekers.binary_search(&(sample.region, person.id)) else {
+                            return false;
+                        };
+                        let first_in_line = (cycle % count as u128) as usize;
+                        (index - first + count - first_in_line) % count < capacity
+                    });
+            let exposure = if sheltered {
+                sample.inside
+            } else {
+                sample.outside
+            };
+            let first_choice = environment
+                .clothing_choices
+                .partition_point(|row| row.person < person.id);
+            let garment = environment.clothing_choices[first_choice..]
+                .iter()
+                .take_while(|row| row.person == person.id)
+                .filter_map(|choice| {
+                    if !good_stock.is_some_and(|holder| holder.quantity(choice.good) > 0) {
+                        return None;
+                    }
+                    let garment = environment
+                        .clothing
+                        .binary_search_by_key(&choice.good, |row| row.good)
+                        .ok()
+                        .map(|i| environment.clothing[i])?;
+                    let target = thermal.with_garment(exposure, garment.insulation);
+                    let benefit = i128::from(exposure.target_millicelsius.unsigned_abs())
+                        - i128::from(target.unsigned_abs());
+                    let score = benefit * i128::from(choice.protection_weight)
+                        + i128::from(person.hunger) * i128::from(choice.hunger_weight)
+                        - i128::from(choice.effort);
+                    (person.controlled || score > 0).then_some((
+                        score,
+                        Reverse(choice.good),
+                        target,
+                    ))
+                })
+                .max();
+            let target = garment.map_or(exposure.target_millicelsius, |row| row.2);
+            let current = sample.previous.map_or(0, |body| body.offset_millicelsius);
+            let offset = thermal.drift(current, target);
+            let damage = thermal.injury(offset, tolerance.get(&person.id).copied().unwrap_or(0));
+            let damage = damage.min(person.health);
+            person.health -= damage;
+            let body = Body {
+                person: person.id,
+                offset_millicelsius: offset,
+                wetness: exposure.wetness,
+                garment: garment.map(|row| row.1.0),
+                sheltered,
+            };
+            let injury = (damage > 0).then_some(Injury {
+                person: person.id,
+                region: sample.region,
+                core_offset_millicelsius: offset,
+                wetness: body.wetness,
+                garment: body.garment,
+                sheltered,
+                damage,
+            });
+            let death = (person.health == 0).then_some(person.id);
+            let retain_body =
+                offset != 0 || body.wetness != 0 || body.garment.is_some() || sheltered;
+            Some((retain_body.then_some(body), injury, death))
+        })
+        .collect();
+    Some(ThermalProgress {
+        bodies: rows.par_iter().filter_map(|row| row.0).collect(),
+        injuries: rows.par_iter().filter_map(|row| row.1).collect(),
+        casualties: rows.par_iter().filter_map(|row| row.2).collect(),
+    })
+}

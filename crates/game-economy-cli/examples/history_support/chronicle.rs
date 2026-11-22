@@ -699,6 +699,13 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
             "refused" => "animal handling attempts refused",
             _ => return None,
         },
+        ("thermal_injuries", _) => {
+            if row["core_offset_millicelsius"].as_i64()? < 0 {
+                "cold injuries"
+            } else {
+                "heat injuries"
+            }
+        }
         ("elapsed_hunting", _) => "successful hunts with physical yield",
         ("elapsed_animal_products", _) => match row["outcome"].as_str()? {
             "collected" => "renewable animal products collected",

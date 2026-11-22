@@ -718,6 +718,8 @@ struct EnvironmentConfig {
     clothing: Vec<ClothingConfig>,
     #[serde(default)]
     clothing_choices: Vec<ClothingChoiceConfig>,
+    #[serde(default)]
+    thermal: Option<game_economy::Thermal>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -815,6 +817,7 @@ fn resolve_environment(
         exposure_period_millis: config.exposure_period_millis,
         season_unit_millis: config.season_unit_millis,
         seasons: config.seasons,
+        thermal: config.thermal,
     })
 }
 #[derive(Deserialize)]

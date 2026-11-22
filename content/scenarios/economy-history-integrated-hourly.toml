@@ -648,7 +648,11 @@ review_partnerships = true
 # The named loci carry the founders' existing courtship and work-vigor variation.
 [family.traits]
 mate_desire_locus = 11
-loci = [{ id = 11, name = "courtship-drive", default_alleles = [500, 500] }, { id = 27, name = "work-vigor", default_alleles = [500, 500] }]
+loci = [
+    { id = 11, name = "courtship-drive", default_alleles = [500, 500] },
+    { id = 27, name = "work-vigor", default_alleles = [500, 500] },
+    { id = 34, name = "thermal-hardiness", default_alleles = [500, 500] },
+]
 
 [family.familiarity]
 default_learning = { before_age = 52560, visits = 3 }
@@ -2174,6 +2178,27 @@ clothing = [{ good = "quilted-coat", insulation = 1 }]
 clothing_choices = [
     { person = 1, good = "quilted-coat", protection_weight = 1 },
     { person = 2, good = "quilted-coat", protection_weight = -1 },
+]
+[environment.thermal]
+neutral_celsius = 20
+coupling_millicelsius_per_degree = 24
+approach_millicelsius = 120
+tolerance_millicelsius = 500
+injury_step_millicelsius = 100
+clothing_millicelsius_per_unit = 90
+wet_cooling_millicelsius = 150
+drying_per_sample = 120
+hardiness = { locus = 34, maximum_additional_tolerance_millicelsius = 200 }
+climates = [
+    { region = 1, ambient_celsius = 19 },
+    { region = 2, ambient_celsius = 25, shelter_buffer_celsius = 4 },
+    { region = 1, season = "cold season", ambient_celsius = 8, wetting_per_sample = 80, shelter_buffer_celsius = 5 },
+    { region = 2, season = "cold season", ambient_celsius = 3, wetting_per_sample = 150, shelter_buffer_celsius = 7 },
+]
+shelter_choices = [
+    { person = 1, protection_weight = 1 },
+    { person = 7, protection_weight = -1 },
+    { person = 49, protection_weight = 1 },
 ]
 [[environment.regions]]
 region = 1

@@ -1,0 +1,98 @@
+# Rain, carried coats, and a voluntary sheltered spot in two climates.
+seed = 88
+tick_millis = 37
+decision_period_millis = 83
+stock_capacity = 40
+food_relief_divisor = 20
+
+[rules]
+hunger_rate = { units = 0, per_millis = 1000 }
+meal_threshold = 20
+starvation_threshold = 50
+max_health = 100
+max_work_hunger = 30
+carrying_capacity = 20
+
+[[regions]]
+id = 1
+stock = {}
+[[regions]]
+id = 2
+stock = {}
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+goods = { quilted-coat = 1 }
+[[people]]
+id = 2
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+[[people]]
+id = 3
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+[[people]]
+id = 4
+region = 2
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+goods = { quilted-coat = 1 }
+[[people]]
+id = 5
+region = 2
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+controlled = true
+goods = { quilted-coat = 1 }
+
+[environment]
+exposure_period_millis = 100
+clothing = [{ good = "quilted-coat", insulation = 8 }]
+clothing_choices = [
+    { person = 1, good = "quilted-coat", protection_weight = 1 },
+    { person = 3, good = "quilted-coat", protection_weight = 1 },
+    { person = 4, good = "quilted-coat", protection_weight = 1 },
+]
+[[environment.regions]]
+region = 1
+damage = 0
+shelter = 1
+shelter_reduction = 0
+[[environment.regions]]
+region = 2
+damage = 0
+shelter = 0
+shelter_reduction = 0
+
+[environment.thermal]
+neutral_celsius = 20
+coupling_millicelsius_per_degree = 100
+approach_millicelsius = 400
+tolerance_millicelsius = 500
+injury_step_millicelsius = 100
+clothing_millicelsius_per_unit = 200
+wet_cooling_millicelsius = 400
+drying_per_sample = 500
+climates = [
+    { region = 1, ambient_celsius = 0, wetting_per_sample = 500, shelter_buffer_celsius = 20 },
+    { region = 2, ambient_celsius = 30 },
+]
+shelter_choices = [
+    { person = 2, protection_weight = 1 },
+    { person = 3, protection_weight = -1 },
+]

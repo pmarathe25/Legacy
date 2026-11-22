@@ -1,4 +1,5 @@
 //! Data-defined regional exposure and finite shelter.
+pub mod thermal;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -18,6 +19,8 @@ pub struct Environment {
     pub clothing: Vec<Clothing>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clothing_choices: Vec<ClothingChoice>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thermal: Option<thermal::Thermal>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -137,6 +140,13 @@ impl Environment {
         {
             return Err("invalid clothing definition or personal choice".into());
         }
+        if let Some(owner) = &mut self.thermal {
+            owner.normalize_people(person_exists, |good| {
+                self.clothing
+                    .binary_search_by_key(&good, |row| row.good)
+                    .is_ok()
+            })?;
+        }
         Ok(())
     }
 
@@ -186,6 +196,27 @@ impl Environment {
                 || hazard.shelter_reduction > hazard.damage
         }) {
             return Err("invalid regional exposure".into());
+        }
+        if let Some(owner) = &self.thermal {
+            let mut climates = HashSet::new();
+            if self.exposure_period_millis.is_none()
+                || owner.drying_per_sample > 1000
+                || owner.climates.is_empty()
+                || owner.climates.iter().any(|row| {
+                    !seen.contains(&row.region)
+                        || row.wetting_per_sample > 1000
+                        || row
+                            .season
+                            .as_ref()
+                            .is_some_and(|name| !names.contains(name))
+                        || !climates.insert(row.key())
+                })
+                || seen
+                    .iter()
+                    .any(|region| !climates.contains(&(*region, None)))
+            {
+                return Err("invalid elapsed thermal climate".into());
+            }
         }
         Ok(())
     }

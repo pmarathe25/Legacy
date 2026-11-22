@@ -5,6 +5,25 @@ use game_lots::{Place, View};
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
 
+mod thermal;
+pub use thermal::{ThermalProgress, apply_thermal};
+
+fn shelter_capacity(hazard: &game_environment::Hazard, view: &View, demand: usize) -> usize {
+    let extra = hazard
+        .shelter_good
+        .and_then(|good| {
+            view.container(Place::Stock {
+                region: hazard.region,
+                good,
+            })
+            .map(|stock| stock.quantity(good))
+        })
+        .unwrap_or(0);
+    u64::from(hazard.shelter)
+        .saturating_add(extra)
+        .min(demand as u64) as usize
+}
+
 pub fn validate(
     environment: Option<&Environment>,
     view: &View,
@@ -60,19 +79,7 @@ pub fn apply(
         .map(|h| {
             let first = residents.partition_point(|row| row.0 < h.region);
             let last = residents.partition_point(|row| row.0 <= h.region);
-            let extra = h
-                .shelter_good
-                .and_then(|good| {
-                    view.container(Place::Stock {
-                        region: h.region,
-                        good,
-                    })
-                    .map(|stock| stock.quantity(good))
-                })
-                .unwrap_or(0);
-            let capacity = u64::from(h.shelter)
-                .saturating_add(extra)
-                .min((last - first) as u64) as usize;
+            let capacity = shelter_capacity(h, view, last - first);
             (h.region, (h, first, last, capacity))
         })
         .collect();

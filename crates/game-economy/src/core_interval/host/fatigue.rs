@@ -15,6 +15,7 @@ pub(super) struct ElapsedProgress {
     pub pastimes: super::pastimes::SettledPastimes,
     pub disease_events: Vec<game_disease::Event>,
     pub local_arrivals: Vec<game_economy_local_transport::walking::Event>,
+    pub thermal_injuries: Vec<game_environment::thermal::Injury>,
 }
 use game_economy_fatigue::{ElapsedActivity, TimedActivity};
 
@@ -442,19 +443,23 @@ impl CoreHost {
             || limits.nutrition == Some(consumed))
         .then(|| self.core.preview_people_progress(consumed, injuries))
         .transpose()?;
+        let mut thermal = None;
         if exposure_due {
             let tick = self.core.physical.tick();
             let view = self.core.physical.view(tick)?;
             let sample = self.core.simulated_millis() + u128::from(consumed) - 1;
             let vitals = vitals.as_mut().expect("staged exposure");
-            let casualties = crate::environment::apply(
-                self.environment.as_ref(),
-                &view,
-                self.core.travel.as_ref(),
-                &mut vitals.people,
-                tick,
-                Some(sample),
+            let environment = self.environment.as_ref().expect("scheduled exposure");
+            thermal = crate::environment::apply_thermal(
+                environment, &view, self.core.travel.as_ref(), &mut vitals.people,
+                tick, sample, &self.thermal_tolerance(),
             );
+            let casualties = if let Some(progress) = &mut thermal {
+                std::mem::take(&mut progress.casualties)
+            } else {
+                crate::environment::apply(Some(environment), &view,
+                    self.core.travel.as_ref(), &mut vitals.people, tick, Some(sample))
+            };
             vitals.casualties.par_extend(
                 casualties.into_par_iter().map(|id| (id, IncapacityCause::Exposure)),
             );
@@ -683,6 +688,7 @@ impl CoreHost {
             };
             return Ok(ElapsedProgress {
                 millis: advanced,
+                thermal_injuries: self.publish_thermal(thermal),
                 pastimes: self.settle_pastimes(externally_busy),
                 agreement_expiries,
                 work_request_expiries,
@@ -902,6 +908,7 @@ impl CoreHost {
         };
         Ok(ElapsedProgress {
             millis: advanced,
+            thermal_injuries: self.publish_thermal(thermal),
             pastimes: self.settle_pastimes(externally_busy),
             agreement_expiries,
             work_request_expiries,

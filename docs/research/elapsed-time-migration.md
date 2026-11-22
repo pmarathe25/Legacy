@@ -242,6 +242,16 @@ An elapsed environment can set `exposure_period_millis` to schedule personal
 hazard damage and shelter rotation at fixed simulated times. The host uses
 the season just before each exposure event and applies it before new choices
 and ordinary healing at that instant. Legacy exposure still uses settlement.
+
+An optional `environment.thermal` supplies ambient weather for each region
+and overrides for particular seasons. On each elapsed exposure event, a
+person's body temperature approaches the current local equilibrium by the
+authored amount. Rain wets people outdoors. Wetness takes time to dry and
+adds cooling. Carried garments add warmth, which can protect against cold
+or make heat worse. A person can choose from the shelter spaces and
+garments they can access. A named inherited locus can widen their physical
+tolerance. Saves retain body temperature and wetness. History attributes
+actual cold and heat injuries at the elapsed instant.
 `dynamics.disease.time_unit_millis` measures case stages and recurring damage
 from the exact exposure time. The interval host stops at damage, recovery, and
 immunity expiry deadlines. Meetings and other contact opportunities follow

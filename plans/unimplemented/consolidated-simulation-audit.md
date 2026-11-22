@@ -14,6 +14,12 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- Authored climates model heat, cold, and rain on elapsed exposure dates.
+  Core temperature changes gradually, wetness persists, and clothing can
+  worsen heat. People can weigh shelter and choose among garments they
+  carry. A named inherited trait can change physical tolerance. The archive
+  dates thermal injuries, and the composed tests cover worker count,
+  physical settlement size, saved moisture, and coincident boundaries.
 - Personal meetings, language, signals, written explanations, and recipe
   lessons can share an elapsed encounter opportunity. History records the
   actual times. Irregular advances, save/reload, and different settlement
