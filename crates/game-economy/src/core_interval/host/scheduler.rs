@@ -1645,11 +1645,15 @@ impl CoreHost {
             if decision_due {
                 #[cfg(feature = "profile")]
                 let _phase = game_diagnostics::span("elapsed.decisions");
-                let schedule = self.schedule.as_ref().expect("active schedule").clone();
-                match schedule.phase {
+                let schedule = self.schedule.as_ref().expect("active schedule");
+                let phase = schedule.phase.clone();
+                let personal_choices = schedule.personal_choices.clone();
+                let work_rate = schedule.work_rate;
+                let decision_period = schedule.period_millis;
+                match phase {
                     DecisionPhase::Meals => {
                         let (rest_choices, rest_events) =
-                            if let Some(people) = &schedule.personal_choices {
+                            if let Some(people) = &personal_choices {
                                 attempt!('run, self.reconsider_rest(people, external_blocked))
                             } else {
                                 (Vec::new(), Vec::new())
@@ -1662,7 +1666,7 @@ impl CoreHost {
                         rest_blocked.par_extend(rest_choices.par_iter().copied());
                         rest_blocked.par_sort_unstable();
                         rest_blocked.dedup();
-                        let (stopped, choices) = if let Some(people) = &schedule.personal_choices {
+                        let (stopped, choices) = if let Some(people) = &personal_choices {
                             attempt!('run, self.reconsider_ordinary_work(people, &rest_blocked))
                         } else {
                             (Vec::new(), Vec::new())
@@ -1671,8 +1675,7 @@ impl CoreHost {
                             self.record_personal_choices(&mut run, choices);
                         }
                         attempt!('run, self.release_shared_helpers());
-                        let deferred_meals: Vec<_> = schedule
-                            .personal_choices
+                        let deferred_meals: Vec<_> = personal_choices
                             .as_ref()
                             .map_or_else(Vec::new, |people| {
                                 people
@@ -1725,7 +1728,7 @@ impl CoreHost {
                     DecisionPhase::Treatment { mut meal_people } => {
                         let mut busy = external_blocked.to_vec();
                         busy.extend(meal_people.iter().copied());
-                        if let Some(people) = &schedule.personal_choices {
+                        if let Some(people) = &personal_choices {
                             busy.par_extend(
                                 people
                                     .par_iter()
@@ -1756,7 +1759,7 @@ impl CoreHost {
                     DecisionPhase::Provision { mut meal_people } => {
                         let mut busy = blocked.to_vec();
                         busy.extend(meal_people.iter().copied());
-                        if let Some(people) = &schedule.personal_choices {
+                        if let Some(people) = &personal_choices {
                             busy.par_extend(
                                 people
                                     .par_iter()
@@ -1846,7 +1849,7 @@ impl CoreHost {
                     DecisionPhase::Maintenance { mut meal_people } => {
                         let mut busy = blocked.to_vec();
                         busy.extend(meal_people.iter().copied());
-                        if let Some(people) = &schedule.personal_choices {
+                        if let Some(people) = &personal_choices {
                             busy.par_extend(
                                 people
                                     .par_iter()
@@ -1892,7 +1895,7 @@ impl CoreHost {
                     DecisionPhase::ToolMaintenance { mut meal_people } => {
                         let mut busy = blocked.to_vec();
                         busy.extend(meal_people.iter().copied());
-                        if let Some(people) = &schedule.personal_choices {
+                        if let Some(people) = &personal_choices {
                             busy.par_extend(
                                 people
                                     .par_iter()
@@ -2015,7 +2018,7 @@ impl CoreHost {
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
                         busy.dedup();
-                        let result = attempt!('run, self.respond_to_work_requests(&busy, schedule.work_rate));
+                        let result = attempt!('run, self.respond_to_work_requests(&busy, work_rate));
                         meal_people.extend(result.actors);
                         meal_people.par_sort_unstable();
                         meal_people.dedup();
@@ -2059,7 +2062,7 @@ impl CoreHost {
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
                         busy.dedup();
-                        let adoptions = attempt!('run, self.take_over_work_autonomously(&busy, schedule.work_rate));
+                        let adoptions = attempt!('run, self.take_over_work_autonomously(&busy, work_rate));
                         if !adoptions.is_empty() {
                             meal_people.par_extend(adoptions.par_iter().map(|row| row.worker));
                             meal_people.par_sort_unstable();
@@ -2067,7 +2070,7 @@ impl CoreHost {
                             run.events.push(CoreRunEvent::Adoptions(adoptions));
                         }
                         let mut work_busy = busy;
-                        if let Some(people) = &schedule.personal_choices {
+                        if let Some(people) = &personal_choices {
                             work_busy.par_extend(
                                 people
                                     .par_iter()
@@ -2085,7 +2088,7 @@ impl CoreHost {
                             work_busy.par_sort_unstable();
                             work_busy.dedup();
                         }
-                        let starts = attempt!('run, self.start_autonomous_work(&work_busy, schedule.work_rate));
+                        let starts = attempt!('run, self.start_autonomous_work(&work_busy, work_rate));
                         if !starts.is_empty() {
                             run.events.push(CoreRunEvent::Starts(starts));
                         }
@@ -2130,7 +2133,7 @@ impl CoreHost {
                     DecisionPhase::ReadPages { mut meal_people } => {
                         let mut busy = blocked.to_vec();
                         busy.extend(meal_people.iter().copied());
-                        if let Some(profiles) = &schedule.personal_choices {
+                        if let Some(profiles) = &personal_choices {
                             busy.par_extend(
                                 profiles
                                     .par_iter()
@@ -2214,7 +2217,7 @@ impl CoreHost {
                         busy.par_sort_unstable();
                         busy.dedup();
                         let declared = |actor| {
-                            schedule.personal_choices.as_ref().is_some_and(|profiles| {
+                            personal_choices.as_ref().is_some_and(|profiles| {
                                 profiles
                                     .binary_search_by_key(&actor, |profile| profile.id)
                                     .ok()
@@ -2299,7 +2302,7 @@ impl CoreHost {
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
                         busy.dedup();
-                        let people = schedule.personal_choices.as_ref().expect("choice profile");
+                        let people = personal_choices.as_ref().expect("choice profile");
                         let (intents, idle) =
                             attempt!('run, self.choose_local_actions(&busy, people));
                         let watering: Vec<_> = intents.par_iter()
@@ -2557,7 +2560,7 @@ impl CoreHost {
                                     events: harvested.receipts,
                                 });
                             }
-                            let next = if schedule.personal_choices.is_some() {
+                            let next = if personal_choices.is_some() {
                                 self.after_selected_batch(meal_people, intents, remaining)
                             } else {
                                 self.unprofiled_local_activities(meal_people)
@@ -2615,7 +2618,7 @@ impl CoreHost {
                             busy.par_sort_unstable();
                             busy.dedup();
                             let profiles =
-                                schedule.personal_choices.as_ref().expect("choice profile");
+                                personal_choices.as_ref().expect("choice profile");
                             let (unavailable, mut choices) = attempt!('run, self.choice_blocked(&busy, profiles, &intents, domain));
                             let reads: Vec<_> = intents
                                 .par_iter()
@@ -2766,7 +2769,7 @@ impl CoreHost {
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
                         busy.dedup();
-                        let people = schedule.personal_choices.as_ref().expect("choice profile");
+                        let people = personal_choices.as_ref().expect("choice profile");
                         let (blocked_choice, mut choices) = attempt!('run, self.choice_blocked(&busy, people, &intents, personal_choice::REMEMBERED_FORM));
                         let selected: Vec<_> = intents
                             .par_iter()
@@ -2814,7 +2817,7 @@ impl CoreHost {
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
                         busy.dedup();
-                        let people = schedule.personal_choices.as_ref().expect("choice profile");
+                        let people = personal_choices.as_ref().expect("choice profile");
                         let (blocked_choice, mut choices) = attempt!('run, self.choice_blocked(&busy, people, &intents, personal_choice::MARK_INSCRIPTION));
                         let selected: Vec<_> = intents
                             .par_iter()
@@ -2870,7 +2873,7 @@ impl CoreHost {
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
                         busy.dedup();
-                        let people = schedule.personal_choices.as_ref().expect("choice profile");
+                        let people = personal_choices.as_ref().expect("choice profile");
                         let (blocked_choice, mut choices) = attempt!('run, self.choice_blocked(&busy, people, &intents, personal_choice::WRITTEN_FORM));
                         let selected: Vec<_> = intents
                             .par_iter()
@@ -2912,7 +2915,7 @@ impl CoreHost {
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
                         busy.dedup();
-                        let people = schedule.personal_choices.as_ref().expect("choice profile");
+                        let people = personal_choices.as_ref().expect("choice profile");
                         let (blocked_choice, mut choices) = attempt!('run, self.choice_blocked(&busy, people, &intents, personal_choice::WOUND_CARE));
                         let selected: Vec<_> = intents
                             .par_iter()
@@ -2969,7 +2972,7 @@ impl CoreHost {
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
                         busy.dedup();
-                        let people = schedule.personal_choices.as_ref().expect("choice profile");
+                        let people = personal_choices.as_ref().expect("choice profile");
                         let (blocked_choice, mut choices) = attempt!('run, self.choice_blocked(&busy, people, &intents, personal_choice::PERSONAL_ATTACK));
                         let strikes: Vec<_> = intents
                             .par_iter()
@@ -3055,7 +3058,7 @@ impl CoreHost {
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
                         busy.dedup();
-                        let people = schedule.personal_choices.as_ref().expect("choice profile");
+                        let people = personal_choices.as_ref().expect("choice profile");
                         let (blocked_choice, mut choices) = attempt!('run, self.choice_blocked(&busy, people, &intents, personal_choice::CONFINEMENT));
                         let selected: Vec<_> = intents
                             .par_iter()
@@ -3125,7 +3128,7 @@ impl CoreHost {
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
                         busy.dedup();
-                        let people = schedule.personal_choices.as_ref().expect("choice profile");
+                        let people = personal_choices.as_ref().expect("choice profile");
                         let (blocked_choice, mut choices) = attempt!('run, self.choice_blocked(&busy, people, &intents, personal_choice::MECHANICAL_DESIGN));
                         let selected: Vec<_> = intents
                             .par_iter()
@@ -3169,7 +3172,7 @@ impl CoreHost {
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
                         busy.dedup();
-                        let people = schedule.personal_choices.as_ref().expect("choice profile");
+                        let people = personal_choices.as_ref().expect("choice profile");
                         let (blocked_choice, mut choices) = attempt!('run, self.choice_blocked(&busy, people, &intents, personal_choice::MECHANICAL_LOAD));
                         let selected: Vec<_> = intents
                             .par_iter()
@@ -3220,7 +3223,7 @@ impl CoreHost {
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
                         busy.dedup();
-                        let people = schedule.personal_choices.as_ref().expect("choice profile");
+                        let people = personal_choices.as_ref().expect("choice profile");
                         let (blocked_choice, mut choices) = attempt!('run, self.choice_blocked(&busy, people, &intents, personal_choice::SELF_TREATMENT));
                         let (result, action_ids) = if let Some(health) = &self.health {
                             let policies: Vec<_> = health
@@ -3303,7 +3306,7 @@ impl CoreHost {
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
                         busy.dedup();
-                        let people = schedule.personal_choices.as_ref().expect("choice profile");
+                        let people = personal_choices.as_ref().expect("choice profile");
                         let (blocked_choice, mut choices) = attempt!('run, self.choice_blocked(&busy, people, &intents, personal_choice::FOOD_PICKUP));
                         let chosen: Vec<_> = intents
                             .par_iter()
@@ -3370,7 +3373,7 @@ impl CoreHost {
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
                         busy.dedup();
-                        let people = schedule.personal_choices.as_ref().expect("choice profile");
+                        let people = personal_choices.as_ref().expect("choice profile");
                         let (blocked_choice, mut choices) = attempt!('run, self.choice_blocked(&busy, people, &intents, personal_choice::TOOL_REPAIR));
                         let repairs = if let Some(owner) = &self.tool_wear {
                             let rows = attempt!('run, owner.prepare_repairs(&self.core.physical, &self.core.people, &blocked_choice, &[], u32::MAX, 1));
@@ -3421,7 +3424,7 @@ impl CoreHost {
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
                         busy.dedup();
-                        let people = schedule.personal_choices.as_ref().expect("choice profile");
+                        let people = personal_choices.as_ref().expect("choice profile");
                         let (blocked_choice, mut choices) = attempt!('run, self.choice_blocked(&busy, people, &intents, personal_choice::MEAL));
                         let meals: Vec<_> = intents
                             .par_iter()
@@ -3487,7 +3490,7 @@ impl CoreHost {
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
                         busy.dedup();
-                        let people = schedule.personal_choices.as_ref().expect("choice profile");
+                        let people = personal_choices.as_ref().expect("choice profile");
                         let has_experiments = intents
                             .par_iter()
                             .any(|intent| intent.key.domain == personal_choice::EXPERIMENT);
@@ -3593,7 +3596,7 @@ impl CoreHost {
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
                         busy.dedup();
-                        let people = schedule.personal_choices.as_ref().expect("choice profile");
+                        let people = personal_choices.as_ref().expect("choice profile");
                         let (blocked_choice, mut choices) = attempt!('run, self.choice_blocked(&busy, people, &intents, personal_choice::CONSTRUCTION));
                         #[cfg(feature = "profile")]
                         let commit_span = game_diagnostics::span("choice.commit.construction");
@@ -3685,7 +3688,7 @@ impl CoreHost {
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
                         busy.dedup();
-                        let people = schedule.personal_choices.as_ref().expect("choice profile");
+                        let people = personal_choices.as_ref().expect("choice profile");
                         let (blocked_choice, mut choices) = attempt!('run, self.choice_blocked(&busy, people, &intents, personal_choice::CARRYING));
                         #[cfg(feature = "profile")]
                         let commit_span = game_diagnostics::span("choice.commit.carrying");
@@ -3775,7 +3778,7 @@ impl CoreHost {
                     } => {
                         let mut busy = blocked.to_vec();
                         busy.extend(meal_people.iter().copied());
-                        let people = schedule.personal_choices.as_ref().expect("choice profile");
+                        let people = personal_choices.as_ref().expect("choice profile");
                         // Unprofiled people already had their ordinary maintenance phase.
                         busy.par_extend(
                             self.core
@@ -3874,7 +3877,7 @@ impl CoreHost {
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
                         busy.dedup();
-                        let people = schedule.personal_choices.as_ref().expect("choice profile");
+                        let people = personal_choices.as_ref().expect("choice profile");
                         let (blocked_choice, mut choices) = attempt!('run, self.choice_blocked(
                             &busy, people, &intents, personal_choice::WORK
                         ));
@@ -4058,7 +4061,7 @@ impl CoreHost {
                             busy.par_sort_unstable();
                             busy.dedup();
                         }
-                        let starts = attempt!('run, self.confront_autonomously(&busy, schedule.period_millis));
+                        let starts = attempt!('run, self.confront_autonomously(&busy, decision_period));
                         if !starts.is_empty() {
                             busy.par_extend(
                                 starts
@@ -4199,7 +4202,7 @@ impl CoreHost {
                             rest_dirty = true;
                         }
                         run.decisions += 1;
-                        let next = Some(u128::from(offset) + u128::from(schedule.period_millis));
+                        let next = Some(u128::from(offset) + u128::from(decision_period));
                         let schedule = self.schedule.as_mut().expect("active schedule");
                         schedule.next_decision_millis = next;
                         schedule.phase = DecisionPhase::Meals;
