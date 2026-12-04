@@ -56,7 +56,7 @@ impl CoreHost {
             view: &view,
             busy: &busy,
             max_hunger: self.core.rules.max_work_hunger,
-            tick,
+            now: owner.clock(tick, self.core.simulated_millis())?,
             seed: self.core.seed,
         }
         .prepare(1)?;
@@ -129,11 +129,17 @@ impl CoreHost {
                 .par_sort_unstable_by_key(|e| (e.tick, e.claimant, e.person, e.region, e.good));
         }
         let mut next = (!plan.empty_returns.is_empty()).then(|| owner.clone());
-        if let Some(owner) = &mut next {
+        if let (Some(owner), Some((_, _, _, departures))) = (&mut next, &movement) {
+            let departed: HashSet<_> = departures
+                .par_iter()
+                .filter(|row| row.departed)
+                .map(|row| row.person)
+                .collect();
             owner.policies.par_iter_mut().for_each(|policy| {
-                if let Ok(index) = plan
-                    .empty_returns
-                    .binary_search_by_key(&policy.person, |row| row.0)
+                if departed.contains(&policy.person)
+                    && let Ok(index) = plan
+                        .empty_returns
+                        .binary_search_by_key(&policy.person, |row| row.0)
                 {
                     policy.retry_at = plan.empty_returns[index].1;
                 }

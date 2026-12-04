@@ -705,6 +705,10 @@ pub enum CoreRunEvent {
         at_millis: u128,
         events: Vec<game_autowork::requests::Event>,
     },
+    HaulingRequestExpiry {
+        at_millis: u128,
+        requests: Vec<crate::hauling::Request>,
+    },
     ThermalInjuries {
         at_millis: u128,
         events: Vec<game_environment::thermal::Injury>,
@@ -1439,6 +1443,16 @@ impl CoreHost {
                         run.events.push(CoreRunEvent::WorkRequestExpiry {
                             at_millis: self.core.simulated_millis(),
                             events,
+                        });
+                    }
+                    handled = true;
+                }
+                if deadline.hauling_request_expiry {
+                    let requests = self.expire_due_hauling_requests();
+                    if !requests.is_empty() {
+                        run.events.push(CoreRunEvent::HaulingRequestExpiry {
+                            at_millis: self.core.simulated_millis(),
+                            requests,
                         });
                     }
                     handled = true;
@@ -4218,6 +4232,12 @@ impl CoreHost {
                 run.events.push(CoreRunEvent::WorkRequestExpiry {
                     at_millis: self.core.simulated_millis(),
                     events: elapsed.work_request_expiries,
+                });
+            }
+            if !elapsed.hauling_request_expiries.is_empty() {
+                run.events.push(CoreRunEvent::HaulingRequestExpiry {
+                    at_millis: self.core.simulated_millis(),
+                    requests: elapsed.hauling_request_expiries,
                 });
             }
             if !elapsed.thermal_injuries.is_empty() {

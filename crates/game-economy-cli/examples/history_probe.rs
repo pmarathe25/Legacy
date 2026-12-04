@@ -189,6 +189,13 @@ fn run_steps(
                     }))?;
                     ("work_request_expiry", events.len())
                 }
+                CoreRunEvent::HaulingRequestExpiry { at_millis, requests } => {
+                    write_line(&mut writer, &json!({
+                        "kind":"hauling_request_expiry", "step":step,
+                        "at_millis":at_millis, "requests":requests
+                    }))?;
+                    ("hauling_request_expiry", requests.len())
+                }
                 CoreRunEvent::ThermalInjuries { at_millis, events } => {
                     write_line(&mut writer, &json!({
                         "kind":"thermal_injuries", "step":step,

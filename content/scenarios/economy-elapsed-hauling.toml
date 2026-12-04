@@ -1,0 +1,77 @@
+seed = 28
+tick_millis = 37
+decision_period_millis = 83
+travel_unit_millis = 29
+stock_capacity = 100
+food_relief_divisor = 20
+
+[rules]
+hunger_rate = { units = 0, per_millis = 1000 }
+meal_threshold = 24
+starvation_threshold = 120
+max_health = 100
+carrying_capacity = 30
+max_work_hunger = 100
+
+[[regions]]
+id = 1
+storage = { grain = 100 }
+stock = {}
+
+[[regions]]
+id = 2
+storage = { grain = 100 }
+stock = {}
+
+[[routes]]
+source = 1
+destination = 2
+ticks = 1
+
+[[routes]]
+source = 2
+destination = 1
+ticks = 1
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+
+[[people]]
+id = 2
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+
+[[people]]
+id = 3
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+
+[[people]]
+id = 4
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+
+[hauling]
+elapsed_unit_millis = 11
+policies = [
+    { person = 1, source = 1, destination = 2, good = "grain", quantity = 2, willing = true, empty_backoff = 12, requires_request = true },
+    { person = 3, source = 1, destination = 2, good = "grain", quantity = 2, willing = false, empty_backoff = 12, requires_request = true },
+]
+asking = [
+    { person = 2, carrier = 1, source = 1, destination = 2, good = "grain", enabled = true, retry_ticks = 35, request_lifetime = 22 },
+    { person = 4, carrier = 3, source = 1, destination = 2, good = "grain", enabled = true, retry_ticks = 35, request_lifetime = 22 },
+]

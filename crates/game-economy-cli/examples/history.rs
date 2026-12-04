@@ -135,6 +135,7 @@ fn observation(event: &CoreRunEvent, current_tick: &mut u64) -> Option<Value> {
         CoreRunEvent::PromiseTransfers { at_millis, transfers } => Some(json!({"kind":"promise_transfers","at_millis":at_millis,"events":transfers})),
         CoreRunEvent::AgreementExpiry { at_millis, events } => Some(json!({"kind":"agreement_expiry","at_millis":at_millis,"events":events})),
         CoreRunEvent::WorkRequestExpiry { at_millis, events } => Some(json!({"kind":"work_request_expiry","at_millis":at_millis,"events":events})),
+        CoreRunEvent::HaulingRequestExpiry { at_millis, requests } => Some(json!({"kind":"hauling_request_expiry","at_millis":at_millis,"requests":requests})),
         CoreRunEvent::ThermalInjuries { at_millis, events } => Some(json!({"kind":"thermal_injuries","at_millis":at_millis,"events":events})),
         CoreRunEvent::ElapsedAid { at_millis, events } => Some(json!({"kind":"elapsed_aid","at_millis":at_millis,"events":events})),
         CoreRunEvent::ElapsedWatering { at_millis, events } => Some(json!({"kind":"elapsed_watering","at_millis":at_millis,"events":events})),

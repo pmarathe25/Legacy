@@ -637,7 +637,7 @@ impl CoreHost {
             mut writing,
             mut local_transport,
             mut construction,
-            hauling,
+            mut hauling,
             mut sites,
             schedule,
             tool_requirements,
@@ -1466,7 +1466,8 @@ impl CoreHost {
                 .validate(&people, &recipes, core.physical.tick())
                 .map_err(str::to_owned)?;
         }
-        if let Some(owner) = &hauling {
+        if let Some(owner) = &mut hauling {
+            owner.normalize_requests();
             let people: HashSet<_> = core.people.par_iter().map(|p| p.id).collect();
             let goods: HashSet<_> = core.physical.goods().par_iter().map(|g| g.id).collect();
             let view = core.physical.view(core.physical.tick())?;
@@ -1925,6 +1926,7 @@ impl CoreHost {
         let fear_relaxation = self.next_fear_relaxation();
         let agreement_expiry = self.next_agreement_expiry();
         let work_request_expiry = self.next_work_request_expiry();
+        let hauling_request_expiry = self.next_hauling_request_expiry();
         let pastime = self.next_pastime_finish();
         let first = [
             recovery,
@@ -1949,6 +1951,7 @@ impl CoreHost {
             fear_relaxation,
             agreement_expiry,
             work_request_expiry,
+            hauling_request_expiry,
             pastime,
         ]
         .into_iter()
@@ -1985,6 +1988,7 @@ impl CoreHost {
                     fear_relaxation: fear_relaxation == Some(after_millis),
                     agreement_expiry: agreement_expiry == Some(after_millis),
                     work_request_expiry: work_request_expiry == Some(after_millis),
+                    hauling_request_expiry: hauling_request_expiry == Some(after_millis),
                     pastime: pastime == Some(after_millis),
                     recovery: recovery == Some(after_millis),
                     exposure: exposure == Some(after_millis),
@@ -2012,6 +2016,7 @@ impl CoreHost {
                 deadline.fear_relaxation = fear_relaxation == Some(after_millis);
                 deadline.agreement_expiry = agreement_expiry == Some(after_millis);
                 deadline.work_request_expiry = work_request_expiry == Some(after_millis);
+                deadline.hauling_request_expiry = hauling_request_expiry == Some(after_millis);
                 deadline.pastime = pastime == Some(after_millis);
             }
         }

@@ -9,6 +9,7 @@ use game_opinions::Opinions;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
+use std::num::NonZeroU64;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -36,6 +37,9 @@ pub struct Policy {
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Hauling {
+    /// Optional duration unit for backoff, request expiry and reconsideration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elapsed_unit_millis: Option<NonZeroU64>,
     pub policies: Vec<Policy>,
     #[serde(default)]
     pub asking: Vec<Asking>,
@@ -70,6 +74,7 @@ pub struct Request {
 impl Clone for Hauling {
     fn clone(&self) -> Self {
         Self {
+            elapsed_unit_millis: self.elapsed_unit_millis,
             policies: self.policies.par_iter().cloned().collect(),
             asking: self.asking.par_iter().cloned().collect(),
             requests: self.requests.par_iter().cloned().collect(),
@@ -77,6 +82,40 @@ impl Clone for Hauling {
     }
 }
 impl Hauling {
+    pub(crate) fn normalize_requests(&mut self) {
+        if self.elapsed_unit_millis.is_some() {
+            self.requests
+                .par_sort_unstable_by_key(|row| (row.expires_at, row.requester));
+        }
+    }
+
+    pub(crate) fn next_elapsed_expiry(&self) -> Option<u64> {
+        self.elapsed_unit_millis?;
+        self.requests.first().map(|row| row.expires_at)
+    }
+
+    pub(crate) fn expire_elapsed(&mut self, now: u128) -> Vec<Request> {
+        if self.elapsed_unit_millis.is_none() {
+            return Vec::new();
+        }
+        let count = self
+            .requests
+            .partition_point(|row| u128::from(row.expires_at) <= now);
+        self.requests.drain(..count).collect()
+    }
+
+    pub(crate) fn clock(&self, tick: u64, now: u128) -> Result<u64, String> {
+        if self.elapsed_unit_millis.is_some() {
+            u64::try_from(now).map_err(|_| "hauling time exhausted".into())
+        } else {
+            Ok(tick)
+        }
+    }
+
+    fn duration_unit(&self) -> u64 {
+        self.elapsed_unit_millis.map_or(1, NonZeroU64::get)
+    }
+
     pub fn validate(
         &self,
         people: &HashSet<u64>,
@@ -192,7 +231,7 @@ impl Hauling {
         people: &[Person],
         busy: &[u64],
         locations: &Colocation,
-        tick: u64,
+        now: u64,
         walking: Option<&game_economy_local_transport::walking::Walking>,
     ) -> Result<Vec<u64>, String> {
         if self.asking.is_empty() {
@@ -200,6 +239,7 @@ impl Hauling {
         }
         let mut pending: Vec<_> = self.requests.par_iter().map(|r| r.requester).collect();
         pending.par_sort_unstable();
+        let unit = self.duration_unit();
         let mut choices: Vec<_> = self
             .asking
             .par_iter()
@@ -213,7 +253,7 @@ impl Hauling {
                     .ok()
                     .map(|i| &people[i])?;
                 (p.enabled
-                    && tick >= p.next_review
+                    && now >= p.next_review
                     && !actor.controlled
                     && actor.health > 0
                     && carrier.health > 0
@@ -232,9 +272,13 @@ impl Hauling {
                     p.source,
                     p.destination,
                     p.good,
-                    tick.checked_add(p.request_lifetime)
+                    p.request_lifetime
+                        .checked_mul(unit)
+                        .and_then(|duration| now.checked_add(duration))
                         .ok_or("hauling request expiry overflow")?,
-                    tick.checked_add(p.retry_ticks)
+                    p.retry_ticks
+                        .checked_mul(unit)
+                        .and_then(|duration| now.checked_add(duration))
                         .ok_or("hauling request review overflow")?,
                 ))
             })
@@ -254,6 +298,9 @@ impl Hauling {
                 good: r.4,
                 expires_at: r.5,
             }));
+        if !choices.is_empty() {
+            self.normalize_requests();
+        }
         Ok(choices.into_par_iter().map(|r| r.0).collect())
     }
 }
@@ -273,7 +320,7 @@ pub struct Context<'a> {
     pub view: &'a View,
     pub busy: &'a [u64],
     pub max_hunger: u32,
-    pub tick: u64,
+    pub now: u64,
     pub seed: u64,
 }
 impl Context<'_> {
@@ -300,7 +347,10 @@ impl Context<'_> {
                 .requests
                 .par_iter()
                 .filter_map(|request| {
-                    if request.expires_at < self.tick {
+                    if request.expires_at < self.now
+                        || (self.owner.elapsed_unit_millis.is_some()
+                            && request.expires_at == self.now)
+                    {
                         return None;
                     }
                     let policy = policies
@@ -330,7 +380,7 @@ impl Context<'_> {
                             game_genetics::random(
                                 self.seed ^ request.carrier,
                                 request.requester,
-                                self.tick,
+                                self.now,
                             ),
                             request.requester,
                         ))
@@ -401,7 +451,7 @@ impl Context<'_> {
                                 .get(&(region, p.destination))
                                 .map(|&(_, next)| (actor.id, None, Some(next)));
                         }
-                        if self.tick < p.retry_at {
+                        if self.now < p.retry_at {
                             return None;
                         }
                         let amount = p
@@ -444,7 +494,7 @@ impl Context<'_> {
                             None,
                         ))
                     } else {
-                        if self.tick < p.retry_at {
+                        if self.now < p.retry_at {
                             return None;
                         }
                         let target = if carried > 0 { p.destination } else { p.source };
@@ -487,7 +537,8 @@ impl Context<'_> {
                 {
                     return None;
                 }
-                Some((policy.person, self.tick.saturating_add(delay)))
+                let duration = delay.saturating_mul(self.owner.duration_unit());
+                Some((policy.person, self.now.saturating_add(duration)))
             })
             .collect();
         empty_returns.par_sort_unstable_by_key(|row| row.0);

@@ -2337,6 +2337,7 @@ reserve_below = 20
 request_response = { willing = true }
 
 [hauling]
+elapsed_unit_millis = 3600000
 policies = [{ person = 9, source = 1, destination = 2, good = "barley", quantity = 10, willing = true }]
 
 [[dynamics.disease.cases]]

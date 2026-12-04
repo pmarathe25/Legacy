@@ -12,6 +12,7 @@ pub(super) struct ElapsedProgress {
     pub wild_plants: Option<game_economy_agriculture::wild_plants::Cycle>,
     pub agreement_expiries: Vec<game_agreements::Event>,
     pub work_request_expiries: Vec<game_autowork::requests::Event>,
+    pub hauling_request_expiries: Vec<crate::hauling::Request>,
     pub pastimes: super::pastimes::SettledPastimes,
     pub disease_events: Vec<game_disease::Event>,
     pub local_arrivals: Vec<game_economy_local_transport::walking::Event>,
@@ -42,6 +43,7 @@ struct ElapsedLimits {
     fear_relaxation: Option<u64>,
     agreement_expiry: Option<u64>,
     work_request_expiry: Option<u64>,
+    hauling_request_expiry: Option<u64>,
 }
 
 impl From<PreparedDeadline> for ElapsedLimits {
@@ -66,6 +68,7 @@ impl From<PreparedDeadline> for ElapsedLimits {
             fear_relaxation: at(deadline.fear_relaxation),
             agreement_expiry: at(deadline.agreement_expiry),
             work_request_expiry: at(deadline.work_request_expiry),
+            hauling_request_expiry: at(deadline.hauling_request_expiry),
         }
     }
 }
@@ -92,6 +95,7 @@ impl ElapsedLimits {
         let fear_relaxation = host.next_fear_relaxation();
         let agreement_expiry = host.next_agreement_expiry();
         let work_request_expiry = host.next_work_request_expiry();
+        let hauling_request_expiry = host.next_hauling_request_expiry();
         let mut limit = host.core.progress_limit(requested)?;
         limit = [
             recovery,
@@ -110,6 +114,7 @@ impl ElapsedLimits {
             fear_relaxation,
             agreement_expiry,
             work_request_expiry,
+            hauling_request_expiry,
             host.next_pastime_finish(),
         ]
         .into_iter()
@@ -133,6 +138,7 @@ impl ElapsedLimits {
             fear_relaxation,
             agreement_expiry,
             work_request_expiry,
+            hauling_request_expiry,
         })
     }
 }
@@ -607,7 +613,8 @@ impl CoreHost {
             || recovery_due
             || batches.is_some()
             || limits.agreement_expiry == Some(consumed)
-            || limits.work_request_expiry == Some(consumed);
+            || limits.work_request_expiry == Some(consumed)
+            || limits.hauling_request_expiry == Some(consumed);
         let moisture = self
             .irrigation
             .as_ref()
@@ -686,12 +693,18 @@ impl CoreHost {
             } else {
                 Vec::new()
             };
+            let hauling_request_expiries = if limits.hauling_request_expiry == Some(advanced) {
+                self.expire_due_hauling_requests()
+            } else {
+                Vec::new()
+            };
             return Ok(ElapsedProgress {
                 millis: advanced,
                 thermal_injuries: self.publish_thermal(thermal),
                 pastimes: self.settle_pastimes(externally_busy),
                 agreement_expiries,
                 work_request_expiries,
+                hauling_request_expiries,
                 interrupted_preparation,
                 activity,
                 incapacitations,
@@ -906,12 +919,18 @@ impl CoreHost {
         } else {
             Vec::new()
         };
+        let hauling_request_expiries = if limits.hauling_request_expiry == Some(advanced) {
+            self.expire_due_hauling_requests()
+        } else {
+            Vec::new()
+        };
         Ok(ElapsedProgress {
             millis: advanced,
             thermal_injuries: self.publish_thermal(thermal),
             pastimes: self.settle_pastimes(externally_busy),
             agreement_expiries,
             work_request_expiries,
+            hauling_request_expiries,
             interrupted_preparation,
             activity,
             incapacitations,

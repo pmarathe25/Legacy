@@ -2,6 +2,17 @@
 use super::*;
 
 impl CoreHost {
+    pub(super) fn next_hauling_request_expiry(&self) -> Option<u64> {
+        let when = u128::from(self.hauling.as_ref()?.next_elapsed_expiry()?);
+        u64::try_from(when.saturating_sub(self.core.simulated_millis())).ok()
+    }
+
+    pub(super) fn expire_due_hauling_requests(&mut self) -> Vec<crate::hauling::Request> {
+        self.hauling.as_mut().map_or_else(Vec::new, |owner| {
+            owner.expire_elapsed(self.core.simulated_millis())
+        })
+    }
+
     pub fn request_hauling_autonomously(&mut self, blocked: &[u64]) -> Result<Vec<u64>, String> {
         if blocked.par_windows(2).any(|pair| pair[0] >= pair[1]) {
             return Err("invalid occupied people".into());
@@ -32,14 +43,12 @@ impl CoreHost {
         busy.par_sort_unstable();
         busy.dedup();
         let mut next = owner.clone();
-        next.requests = owner
-            .requests
-            .par_iter()
-            .filter(|request| request.expires_at >= tick)
-            .cloned()
-            .collect();
+        let now = owner.clock(tick, self.core.simulated_millis())?;
+        if owner.elapsed_unit_millis.is_none() {
+            next.requests.retain(|request| request.expires_at >= now);
+        }
         let locations = game_economy_person::travel::Colocation::new(self.core.travel.as_ref());
-        let actors = next.ask(&self.core.people, &busy, &locations, tick, None)?;
+        let actors = next.ask(&self.core.people, &busy, &locations, now, self.walking())?;
         self.hauling = Some(next);
         Ok(actors)
     }

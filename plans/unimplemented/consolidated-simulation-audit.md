@@ -111,6 +111,10 @@ to track rates, deadlines, and behavior under different advance sizes. The
   self-directed work. An unfulfilled offer can still motivate a worker.
   Ordinary work requests can expire at an elapsed deadline even if the
   recipient is away or chooses to ignore them. The archive retains expiry.
+- Hauling requests and retry waits can use authored durations, and an
+  empty trip changes a carrier's retry time only after departure. The
+  elapsed case records expiry between personal decisions and shows two
+  carriers make different choices under the same physical conditions.
 - Voluntary gathering can publish at the personal decision instant. The
   gathered yield enters physical custody before later decisions. The node
   owner arbitrates competing requests and charges only accepted transfers.

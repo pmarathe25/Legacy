@@ -668,6 +668,8 @@ struct WorkPromiseOfferConfig {
 #[serde(deny_unknown_fields)]
 struct HaulingConfig {
     #[serde(default)]
+    elapsed_unit_millis: Option<std::num::NonZeroU64>,
+    #[serde(default)]
     policies: Vec<HaulingPolicyConfig>,
     #[serde(default)]
     asking: Vec<HaulingAskingConfig>,
@@ -2648,6 +2650,7 @@ fn build_scenario(
                 })
                 .collect::<Result<Vec<_>, String>>()?;
             Ok(game_economy::Hauling {
+                elapsed_unit_millis: config.elapsed_unit_millis,
                 policies,
                 asking,
                 requests: vec![],
