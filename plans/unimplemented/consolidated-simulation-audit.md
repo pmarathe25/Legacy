@@ -14,6 +14,11 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- Selected meals recheck the exact actor, remembered hunger, intended
+  source, and physical portion. The physical owner still arbitrates
+  contenders for shared food. A saved meal becomes stale if the actor's
+  hunger changes before execution, while another selected meal can proceed.
+
 - An inscription competes with other activities when the author has the
   selected surface, pigment, and enough capacity after consuming the materials.
   The focused test gives two authors the same preferences and different

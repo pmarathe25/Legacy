@@ -20,6 +20,31 @@ pub struct Opportunity {
     pub portion: u64,
 }
 
+fn has_portion(lots: &[game_lots::Lot], tick: u64, portion: u64) -> bool {
+    portion > 0
+        && lots
+            .iter()
+            .filter(|lot| lot.expires_at.is_none_or(|at| at > tick))
+            .map(|lot| u128::from(lot.quantity))
+            .sum::<u128>()
+            >= u128::from(portion)
+}
+
+pub fn carried_portion_available(
+    physical: &game_lot_runtime::Runtime,
+    person: u64,
+    good: u32,
+    portion: u64,
+) -> bool {
+    physical
+        .custody(Place::Person(person))
+        .is_some_and(|holder| {
+            let start = holder.lots.partition_point(|lot| lot.good < good);
+            let end = holder.lots.partition_point(|lot| lot.good <= good);
+            has_portion(&holder.lots[start..end], physical.tick(), portion)
+        })
+}
+
 /// Enumerate all carried foods without deciding that hunger, nourishment, or
 /// a particular food is desirable. The caller applies personal preferences.
 pub fn opportunities_now(
@@ -52,12 +77,7 @@ pub fn opportunities_now(
                     .chunk_by(|a, b| a.good == b.good)
                     .filter_map(|lots| {
                         let portion = *edible.get(&lots[0].good)?;
-                        let available: u128 = lots
-                            .iter()
-                            .filter(|lot| lot.expires_at.is_none_or(|at| at > physical.tick()))
-                            .map(|lot| u128::from(lot.quantity))
-                            .sum();
-                        (portion > 0 && available >= u128::from(portion)).then_some(Opportunity {
+                        has_portion(lots, physical.tick(), portion).then_some(Opportunity {
                             person: person.id,
                             good: lots[0].good,
                             portion,
@@ -103,12 +123,7 @@ pub fn choose_now(
                 .chunk_by(|a, b| a.good == b.good)
                 .find_map(|lots| {
                     let portion = edible.get(&lots[0].good)?;
-                    let available: u128 = lots
-                        .iter()
-                        .filter(|lot| lot.expires_at.is_none_or(|at| at > physical.tick()))
-                        .map(|lot| u128::from(lot.quantity))
-                        .sum();
-                    (*portion > 0 && available >= u128::from(*portion)).then_some(lots[0].good)
+                    has_portion(lots, physical.tick(), *portion).then_some(lots[0].good)
                 })?;
             Some(Meal {
                 action: person.id,

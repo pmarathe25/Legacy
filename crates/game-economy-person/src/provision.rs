@@ -1,6 +1,6 @@
 //! Personal attempts to obtain a meal from local physical custody.
 use crate::{Person, Rules};
-use game_lots::{Movement, Place, Transaction, View};
+use game_lots::{ContainerView, Movement, Place, Transaction, View};
 use game_production_model::Good;
 use rayon::prelude::*;
 use std::collections::HashMap;
@@ -65,6 +65,26 @@ pub fn opportunities_to_eat(
     stock_opportunities(people, goods, view, busy, consider, true)
 }
 
+pub fn portion_to_eat_at_stock(
+    view: &View,
+    person: u64,
+    region: u64,
+    good: u32,
+    portion: u64,
+) -> bool {
+    portion > 0
+        && view
+            .container(Place::Stock { region, good })
+            .is_some_and(|stock| stock.quantity(good) >= portion)
+        && view
+            .container(Place::Person(person))
+            .is_some_and(|holding| needs_on_site_meal(view, holding, good, portion))
+}
+
+fn needs_on_site_meal(view: &View, holding: &ContainerView, good: u32, portion: u64) -> bool {
+    portion > view.remaining_quantity(holding, good) && holding.quantity(good) < portion
+}
+
 fn stock_opportunities(
     people: &[Person],
     goods: &[Good],
@@ -112,13 +132,13 @@ fn stock_opportunities(
                 stock[start..end]
                     .iter()
                     .filter_map(move |&(_, good, quantity)| {
-                        let remaining =
-                            holding.map_or(0, |holder| view.remaining_quantity(holder, good));
                         let accessible = if eat_on_site {
-                            quantity > remaining
-                                && holding.is_some_and(|holding| holding.quantity(good) < quantity)
+                            holding.is_some_and(|holding| {
+                                needs_on_site_meal(view, holding, good, quantity)
+                            })
                         } else {
-                            quantity <= remaining
+                            quantity
+                                <= holding.map_or(0, |holder| view.remaining_quantity(holder, good))
                         };
                         (accessible && consider(person, region, good).is_some()).then_some(
                             Opportunity {

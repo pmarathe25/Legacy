@@ -3532,26 +3532,9 @@ impl CoreHost {
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
                         busy.dedup();
-                        let people = personal_choices.as_ref().expect("choice profile");
-                        let (blocked_choice, mut choices) = attempt!('run, self.choice_blocked(&busy, people, &intents, personal_choice::MEAL));
-                        let meals: Vec<_> = intents
-                            .par_iter()
-                            .filter(|intent| {
-                                intent.key.domain == personal_choice::MEAL
-                                    && blocked_choice.binary_search(&intent.actor).is_err()
-                            })
-                            .map(|intent| {
-                                let movement = intent.movement.expect("validated meal");
-                                (
-                                    game_lot_diet::Meal {
-                                        action: intent.actor,
-                                        person: intent.actor,
-                                        good: movement.good,
-                                    },
-                                    movement,
-                                )
-                            })
-                            .collect();
+                        let reviewed = attempt!('run, self.validate_selected_meals(&busy, &intents));
+                        let meals = reviewed.meals;
+                        let mut choices = reviewed.stale;
                         let outcomes = attempt!('run, self.eat_selected(&meals));
                         let accepted = |meal: &game_lot_diet::Meal| {
                             outcomes

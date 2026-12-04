@@ -2,6 +2,7 @@
 //! Other scheduler domains keep their existing behavior until separately migrated.
 use super::*;
 use game_personal_choice::{Key, Person, Proposal};
+mod meal;
 
 pub(super) const CONSTRUCTION: u32 = 1;
 pub(super) const CARRYING: u32 = 2;
@@ -1645,39 +1646,7 @@ impl CoreHost {
                     .map(|(id, good, portion, from)| {
                         let person =
                             index_by_person(&self.core.people, id, |p| p.id).expect("known person");
-                        CoreChoiceIntent {
-                            food_trip: None,
-                            local_trip: None,
-                            fatigue_value: None,
-                            barrier: None,
-                            written_form: None,
-                            strike: None,
-                            watch: None,
-                            assembly: None,
-                            mechanical_load: None,
-                            cultivation: None,
-                            actor: id,
-                            key: Key {
-                                domain: MEAL,
-                                action: u64::from(good),
-                            },
-                            movement: Some(game_lots::Movement {
-                                batch: None,
-                                id: 0,
-                                from,
-                                to: None,
-                                good,
-                                quantity: portion,
-                                item: None,
-                            }),
-                            second_movement: None,
-                            work: None,
-                            experiment: None,
-                            experiment_value: None,
-                            meal_value: Some(i64::from(self.core.people[person].hunger)),
-                            tool_damage: None,
-                            health_value: None,
-                        }
+                        CoreChoiceIntent::meal(id, good, portion, from, self.core.people[person].hunger)
                     })
                     .collect())
             } else {
