@@ -334,6 +334,7 @@ impl Chronicle {
                 | "written_explanations"
                 | "written_works"
                 | "farm_review"
+                | "aspiration_reviews"
                 | "personal_practices"
                 | "elapsed_aid"
                 | "elapsed_work_terms"
@@ -526,6 +527,13 @@ impl Chronicle {
 }
 
 fn classify(kind: &str, row: &Value) -> Option<Receipt> {
+    if kind == "aspiration_reviews" {
+        return Some(Receipt {
+            label: "personal production goals formed or renewed",
+            actor: Some(row["person"].as_u64()?),
+            other: None,
+        });
+    }
     if kind == "language_events" {
         let marker = row.pointer("/clause/role_marker")?.as_object()?;
         let adopted = marker.get("adopted").is_some_and(Value::is_object);

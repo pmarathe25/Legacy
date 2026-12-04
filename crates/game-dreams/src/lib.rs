@@ -3,6 +3,7 @@ use game_goals::{Goal, Goals};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
+use std::num::NonZeroU64;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dream {
@@ -44,6 +45,9 @@ pub struct Event {
 #[serde(deny_unknown_fields)]
 pub struct Dreams {
     pub people: Vec<Dream>,
+    /// Optional elapsed unit for review intervals. Deadlines then store absolute milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_unit_millis: Option<NonZeroU64>,
     /// Allow the composed host to enroll actual newborns with a parent's general inclination.
     #[serde(default)]
     pub inherit_births: bool,
@@ -57,6 +61,7 @@ impl Clone for Dreams {
     fn clone(&self) -> Self {
         Self {
             people: self.people.par_iter().cloned().collect(),
+            review_unit_millis: self.review_unit_millis,
             inherit_births: self.inherit_births,
             learning: self.learning.par_iter().cloned().collect(),
             events: self.events.par_iter().cloned().collect(),
@@ -87,6 +92,8 @@ impl Dreams {
         recipes: &HashSet<u32>,
         tick: u64,
     ) -> Result<(), &'static str> {
+        let unit = self.review_unit_millis.map_or(1, NonZeroU64::get);
+        let valid_interval = |interval: u64| interval > 0 && interval.checked_mul(unit).is_some();
         let mut keys: Vec<_> = self
             .people
             .par_iter()
@@ -103,14 +110,14 @@ impl Dreams {
                             || row.max_aspirations == 0
                             || row.max_aspirations > 32
                             || row.batch == 0
-                            || row.review_interval == 0
+                            || !valid_interval(row.review_interval)
                     })
             }
             || self.people.par_iter().any(|dream| {
                 !people.contains(&dream.person)
                     || !recipes.contains(&dream.recipe)
                     || dream.batch == 0
-                    || dream.review_interval == 0
+                    || !valid_interval(dream.review_interval)
             })
             || self.events.par_iter().any(|event| {
                 event.tick > tick
@@ -124,7 +131,7 @@ impl Dreams {
         Ok(())
     }
     /// Learn only from observations supplied by the host, with a bounded personal repertoire.
-    pub fn learn(&mut self, observations: &[(u64, u32)], tick: u64) {
+    pub fn learn(&mut self, observations: &[(u64, u32)], review_at: u64) {
         if self.learning.is_empty() || observations.is_empty() {
             return;
         }
@@ -170,7 +177,7 @@ impl Dreams {
                         priority: rule.priority,
                         batch: rule.batch,
                         review_interval: rule.review_interval,
-                        next_review: tick,
+                        next_review: review_at,
                         enabled: true,
                         recognize_help: false,
                     })
@@ -185,10 +192,46 @@ impl Dreams {
         tick: u64,
         alive: impl Fn(u64) -> bool + Sync,
     ) -> Result<Option<Draft>, &'static str> {
+        if self.review_unit_millis.is_some() {
+            return Ok(None);
+        }
+        self.prepare_on(goals, tick, tick, 1, alive)
+    }
+
+    pub fn prepare_elapsed(
+        &self,
+        goals: &Goals,
+        tick: u64,
+        elapsed_millis: u128,
+        alive: impl Fn(u64) -> bool + Sync,
+    ) -> Result<Option<Draft>, &'static str> {
+        let Some(unit) = self.review_unit_millis else {
+            return Ok(None);
+        };
+        let now = self.review_instant(tick, elapsed_millis)?;
+        self.prepare_on(goals, tick, now, unit.get(), alive)
+    }
+
+    pub fn review_instant(&self, tick: u64, elapsed_millis: u128) -> Result<u64, &'static str> {
+        if self.review_unit_millis.is_some() {
+            u64::try_from(elapsed_millis).map_err(|_| "aspiration clock exhausted")
+        } else {
+            Ok(tick)
+        }
+    }
+
+    fn prepare_on(
+        &self,
+        goals: &Goals,
+        tick: u64,
+        now: u64,
+        unit: u64,
+        alive: impl Fn(u64) -> bool + Sync,
+    ) -> Result<Option<Draft>, &'static str> {
         if !self
             .people
             .par_iter()
-            .any(|dream| dream.enabled && dream.next_review <= tick && alive(dream.person))
+            .any(|dream| dream.enabled && dream.next_review <= now && alive(dream.person))
         {
             return Ok(None);
         }
@@ -205,11 +248,13 @@ impl Dreams {
             .people
             .par_iter()
             .map(|dream| -> Result<Option<Review>, &'static str> {
-                if !dream.enabled || dream.next_review > tick || !alive(dream.person) {
+                if !dream.enabled || dream.next_review > now || !alive(dream.person) {
                     return Ok(None);
                 }
-                let next_review = tick
-                    .checked_add(dream.review_interval)
+                let next_review = dream
+                    .review_interval
+                    .checked_mul(unit)
+                    .and_then(|delay| now.checked_add(delay))
                     .ok_or("aspiration review overflow")?;
                 let existing = keys
                     .binary_search_by_key(&(dream.person, dream.recipe), |row| row.0)
@@ -308,6 +353,7 @@ impl Dreams {
         Ok(Some(Draft {
             state: Dreams {
                 people,
+                review_unit_millis: self.review_unit_millis,
                 inherit_births: self.inherit_births,
                 learning: self.learning.par_iter().cloned().collect(),
                 events,
@@ -324,6 +370,7 @@ mod tests {
         let mut rejected = dream(1, 2);
         rejected.enabled = false;
         let mut state = Dreams {
+            review_unit_millis: None,
             inherit_births: false,
             people: vec![rejected],
             learning: vec![Learning {
@@ -358,6 +405,7 @@ mod tests {
                 .unwrap()
                 .install(|| {
                     let mut state = Dreams {
+                        review_unit_millis: None,
                         inherit_births: false,
                         people: vec![],
                         learning: (1..=4096)
@@ -400,6 +448,7 @@ mod tests {
             .unwrap()
             .install(|| {
                 let initial = Dreams {
+                    review_unit_millis: None,
                     inherit_births: false,
                     people: vec![],
                     learning: (1..=count)
@@ -456,6 +505,7 @@ mod tests {
     #[test]
     fn aspirations_create_and_renew_goals_without_overriding_refusal_or_progress() {
         let dreams = Dreams {
+            review_unit_millis: None,
             inherit_births: false,
             learning: vec![],
             people: vec![dream(1, 4), dream(2, 4)],
@@ -491,6 +541,7 @@ mod tests {
     #[test]
     fn aspiration_reviews_are_deterministic_and_overflow_is_rejected() {
         let dreams = Dreams {
+            review_unit_millis: None,
             inherit_births: false,
             learning: vec![],
             people: (1..=10_000).rev().map(|person| dream(person, 1)).collect(),

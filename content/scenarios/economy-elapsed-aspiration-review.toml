@@ -1,0 +1,33 @@
+seed = 7
+tick_millis = 37
+decision_period_millis = 17
+aspiration_review_unit_millis = 10
+stock_capacity = 100
+food_relief_divisor = 1
+
+[rules]
+hunger_rate = { units = 0, per_millis = 1000 }
+meal_threshold = 24
+starvation_threshold = 120
+max_health = 100
+carrying_capacity = 30
+max_work_hunger = 100
+
+[[regions]]
+id = 1
+stock = {}
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+
+[[aspirations]]
+person = 1
+recipe = "fixture-tool"
+priority = 2
+batch = 2
+review_interval = 4

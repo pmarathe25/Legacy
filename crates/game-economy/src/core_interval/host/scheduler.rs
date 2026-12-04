@@ -876,6 +876,10 @@ pub enum CoreRunEvent {
         at_millis: u128,
         review: super::agriculture::FarmReview,
     },
+    AspirationReviews {
+        at_millis: u128,
+        events: Vec<game_economy_goals::AspirationEvent>,
+    },
     ElapsedGathering {
         at_millis: u128,
         events: Vec<crate::gathering::Harvested>,
@@ -1665,6 +1669,13 @@ impl CoreHost {
                 let decision_period = schedule.period_millis;
                 match phase {
                     DecisionPhase::Meals => {
+                        let aspirations = attempt!('run, self.review_aspirations_at_decision());
+                        if !aspirations.is_empty() {
+                            run.events.push(CoreRunEvent::AspirationReviews {
+                                at_millis: self.core.simulated_millis(),
+                                events: aspirations,
+                            });
+                        }
                         let (rest_choices, rest_events) =
                             if let Some(people) = &personal_choices {
                                 attempt!('run, self.reconsider_rest(people, external_blocked))

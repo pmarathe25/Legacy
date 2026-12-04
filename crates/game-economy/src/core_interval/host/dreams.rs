@@ -29,8 +29,53 @@ impl CoreHost {
             return None;
         }
         let mut next = owner.clone();
-        next.learn(&observations, tick);
+        let now = owner
+            .review_instant(tick, self.core.simulated_millis())
+            .ok()?;
+        next.learn(&observations, now);
         Some(next)
+    }
+
+    pub(super) fn review_aspirations_at_decision(
+        &mut self,
+    ) -> Result<Vec<game_economy_goals::AspirationEvent>, String> {
+        let Some(owner) = self
+            .dreams
+            .as_ref()
+            .filter(|owner| owner.review_unit_millis.is_some())
+        else {
+            return Ok(Vec::new());
+        };
+        let current = self
+            .goals
+            .as_ref()
+            .ok_or("aspirations require personal goals")?;
+        let draft = owner
+            .prepare_elapsed(
+                current,
+                self.core.physical.tick(),
+                self.core.simulated_millis(),
+                |id| {
+                    self.core
+                        .person(id)
+                        .is_some_and(|person| person.health > 0 && !person.controlled)
+                },
+            )
+            .map_err(str::to_owned)?;
+        let Some(draft) = draft else {
+            self.dreams
+                .as_mut()
+                .expect("elapsed aspirations")
+                .events
+                .clear();
+            return Ok(Vec::new());
+        };
+        if let Some(goals) = draft.goals {
+            self.goals = Some(goals);
+        }
+        let events = draft.state.events.clone();
+        self.dreams = Some(draft.state);
+        Ok(events)
     }
 
     pub(super) fn stage_aspirations(
@@ -61,7 +106,7 @@ impl CoreHost {
                 *goals = Some(updated);
             }
             Some(draft.state)
-        } else if !owner.events.is_empty() {
+        } else if owner.review_unit_millis.is_none() && !owner.events.is_empty() {
             let mut next = owner.clone();
             next.events.clear();
             Some(next)
@@ -95,8 +140,11 @@ impl CoreHost {
                 .map(|memory| (memory.observer, memory.recipe))
                 .collect();
             if !observations.is_empty() {
+                let now = owner
+                    .review_instant(tick, self.core.simulated_millis())
+                    .map_err(str::to_owned)?;
                 next.get_or_insert_with(|| owner.clone())
-                    .learn(&observations, tick);
+                    .learn(&observations, now);
             }
         }
         Ok(next)

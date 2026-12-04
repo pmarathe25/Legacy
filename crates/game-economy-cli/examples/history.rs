@@ -149,6 +149,7 @@ fn observation(event: &CoreRunEvent, current_tick: &mut u64) -> Option<Value> {
         CoreRunEvent::ElapsedAnimalProducts { at_millis, events } => Some(json!({"kind":"elapsed_animal_products","at_millis":at_millis,"events":events})),
         CoreRunEvent::SoilAmendment { at_millis, events } => Some(json!({"kind":"soil_amendments","at_millis":at_millis,"events":events})),
         CoreRunEvent::FarmReview { at_millis, review } => Some(json!({"kind":"farm_review","at_millis":at_millis,"events":review.work,"requests":review.requests})),
+        CoreRunEvent::AspirationReviews { at_millis, events } => Some(json!({"kind":"aspiration_reviews","at_millis":at_millis,"events":events})),
         CoreRunEvent::ElapsedGathering { at_millis, events } => Some(json!({"kind":"gathered_resources","at_millis":at_millis,"events":events})),
         CoreRunEvent::PersonalChoices(rows) if !rows.is_empty() => Some(json!({"kind":"personal_choices","events":rows})),
         CoreRunEvent::PersonalStrikes { events, harm } if !events.is_empty() => Some(json!({"kind":"personal_strikes","tick":*current_tick,"events":events,"harm":harm})),

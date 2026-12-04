@@ -1,6 +1,6 @@
 //! Personal aspirations form goals and gain progress only from real work.
 use game_autowork::Autowork;
-pub use game_dreams::{Dream, Dreams, Learning};
+pub use game_dreams::{Dream, Dreams, Event as AspirationEvent, Learning};
 use game_economy_person::Person;
 use game_goals::Completion;
 pub use game_goals::{Goal, Goals};

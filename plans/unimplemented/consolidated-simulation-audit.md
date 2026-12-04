@@ -20,6 +20,11 @@ to track rates, deadlines, and behavior under different advance sizes. The
   materials. One writes while the other eats. After the first uses their ink,
   they can also choose a meal. The outcome survives repartitioning, save and
   resume, and a change in worker count.
+- Personal aspirations use elapsed time in the integrated scenario. Each
+  author supplies a duration unit, and people reconsider at their own decision
+  opportunity once their review is due. Fulfillment from actual work uses the
+  completion instant. The elapsed test compares irregular advances, different
+  physical intervals and worker counts, and saved decision state.
 
 - Writing practice, authored reports, and authored texts can set elapsed
   retry delays after a failed attempt to use materials. Supplying paper and

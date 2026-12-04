@@ -8,6 +8,7 @@ fatigue_rate_period_millis = 3600000
 elapsed_fatigue = true
 elapsed_spoilage = true
 decision_period_millis = 3600000
+aspiration_review_unit_millis = 3600000
 social_period_millis = 3600000
 combat_round_millis = 60000
 on_site_meals = true

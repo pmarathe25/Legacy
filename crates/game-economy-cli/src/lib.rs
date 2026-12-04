@@ -146,6 +146,8 @@ struct Scenario {
     #[serde(default)]
     inherit_aspiration_learning: bool,
     #[serde(default)]
+    aspiration_review_unit_millis: Option<std::num::NonZeroU64>,
+    #[serde(default)]
     cultivation: Option<Cultivation>,
     #[serde(default)]
     soil_amendment: Option<SoilAmendmentConfig>,
@@ -3230,6 +3232,7 @@ fn build_scenario(
         }),
         dreams: has_dreams.then_some(Dreams {
             inherit_births: scenario.inherit_aspiration_learning,
+            review_unit_millis: scenario.aspiration_review_unit_millis,
             learning: scenario.aspiration_learning,
             people: dreams,
             events: vec![],
