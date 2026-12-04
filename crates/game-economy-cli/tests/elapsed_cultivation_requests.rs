@@ -1,8 +1,10 @@
 use game_economy::core_interval::{CoreHost, CoreRunEvent};
 use game_economy_agriculture::{Phase, requests::Outcome};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 fn world(quantum: u64, help_value: i64) -> CoreHost {
+    static NEXT_SCENARIO: AtomicU64 = AtomicU64::new(0);
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let scene = r#"
 seed = 7
@@ -92,8 +94,9 @@ preferences = [{ person = 2, help_value = HELP, effort = 1 }]
 "#
     .replace("QUANTUM", &quantum.to_string())
     .replace("HELP", &help_value.to_string());
+    let scenario_id = NEXT_SCENARIO.fetch_add(1, Ordering::Relaxed);
     let path = std::env::temp_dir().join(format!(
-        "legacy-elapsed-field-requests-{}-{quantum}-{help_value}.toml",
+        "legacy-elapsed-field-requests-{}-{scenario_id}.toml",
         std::process::id()
     ));
     std::fs::write(&path, scene).unwrap();
