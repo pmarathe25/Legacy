@@ -2639,7 +2639,7 @@ actions = [{ key = { domain = 20, action = 5 }, enabled = true, bias = 5 }]
 [[personal_choices]]
 id = 13
 idle = 0
-preferences = [{ domain = 1, enabled = true, bias = 4 }, { domain = 2, enabled = true, bias = 2 }, { domain = 3, enabled = true, bias = 4 }, { domain = 4, enabled = true, bias = 8 }, { domain = 6, enabled = true, bias = 2 }, { domain = 7, enabled = true, bias = -17 }, { domain = 8, enabled = true, bias = 3 }, { domain = 9, enabled = true, bias = -14 }, { domain = 11, enabled = true, bias = 5 }, { domain = 17, enabled = true, bias = 1 }, { domain = 18, enabled = true, bias = 1 }, { domain = 19, enabled = true, bias = 1 }, { domain = 20, enabled = true, bias = 2 }, { domain = 21, enabled = true, bias = -16 }, { domain = 22, enabled = true, bias = -26 }]
+preferences = [{ domain = 1, enabled = true, bias = 4 }, { domain = 2, enabled = true, bias = 2 }, { domain = 3, enabled = true, bias = 4 }, { domain = 4, enabled = true, bias = 8 }, { domain = 6, enabled = true, bias = 2 }, { domain = 7, enabled = true, bias = -17 }, { domain = 8, enabled = true, bias = 3 }, { domain = 9, enabled = true, bias = -14 }, { domain = 11, enabled = true, bias = 5 }, { domain = 17, enabled = true, bias = 1 }, { domain = 18, enabled = true, bias = 1 }, { domain = 19, enabled = true, bias = 1 }, { domain = 20, enabled = true, bias = 2 }, { domain = 21, enabled = true, bias = -16 }, { domain = 22, enabled = true, bias = -26 }, { domain = 30, enabled = true, bias = 6 }]
 
 [[personal_choices]]
 id = 14

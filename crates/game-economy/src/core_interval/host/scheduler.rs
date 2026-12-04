@@ -2248,7 +2248,7 @@ impl CoreHost {
                         busy.dedup();
                         let events = attempt!('run, self.amend_at_decision(&busy));
                         if !events.is_empty() {
-                            meal_people.par_extend(events.par_iter().map(|event| event.person));
+                            meal_people.par_extend(events.par_iter().filter(|event| event.accepted).map(|event| event.person));
                             meal_people.par_sort_unstable();
                             meal_people.dedup();
                             run.events.push(CoreRunEvent::SoilAmendment {
@@ -2305,6 +2305,31 @@ impl CoreHost {
                         let people = personal_choices.as_ref().expect("choice profile");
                         let (intents, idle) =
                             attempt!('run, self.choose_local_actions(&busy, people));
+                        let amendments: Vec<_> = intents.par_iter()
+                            .filter(|intent| intent.key.domain == personal_choice::AMEND_FIELD)
+                            .cloned().collect();
+                        if !amendments.is_empty() {
+                            let mut amended = attempt!('run, self.amend_chosen_fields(&busy, &amendments));
+                            amended.par_sort_unstable_by_key(|row| row.person);
+                            let events: Vec<_> = amendments.par_iter().map(|intent| {
+                                let outcome = match amended.binary_search_by_key(&intent.actor, |row| row.person) {
+                                    Ok(index) if amended[index].accepted => CoreChoiceOutcome::Accepted,
+                                    Ok(_) => CoreChoiceOutcome::Denied,
+                                    Err(_) => CoreChoiceOutcome::Stale,
+                                };
+                                CoreChoiceEvent { tick: self.core.physical.tick(), offset_millis: offset,
+                                    actor: intent.actor, key: Some(intent.key), outcome }
+                            }).collect();
+                            meal_people.par_extend(amended.par_iter().map(|row| row.person));
+                            meal_people.par_sort_unstable();
+                            meal_people.dedup();
+                            self.record_personal_choices(&mut run, events);
+                            if !amended.is_empty() {
+                                run.events.push(CoreRunEvent::SoilAmendment {
+                                    at_millis: self.core.simulated_millis(), events: amended,
+                                });
+                            }
+                        }
                         let watering: Vec<_> = intents.par_iter()
                             .filter(|intent| intent.key.domain == personal_choice::WATER_FIELD)
                             .cloned().collect();
@@ -2394,6 +2419,7 @@ impl CoreHost {
                                     !matches!(
                                         intent.key.domain,
                                         personal_choice::CULTIVATION | personal_choice::REST | personal_choice::WATER_FIELD
+                                            | personal_choice::AMEND_FIELD
                                     ) && (gather_now
                                         || intent.key.domain != personal_choice::GATHERING)
                                 })

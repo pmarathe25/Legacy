@@ -338,6 +338,10 @@ Cultivation requests expire at their recorded elapsed deadline even when
 personal decision and field-work reviews fall later. Expiry records that the
 request lapsed. Field changes still follow actual work.
 
+Personal choice domain `30` lets a person rank available soil treatment
+against other local activity. The field ID identifies the opportunity.
+Fertility increases only after material is consumed from accessible custody.
+
 Acceptance for each migrated owner includes exact state and event-order
 equivalence across one advance and irregular partitions, checkpoint/resume in
 the middle of an interval, and worker-count independence. Test threshold and

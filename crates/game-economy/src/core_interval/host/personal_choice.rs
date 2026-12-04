@@ -32,6 +32,7 @@ pub(super) const ASSIST: u32 = 26;
 pub(super) const PASTIME: u32 = 27;
 pub(super) const WATER_FIELD: u32 = 28;
 pub(super) const MEETING: u32 = 29;
+pub(super) const AMEND_FIELD: u32 = 30;
 
 fn index_by_person<T>(rows: &[T], id: u64, key: impl Fn(&T) -> u64) -> Option<usize> {
     rows.first()
@@ -817,9 +818,11 @@ impl CoreHost {
                 .as_ref()
                 .is_some_and(|schedule| schedule.on_site_meals);
         let profiled_watering = includes(WATER_FIELD) && self.has_profiled_watering();
+        let profiled_amendment = includes(AMEND_FIELD) && self.has_profiled_amendment();
         let needs_view = needs_provision
             || on_site_meals
             || profiled_watering
+            || profiled_amendment
             || (includes(CONSTRUCTION)
                 && self.construction.as_ref().is_some_and(|owner| {
                     !owner.policies.is_empty() || !owner.goal_builders.is_empty()
@@ -2341,6 +2344,43 @@ impl CoreHost {
                     })
                 }));
             }
+        }
+        if profiled_amendment
+            && let Some((owner, rows)) = self.amendment_opportunities(
+                &busy,
+                stock_busy.as_deref().unwrap_or(&[]),
+                view.as_ref().expect("soil amendment view"),
+                claims.as_ref(),
+            )
+        {
+            intents.par_extend(rows.into_par_iter().map(|row| CoreChoiceIntent {
+                actor: row.person,
+                key: Key { domain: AMEND_FIELD, action: row.field },
+                movement: Some(game_lots::Movement {
+                    id: 0,
+                    from: game_lots::Place::Stock { region: row.region, good: owner.good },
+                    to: None,
+                    good: owner.good,
+                    quantity: owner.quantity,
+                    batch: None,
+                    item: None,
+                }),
+                fatigue_value: None,
+                barrier: None,
+                written_form: None,
+                strike: None,
+                watch: None,
+                assembly: None,
+                cultivation: None,
+                mechanical_load: None,
+                second_movement: None,
+                work: None,
+                experiment: None,
+                experiment_value: None,
+                meal_value: None,
+                tool_damage: None,
+                health_value: None,
+            }));
         }
         if profiled_watering {
             let view = view.as_ref().expect("watering view");

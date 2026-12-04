@@ -3,6 +3,7 @@ use std::{fmt::Write as _, path::PathBuf};
 #[test]
 #[ignore = "concentrated soil amendment scaling measurement"]
 fn concentrated_soil_amendment_scaling() {
+    let profiled = std::env::var_os("LEGACY_SOIL_PROFILED").is_some();
     let count = std::env::var("LEGACY_SOIL_FIELDS")
         .ok()
         .and_then(|v| v.parse::<u64>().ok())
@@ -10,6 +11,7 @@ fn concentrated_soil_amendment_scaling() {
     let mut text = format!(
         r#"seed = 7
 tick_millis = 900000
+{}
 stock_capacity = {}
 food_relief_divisor = 20
 [rules]
@@ -27,6 +29,7 @@ stock = {{ grain-seed = {} }}
 max_hunger = 20
 policies = []
 "#,
+        if profiled { "decision_period_millis = 900000" } else { "" },
         count + 100,
         count
     );
@@ -44,13 +47,21 @@ policies = []
     }
     writeln!(
         text,
-        "]\n[soil_amendment]\ngood = \"grain-seed\"\nquantity = 1\nfertility_gain = 1\nchoices = ["
+        "]\n[soil_amendment]\ngood = \"grain-seed\"\nquantity = 1\nfertility_gain = 1\nelapsed_actions = {profiled}\nchoices = ["
     )
     .unwrap();
     for id in 1..=count {
         writeln!(text, "{{ person = {id}, field = {id}, willing = true }},").unwrap();
     }
     writeln!(text, "]").unwrap();
+    if profiled {
+        for id in 1..=count {
+            writeln!(
+                text,
+                "[[personal_choices]]\nid = {id}\nidle = 0\npreferences = [{{ domain = 30, enabled = true, bias = 0 }}]"
+            ).unwrap();
+        }
+    }
     let path = std::env::temp_dir().join(format!(
         "legacy-soil-scaling-{}-{}.toml",
         std::process::id(),
@@ -63,7 +74,9 @@ policies = []
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut host = game_economy_cli::core_scenario(&path, &root.join("content")).unwrap();
     std::fs::remove_file(path).unwrap();
-    assert_eq!(host.advance_continuous(899_999, &[]).unwrap().failure, None);
+    if !profiled {
+        assert_eq!(host.advance_continuous(899_999, &[]).unwrap().failure, None);
+    }
     let opening = host.snapshot();
     let mut reference = None;
     for workers in [1, 2, 4, 6] {
@@ -93,15 +106,16 @@ policies = []
                 count as usize
             );
             assert!(soil.fields.iter().all(|field| field.fertility == 51));
+            let outcome = (state, result.events);
             if let Some(expected) = &reference {
-                assert_eq!(&state, expected);
+                assert_eq!(&outcome, expected);
             } else {
-                reference = Some(state);
+                reference = Some(outcome);
             }
         }
         times.sort_unstable();
         eprintln!(
-            "{workers} workers: {:?} median for {count} soil improvements",
+            "{workers} workers: {:?} median for {count} soil improvements (profiled={profiled})",
             times[1]
         );
     }

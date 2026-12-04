@@ -33,6 +33,14 @@ pub struct Event {
     pub field: u64,
     pub accepted: bool,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Opportunity {
+    pub person: u64,
+    pub field: u64,
+    pub region: u64,
+}
+
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Amendment {
@@ -110,19 +118,14 @@ impl Amendment {
         Ok(())
     }
     pub fn prepare(&self, context: Context<'_>, base: u64) -> Result<Plan, String> {
-        self.prepare_inner(context, base, true)
+        self.prepare_choices(context, base, &self.choices)
     }
 
     pub fn prepare_manual(&self, context: Context<'_>) -> Result<Plan, String> {
-        self.prepare_inner(context, 1, false)
+        self.prepare_choices(context, 1, &[])
     }
 
-    fn prepare_inner(
-        &self,
-        context: Context<'_>,
-        base: u64,
-        include_policies: bool,
-    ) -> Result<Plan, String> {
+    pub fn opportunities(&self, context: Context<'_>, choices: &[Choice]) -> Vec<Opportunity> {
         let Context {
             soil,
             agriculture,
@@ -133,15 +136,9 @@ impl Amendment {
             claims,
             opinions,
             view,
-            seed,
-            tick,
             manual,
+            ..
         } = context;
-        let choices = if include_policies {
-            &self.choices[..]
-        } else {
-            &[]
-        };
         let opinions = opinions
             .filter(|_| {
                 choices
@@ -153,7 +150,7 @@ impl Amendment {
         if fields.par_windows(2).any(|pair| pair[0].id > pair[1].id) {
             fields.par_sort_unstable_by_key(|row| row.id);
         }
-        let mut rows: Vec<_> = choices
+        choices
             .par_iter()
             .filter(|choice| manual.is_none_or(|selected| selected.person != choice.person))
             .chain(manual.into_par_iter())
@@ -216,19 +213,38 @@ impl Amendment {
                 {
                     return None;
                 }
-                Some((person.id, field.id, field.region))
+                Some(Opportunity {
+                    person: person.id,
+                    field: field.id,
+                    region: field.region,
+                })
             })
-            .collect();
+            .collect()
+    }
+
+    pub fn prepare_choices(
+        &self,
+        context: Context<'_>,
+        base: u64,
+        choices: &[Choice],
+    ) -> Result<Plan, String> {
+        let (seed, tick) = (context.seed, context.tick);
+        let mut rows = self.opportunities(context, choices);
         let rank = |person: u64, field: u64| {
             let mut value = seed ^ tick.rotate_left(17) ^ field.rotate_left(31) ^ person;
             value = (value ^ (value >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
             value = (value ^ (value >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
             value ^ (value >> 31)
         };
-        if rows.par_windows(2).any(|pair| pair[0].1 >= pair[1].1) {
-            rows.par_sort_unstable_by_key(|row| (row.1, rank(row.0, row.1), row.0));
+        if rows
+            .par_windows(2)
+            .any(|pair| pair[0].field >= pair[1].field)
+        {
+            rows.par_sort_unstable_by_key(|row| {
+                (row.field, rank(row.person, row.field), row.person)
+            });
             rows = rows
-                .par_chunk_by(|a, b| a.1 == b.1)
+                .par_chunk_by(|a, b| a.field == b.field)
                 .map(|group| group[0])
                 .collect();
         }
@@ -238,37 +254,46 @@ impl Amendment {
             rows: rows
                 .into_par_iter()
                 .enumerate()
-                .map(|(index, (person, field, region))| {
-                    let id = base + index as u64;
-                    (
-                        person,
-                        field,
-                        Transaction {
-                            id,
-                            movements: vec![Movement {
-                                batch: None,
-                                id: 1,
-                                from: Place::Stock {
-                                    region,
+                .map(
+                    |(
+                        index,
+                        Opportunity {
+                            person,
+                            field,
+                            region,
+                        },
+                    )| {
+                        let id = base + index as u64;
+                        (
+                            person,
+                            field,
+                            Transaction {
+                                id,
+                                movements: vec![Movement {
+                                    batch: None,
+                                    id: 1,
+                                    from: Place::Stock {
+                                        region,
+                                        good: self.good,
+                                    },
+                                    to: None,
                                     good: self.good,
-                                },
-                                to: None,
+                                    quantity: self.quantity,
+                                    item: None,
+                                }],
+                                creations: vec![],
+                            },
+                            Use {
+                                action: id,
+                                person,
+                                region,
                                 good: self.good,
                                 quantity: self.quantity,
-                                item: None,
-                            }],
-                            creations: vec![],
-                        },
-                        Use {
-                            action: id,
-                            person,
-                            region,
-                            good: self.good,
-                            quantity: self.quantity,
-                            job: false,
-                        },
-                    )
-                })
+                                job: false,
+                            },
+                        )
+                    },
+                )
                 .collect(),
         })
     }

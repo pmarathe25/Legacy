@@ -1,0 +1,72 @@
+seed = 7
+tick_millis = 37
+decision_period_millis = 83
+stock_capacity = 100
+food_relief_divisor = 1
+
+[rules]
+hunger_rate = { units = 0, per_millis = 1000 }
+meal_threshold = 24
+starvation_threshold = 120
+max_health = 100
+carrying_capacity = 30
+max_work_hunger = 100
+
+[[regions]]
+id = 1
+stock = { bark = 1 }
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 60
+willing_to_work = false
+seek_meals = true
+goods = { barley = 10 }
+
+[[people]]
+id = 2
+region = 1
+health = 100
+hunger = 60
+willing_to_work = false
+seek_meals = true
+goods = { barley = 10 }
+
+[cultivation]
+max_hunger = 100
+policies = []
+
+[[cultivation.fields]]
+id = 1
+region = 1
+crop = "grain"
+
+[[cultivation.fields]]
+id = 2
+region = 1
+crop = "grain"
+
+[cultivation.soil]
+capacity = 100
+loss_per_harvest = 0
+recovery_per_fallow = 0
+fields = [{ field = 1, fertility = 50 }, { field = 2, fertility = 50 }]
+
+[soil_amendment]
+good = "bark"
+quantity = 1
+fertility_gain = 15
+elapsed_actions = true
+choices = [{ person = 1, field = 1, willing = true }, { person = 2, field = 2, willing = true }]
+
+[[personal_choices]]
+id = 1
+idle = 0
+preferences = [{ domain = 7, enabled = true, bias = 0 }, { domain = 30, enabled = true, bias = 2 }]
+
+[[personal_choices]]
+id = 2
+idle = 0
+preferences = [{ domain = 7, enabled = true, bias = 0 }, { domain = 30, enabled = true, bias = 80 }]
