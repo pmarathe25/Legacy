@@ -12,9 +12,45 @@ impl CoreHost {
         occupied: &[u64],
         base: u64,
     ) -> Result<Option<TakingFrame>, String> {
+        self.plan_taking_review(occupied, base, false)
+    }
+
+    pub(super) fn has_elapsed_taking(&self) -> bool {
+        self.taking
+            .as_ref()
+            .is_some_and(|owner| owner.review_unit_millis.is_some())
+    }
+
+    fn plan_taking_review(
+        &self,
+        occupied: &[u64],
+        base: u64,
+        elapsed: bool,
+    ) -> Result<Option<TakingFrame>, String> {
         let Some(owner) = &self.taking else {
             return Ok(None);
         };
+        if owner.review_unit_millis.is_some() != elapsed {
+            return Ok(None);
+        }
+        let due = owner.review_unit_millis.map(|unit| {
+            let now = self.core.simulated_millis();
+            let period = self
+                .schedule
+                .as_ref()
+                .map_or(0, |schedule| schedule.period_millis);
+            let opening = now.saturating_sub(u128::from(period));
+            move |policy: &game_economy_taking::Policy| {
+                let span = u128::from(policy.interval) * u128::from(unit.get());
+                span > 0 && now / span > opening / span
+            }
+        });
+        if due
+            .as_ref()
+            .is_some_and(|due| !owner.policies.par_iter().any(due))
+        {
+            return Ok(None);
+        }
         let rest = self.blocked_with_rest(occupied);
         let mut busy = rest.as_deref().unwrap_or(occupied).to_vec();
         busy.par_extend(
@@ -32,9 +68,9 @@ impl CoreHost {
             .core
             .physical
             .tick()
-            .checked_add(1)
+            .checked_add(u64::from(!elapsed))
             .ok_or("tick overflow")?;
-        let plan = game_economy_taking::Context {
+        let context = game_economy_taking::Context {
             owner,
             people: &self.core.people,
             opinions: self.opinions.as_ref(),
@@ -42,17 +78,79 @@ impl CoreHost {
             busy: &busy,
             blocked: occupied,
             can_touch: &|a, b| self.same_local_endpoint(a, b),
-            max_hunger: self.core.rules.max_work_hunger,
+            max_hunger: if elapsed {
+                u32::MAX
+            } else {
+                self.core.rules.max_work_hunger
+            },
             manual: None,
             action_base: base,
             seed: self.core.seed,
             tick,
-        }
-        .prepare()?;
+        };
+        let plan = match due {
+            Some(due) => context.prepare_review(due, self.core.decision_time_key())?,
+            None => context.prepare()?,
+        };
         Ok(Some(TakingFrame {
             owner: owner.clone(),
             plan,
         }))
+    }
+
+    pub(super) fn review_elapsed_taking(
+        &mut self,
+        occupied: &[u64],
+    ) -> Result<(Vec<u64>, Vec<game_economy_taking::Event>), String> {
+        let Some(mut frame) = self.plan_taking_review(occupied, 1, true)? else {
+            return Ok((Vec::new(), Vec::new()));
+        };
+        let actions: Vec<_> = frame
+            .plan
+            .actions
+            .par_iter()
+            .map(|action| game_lots::Transaction {
+                id: action.action,
+                movements: vec![action.movement],
+                creations: Vec::new(),
+            })
+            .collect();
+        let draft = (!actions.is_empty())
+            .then(|| {
+                self.core.physical.prepare_interval_transfer(
+                    &actions,
+                    self.core.seed ^ self.core.decision_time_key(),
+                )
+            })
+            .transpose()?;
+        let receipts = draft.as_ref().map_or(&[][..], |draft| draft.transactions());
+        frame.owner.events = frame.plan.publish_transfers(receipts, &[]);
+        let contacts: Vec<_> = frame
+            .owner
+            .events
+            .par_iter()
+            .filter_map(|event| {
+                (event.outcome == game_economy_taking::Outcome::Transferred)
+                    .then_some((event.actor, event.target))
+            })
+            .collect();
+        let tick = self.core.physical.tick();
+        let health = self.stage_contact_health(None, &contacts, tick)?;
+        let mut changes = self.stage_taking_reactions(&mut frame.owner);
+        changes.par_extend(self.stage_taking_contacts(&mut frame.owner, &contacts, tick));
+        if let Some(draft) = draft {
+            self.core.physical.validate_interval_consumption(&draft)?;
+            self.core.physical.commit_interval_consumption(draft)?;
+        }
+        if let Some(health) = health {
+            self.health = Some(health);
+        }
+        if let Some(opinions) = self.opinions.as_mut() {
+            opinions.apply_personal_changes(&changes, tick);
+        }
+        let events = frame.owner.events.clone();
+        self.taking = Some(frame.owner);
+        Ok((frame.plan.actors, events))
     }
     pub(super) fn stage_taking_reactions(
         &self,

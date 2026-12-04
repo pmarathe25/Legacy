@@ -263,6 +263,11 @@ Writing retries use `writing.retry_millis` when configured. Hauling can
 use `hauling.elapsed_unit_millis` for a request's review, lifetime, and an
 empty carrier's return delay.
 
+Set `taking.review_unit_millis` to interpret each standing policy's
+`interval` as elapsed time. People can reconsider at their first decision
+in the new window. Proposals and resistance still use personal preferences
+and local reach. Actual transfer outcomes are stamped with the decision time.
+
 An elapsed environment can set `exposure_period_millis` to schedule personal
 hazard damage and shelter rotation at fixed simulated times. The host uses
 the season just before each exposure event and applies it before new choices

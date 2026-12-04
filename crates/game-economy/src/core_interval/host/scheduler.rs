@@ -738,6 +738,10 @@ pub enum CoreRunEvent {
         at_millis: u128,
         events: Vec<super::DirectGivingEvent>,
     },
+    ElapsedTaking {
+        at_millis: u128,
+        events: Vec<game_economy_taking::Event>,
+    },
     Arrivals(CoreArrivals),
     Deferred(Vec<u64>),
     Work(game_lot_runtime::EarlyWorkEvents),
@@ -1074,6 +1078,7 @@ impl CoreHost {
     fn after_provision(&self, meal_people: Vec<u64>) -> DecisionPhase {
         if self.social.is_some() || self.health.is_some() || self.tracks_elapsed_aid() || self.elapsed_work_unit().is_some()
             || self.has_elapsed_direct_giving()
+            || self.has_elapsed_taking()
         {
             DecisionPhase::Social { meal_people }
         } else {
@@ -1872,12 +1877,26 @@ impl CoreHost {
                         }
                         let (actors, events) = attempt!('run, self.review_elapsed_giving(&busy));
                         if !actors.is_empty() {
+                            if self.has_elapsed_taking() {
+                                busy.par_extend(actors.par_iter().copied());
+                                busy.par_sort_unstable();
+                                busy.dedup();
+                            }
                             meal_people.par_extend(actors);
                             meal_people.par_sort_unstable();
                             meal_people.dedup();
                         }
                         if !events.is_empty() {
                             run.events.push(CoreRunEvent::ElapsedDirectGiving { at_millis: self.core.simulated_millis(), events });
+                        }
+                        let (actors, events) = attempt!('run, self.review_elapsed_taking(&busy));
+                        if !actors.is_empty() {
+                            meal_people.par_extend(actors);
+                            meal_people.par_sort_unstable();
+                            meal_people.dedup();
+                        }
+                        if !events.is_empty() {
+                            run.events.push(CoreRunEvent::ElapsedTaking { at_millis: self.core.simulated_millis(), events });
                         }
                         let next = self.after_food(meal_people);
                         self.schedule.as_mut().expect("active schedule").phase = next;

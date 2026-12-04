@@ -1,0 +1,59 @@
+seed = 33
+tick_millis = 37
+decision_period_millis = 24
+stock_capacity = 100
+food_relief_divisor = 1
+
+[rules]
+hunger_rate = { units = 0, per_millis = 1000 }
+meal_threshold = 24
+starvation_threshold = 120
+max_health = 100
+carrying_capacity = 30
+max_work_hunger = 15
+
+[[regions]]
+id = 1
+stock = {}
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 30
+willing_to_work = false
+seek_meals = false
+
+[[people]]
+id = 2
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+goods = { barley = 12 }
+
+[[people]]
+id = 3
+region = 1
+health = 100
+hunger = 30
+willing_to_work = false
+seek_meals = false
+
+[[people]]
+id = 4
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+goods = { barley = 12 }
+
+[taking]
+review_unit_millis = 50
+policies = [
+    { person = 1, target = 2, good = "barley", quantity = 2, willing = true, interval = 1 },
+    { person = 3, target = 4, good = "barley", quantity = 2, willing = true, interval = 1 },
+]
+responses = [{ person = 4, notices = true, resist = true }]

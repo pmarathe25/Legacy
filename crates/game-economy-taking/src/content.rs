@@ -13,6 +13,8 @@ fn one() -> u64 {
 #[serde(deny_unknown_fields)]
 pub struct Config {
     #[serde(default)]
+    pub review_unit_millis: Option<std::num::NonZeroU64>,
+    #[serde(default)]
     pub complaint_preferences: Vec<crate::ComplaintPreference>,
     #[serde(default)]
     pub assessment_preferences: Vec<crate::AssessmentPreference>,
@@ -150,6 +152,7 @@ impl Config {
             })
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Taking {
+            review_unit_millis: self.review_unit_millis,
             complaints: Default::default(),
             complaint_preferences: self.complaint_preferences.into(),
             assessment_preferences: self.assessment_preferences.into(),

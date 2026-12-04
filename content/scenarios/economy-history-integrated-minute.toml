@@ -2578,6 +2578,7 @@ batch = 2
 review_interval = 8760
 
 [taking]
+review_unit_millis = 3600000
 [[taking.policies]]
 person = 17
 target = 18

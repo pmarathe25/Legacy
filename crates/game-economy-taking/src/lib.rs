@@ -93,6 +93,8 @@ pub struct Event {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Taking {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_unit_millis: Option<std::num::NonZeroU64>,
     #[serde(default, skip_serializing_if = "arc_vec_is_empty")]
     pub complaints: Arc<Vec<Complaint>>,
     #[serde(default, skip_serializing_if = "arc_vec_is_empty")]
@@ -314,6 +316,17 @@ pub struct Context<'a> {
 
 impl Context<'_> {
     pub fn prepare(&self) -> Result<Plan, String> {
+        self.prepare_review(
+            |policy| policy.interval > 0 && self.tick.is_multiple_of(policy.interval),
+            self.tick,
+        )
+    }
+
+    pub fn prepare_review(
+        &self,
+        due: impl Fn(&Policy) -> bool + Sync,
+        time_key: u64,
+    ) -> Result<Plan, String> {
         let dense = self
             .people
             .first()
@@ -404,7 +417,7 @@ impl Context<'_> {
             .policies
             .par_iter()
             .filter_map(|policy| {
-                if policy.interval == 0 || !self.tick.is_multiple_of(policy.interval) {
+                if !due(policy) {
                     return None;
                 }
                 let intent = Intent {
@@ -456,7 +469,7 @@ impl Context<'_> {
                     });
                 (willing || pressured).then_some((
                     false,
-                    random(self.seed ^ intent.target, intent.actor, self.tick),
+                    random(self.seed ^ intent.target, intent.actor, time_key),
                     intent,
                     region,
                 ))
@@ -674,6 +687,14 @@ impl Plan {
     }
     /// Resolve only admitted movements and conflicts actually started by the host.
     pub fn publish(&self, events: &Events, started: &[(u64, u64)]) -> Vec<Event> {
+        self.publish_transfers(&events.physical_actions, started)
+    }
+
+    pub fn publish_transfers(
+        &self,
+        rows: &[game_lots::TransactionOutcome],
+        started: &[(u64, u64)],
+    ) -> Vec<Event> {
         // A host normally returns sorted receipts for this contiguous action
         // range. Keep a general fallback for unordered or partial receipts.
         let action_count = self.taken_count.unwrap_or(self.actions.len());
@@ -681,7 +702,6 @@ impl Plan {
             .action_base
             .checked_add(action_count as u64)
             .and_then(|end| {
-                let rows = &events.physical_actions;
                 if rows.par_windows(2).any(|p| p[0].id >= p[1].id) {
                     return None;
                 }
@@ -696,9 +716,7 @@ impl Plan {
                 .then_some(selected)
             });
         let mut accepted: Vec<_> = if direct.is_none() {
-            events
-                .physical_actions
-                .par_iter()
+            rows.par_iter()
                 .filter(|e| e.accepted)
                 .map(|e| e.id)
                 .collect()
