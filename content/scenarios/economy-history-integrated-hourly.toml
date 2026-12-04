@@ -1938,6 +1938,7 @@ practice_each_tick = true
 
 [giving]
 elapsed_aid_unit_millis = 3600000
+elapsed_work_unit_millis = 3600000
 [[giving.policies]]
 person = 2
 recipient = 1
@@ -1966,6 +1967,7 @@ review_interval = 24
 proposal_lifetime = 168
 quantity_weight = 1
 report_attitude = "trust"
+work = { invent = true, approve = true, willing = true, ask_willing = true, review_interval = 24, proposal_lifetime = 168, reserve = 1 }
 
 [[giving.practices.minds]]
 person = 2
@@ -1979,6 +1981,7 @@ proposal_lifetime = 168
 reserve_portions = 3
 proposal_affinity_weight = 1
 reporting = "truthful"
+work = { invent = false, approve = true, willing = false, ask_willing = false, review_interval = 24, proposal_lifetime = 168, outcome_policy = { wait_ticks = 24, received_trust = 1, missing_trust = -1 } }
 
 [market]
 [[market.policies]]

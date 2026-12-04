@@ -278,6 +278,21 @@ where
     P: Fn(u64, u64) -> u64 + Sync,
     R: Fn(u64, u64) -> (i32, i32) + Sync,
 {
+    advance_at(prior, next, context, relationship, 1)
+}
+
+pub fn advance_at<C, P, R>(
+    prior: &crate::Practices,
+    next: &mut crate::Practices,
+    context: Context<'_, C, P>,
+    relationship: R,
+    duration_unit: u64,
+) -> Result<(), &'static str>
+where
+    C: Fn(u64) -> bool + Sync,
+    P: Fn(u64, u64) -> u64 + Sync,
+    R: Fn(u64, u64) -> (i32, i32) + Sync,
+{
     if !prior.minds.par_iter().any(|person| person.work.is_some()) {
         return Ok(());
     }
@@ -293,10 +308,9 @@ where
         })
     });
     if !may_propose {
-        return next
-            .minds
-            .par_iter_mut()
-            .try_for_each(|person| update_person(person, &[], None, &context, &relationship));
+        return next.minds.par_iter_mut().try_for_each(|person| {
+            update_person(person, &[], None, &context, &relationship, duration_unit)
+        });
     }
     let mut minds: Vec<_> = prior.minds.par_iter().collect();
     if minds
@@ -338,9 +352,12 @@ where
                 Some(value) => value,
                 None => return Some(Err("work practice sequence overflow")),
             };
+            let Some(lifetime) = work.proposal_lifetime.checked_mul(duration_unit) else {
+                return Some(Err("work practice lifetime overflow"));
+            };
             let schedule = Schedule {
                 sequence,
-                lifetime: work.proposal_lifetime,
+                lifetime,
                 reserve: work.reserve,
                 tick: context.tick,
             };
@@ -403,6 +420,7 @@ where
             authored,
             &context,
             &relationship,
+            duration_unit,
         )
     })
 }
@@ -413,6 +431,7 @@ fn update_person<C, P, R>(
     authored: Option<&Proposal>,
     context: &Context<'_, C, P>,
     relationship: &R,
+    duration_unit: u64,
 ) -> Result<(), &'static str>
 where
     C: Fn(u64) -> bool + Sync,
@@ -427,12 +446,13 @@ where
             && r.delivered < context.tick
             && r.proposal.expires >= context.tick
     }) && (context.can_decide)(person.person);
+    let engagement_retention = existing.proposal_lifetime.saturating_mul(duration_unit);
     let expired = existing
         .authored
         .as_ref()
         .is_some_and(|p| p.expires < context.tick)
         || existing.engagement.as_ref().is_some_and(|entry| {
-            context.tick.saturating_sub(entry.proposal.expires) > existing.proposal_lifetime
+            context.tick.saturating_sub(entry.proposal.expires) > engagement_retention
         })
         || existing
             .inbox
@@ -475,16 +495,17 @@ where
         work.authored = None;
     }
     if work.engagement.as_ref().is_some_and(|entry| {
-        context.tick.saturating_sub(entry.proposal.expires) > work.proposal_lifetime
+        context.tick.saturating_sub(entry.proposal.expires) > engagement_retention
     }) {
         work.engagement = None;
     }
     work.inbox.retain(|r| r.proposal.expires >= context.tick);
     if let Some(proposal) = authored {
         work.sequence = proposal.sequence;
-        work.next_review = context
-            .tick
-            .checked_add(work.review_interval)
+        work.next_review = work
+            .review_interval
+            .checked_mul(duration_unit)
+            .and_then(|delay| context.tick.checked_add(delay))
             .ok_or("work practice review overflow")?;
         work.authored = Some(proposal.clone());
     }

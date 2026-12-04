@@ -29,6 +29,8 @@ pub struct Policy {
 pub struct Giving {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub elapsed_aid_unit_millis: Option<std::num::NonZeroU64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elapsed_work_unit_millis: Option<std::num::NonZeroU64>,
     /// Private proposals and experiences; no institution owns or enforces them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub practices: Option<game_practices::Practices>,
@@ -177,6 +179,7 @@ impl Giving {
         Self {
             practices: None,
             elapsed_aid_unit_millis: self.elapsed_aid_unit_millis,
+            elapsed_work_unit_millis: self.elapsed_work_unit_millis,
             inherit_births: self.inherit_births,
             policies,
             responses,
@@ -213,8 +216,13 @@ impl Giving {
             } else {
                 now
             };
+            let work_time = if self.elapsed_work_unit_millis.is_some() {
+                u64::try_from(elapsed_millis).map_err(|_| "work practice timestamp exhausted")?
+            } else {
+                now
+            };
             practices
-                .validate_with_clocks(people, &food, &goods, (aid_time, now))
+                .validate_with_clocks(people, &food, &goods, (aid_time, work_time))
                 .map_err(str::to_owned)?;
             if practices.minds.par_iter().any(|mind| {
                 mind.work.as_ref().is_some_and(|work| {
@@ -905,7 +913,7 @@ impl Context<'_> {
             );
         }
         // A witnessed completion may inspire a separate, freely chosen real gift.
-        let work_choices: Vec<_> = if practice_minds.par_iter().any(|person| {
+        let work_choices: Vec<_> = if self.owner.is_some_and(|owner| owner.elapsed_work_unit_millis.is_none()) && practice_minds.par_iter().any(|person| {
             person
                 .work
                 .as_ref()

@@ -8763,7 +8763,8 @@ fn core_host_cultivation_benchmark() {
                 next_id: count + 1, elapsed: None, inherit_births: false, memory_limit: 1, work_links: vec![],
                 memories: (2..=count / 2).map(|person| game_autowork::requests::Memory {
                     observer: person, worker: person + count / 2, recipe: 1, successes: 1, failures: 0, last_tick: 0,
-                    last_success_at: Some(0), last_success: Some(game_autowork::requests::SuccessReceipt { request: person, job: person }), last_refusal_at: None,
+                    last_success_at: Some(0), last_success_millis: None, last_observed_millis: None,
+                    last_success: Some(game_autowork::requests::SuccessReceipt { request: person, job: person }), last_refusal_at: None,
                 }).collect(), preferences: vec![], askers: vec![], pending: vec![], events: vec![],
             })
         }),
@@ -8782,6 +8783,7 @@ fn core_host_cultivation_benchmark() {
             }).collect::<Vec<_>>().into(), ..Default::default()
         }), giving: giving.then(|| game_economy::Giving {
             elapsed_aid_unit_millis: None,
+            elapsed_work_unit_millis: None,
             practices: if work_gifts { let mut minds: Vec<game_practices::Mind> = (2..=count / 2).map(|person| serde_json::from_value(serde_json::json!({
                 "person":person,"invent":false,"approve":false,"willing":false,"shortage_threshold":5,"minimum_shortages":1,"review_interval":2,"proposal_lifetime":8,
                 "work":{"invent":false,"approve":true,"willing":true,"ask_willing":true,"review_interval":2,"proposal_lifetime":8,"sequence":1,
@@ -10713,7 +10715,7 @@ fn core_host_goal_asking_benchmark() {
             "work":{"invent":false,"approve":true,"willing":true,"ask_willing":true,"review_interval":2,"proposal_lifetime":8,"sequence":1,
                 "authored":{"author":asker.person,"sequence":1,"worker":asker.person+1,"recipe":1,"good":2,"quantity":1,"reserve":0,"created":0,"expires":5}}
         })).unwrap()).collect();
-        game_economy::Giving { elapsed_aid_unit_millis: None, practices: Some(game_practices::Practices { minds }), policies: vec![].into(), inherit_births: false, responses: vec![].into(), learning: vec![], asking: vec![], requests: vec![], acquaintance_asking: vec![] }
+        game_economy::Giving { elapsed_aid_unit_millis: None, elapsed_work_unit_millis: None, practices: Some(game_practices::Practices { minds }), policies: vec![].into(), inherit_births: false, responses: vec![].into(), learning: vec![], asking: vec![], requests: vec![], acquaintance_asking: vec![] }
     });
     let requests = Requests {
         elapsed: None,

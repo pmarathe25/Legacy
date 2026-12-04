@@ -381,6 +381,9 @@ impl CoreHost {
         self.giving.as_mut().expect("prepared aid owner").practices = Some(next);
         self.practice_work_evidence.aid_gifts.clear();
         self.practice_work_evidence.aid_reviewed_at = Some(now);
+        if !accepted.is_empty() {
+            self.observe_elapsed_work(&[], &[], &[], &accepted);
+        }
         self.record_aid_gifts(accepted.iter().copied());
         let mut actors: Vec<_> = chosen
             .par_iter()

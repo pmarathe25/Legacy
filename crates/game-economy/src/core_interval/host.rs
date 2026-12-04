@@ -63,6 +63,7 @@ mod tactical_sites;
 mod taking;
 mod tools;
 mod treatment;
+mod work_practices;
 mod writing;
 pub use aid::{AidGift, AidGiftObservation, AidTransition};
 mod written_social;
@@ -84,6 +85,7 @@ pub use game_economy_expeditions::elapsed::{
     Stage as ExpeditionStage,
 };
 pub use giving::CorePracticeWorkEvidence;
+pub use work_practices::WorkTermsTransition;
 pub use hauling::CoreHaulingResults;
 pub use local_transport::{CoreLocalTransportResults, NearbyStore};
 pub use market::CoreMarketResults;
@@ -3205,7 +3207,7 @@ impl CoreHost {
         let giving_help = giving
             .as_ref()
             .map_or_else(Vec::new, |frame| frame.plan.help(draft.events()));
-        let elapsed_aid_gifts = if self.tracks_elapsed_aid() {
+        let elapsed_practice_gifts = if self.tracks_elapsed_aid() || self.elapsed_work_unit().is_some() {
             giving.as_ref().map_or_else(Vec::new, |frame| {
                 frame.plan.practice_gifts(draft.events()).into_par_iter()
                     .map(|(_, giver, recipient, good, quantity)| AidGift { giver, recipient, good, quantity })
@@ -3600,7 +3602,6 @@ impl CoreHost {
         self.goal_setbacks.clear();
         self.practice_work_asks.clear();
         self.practice_work_evidence.clear_work();
-        self.record_aid_gifts(elapsed_aid_gifts);
         if let Some(owner) = personality {
             self.personality = Some(owner);
         }
@@ -3710,6 +3711,15 @@ impl CoreHost {
         } else if let Some(opinions) = medical_opinions {
             self.opinions = Some(opinions);
         }
+        if self.elapsed_work_unit().is_some()
+            && (!elapsed_practice_gifts.is_empty() || !events.finished.is_empty()
+                || !events.interrupted.is_empty() || !events.abandoned.is_empty() || !events.suspended.is_empty())
+        {
+            let mut failed = events.interrupted.clone();
+            failed.par_extend(events.abandoned.par_iter().chain(events.suspended.par_iter()).copied());
+            self.observe_elapsed_work(&[], &events.finished, &failed, &elapsed_practice_gifts);
+        }
+        self.record_aid_gifts(elapsed_practice_gifts);
         if let Some(agreements) = agreements {
             Self::learn_agreement_outcomes(&self.core.people, self.opinions.as_mut(), &agreements);
             self.agreements = Some(agreements);

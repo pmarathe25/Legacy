@@ -27,6 +27,7 @@ pub struct PracticeRequest {
     pub worker: u64,
     pub recipe: u32,
     pub expires: u64,
+    pub expires_at_millis: Option<u128>,
 }
 #[derive(Clone, Copy)]
 struct Candidate {
@@ -198,8 +199,14 @@ pub fn prepare_at(
     let mut preferred: Vec<_> = practices
         .par_iter()
         .filter_map(|practice| {
-            if practice.expires <= tick
-                || practice.requester == practice.worker
+            let expiry = match practice.expires_at_millis {
+                Some(ends_at) => {
+                    let (_, posted_at) = elapsed?;
+                    (ends_at > posted_at).then_some(Some(ElapsedLifetime { posted_at, ends_at }))?
+                }
+                None => (practice.expires > tick).then_some(None)?,
+            };
+            if practice.requester == practice.worker
                 || busy.binary_search(&practice.requester).is_ok()
                 || active_goals
                     .binary_search(&(practice.requester, practice.recipe))
@@ -224,8 +231,12 @@ pub fn prepare_at(
                     worker: practice.worker,
                     region,
                     recipe: practice.recipe,
-                    expires: practice.expires,
-                    elapsed: None,
+                    expires: if expiry.is_some() {
+                        tick
+                    } else {
+                        practice.expires
+                    },
+                    elapsed: expiry,
                 })
         })
         .collect();
@@ -480,6 +491,7 @@ mod tests {
             (3, Some(5), 10, 0),
         ];
         let terms = PracticeRequest {
+            expires_at_millis: None,
             requester: 1,
             worker: 2,
             recipe: 7,

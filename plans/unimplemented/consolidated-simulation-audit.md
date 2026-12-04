@@ -109,7 +109,10 @@ to track rates, deadlines, and behavior under different advance sizes. The
   accepted transfers. An adopted practice still leaves later physical
   transfers to individual choice and available custody. A donor with no
   food can report readiness, and the test confirms the claim carries no
-  food transfer. Conditional work practices still need elapsed review.
+  food transfer. Conditional work terms can emerge from actually observed
+  completions and transfers. Elapsed requests connect chosen work to the
+  relevant terms. The proposer can reconsider giving after the work and
+  the worker can interpret what they actually received.
 - A worker compares the requests they can respond to at their own location.
   Hunger can increase or decrease the appeal of work for different people.
   The same physical capability requirements apply to requested and

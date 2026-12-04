@@ -335,6 +335,7 @@ impl Chronicle {
                 | "written_works"
                 | "farm_review"
                 | "personal_practices"
+                | "elapsed_work_terms"
                 | "agreement_expiry"
                 | "promise_transfers"
                 | "promise_declines"
@@ -531,6 +532,15 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
             actor: Some(row["person"].as_u64()?),
             other: None,
         });
+    }
+    if kind == "elapsed_work_terms" {
+        let (label, actor, other) = match row["kind"].as_str()? {
+            "proposed" => ("conditional work terms proposed", &row["terms"]["author"], &row["terms"]["worker"]),
+            "responded" => ("responses to conditional work terms", &row["actor"], &row["author"]),
+            "gift" => ("gifts after completed work", &row["gift"]["giver"], &row["gift"]["recipient"]),
+            _ => return None,
+        };
+        return Some(Receipt { label, actor: actor.as_u64(), other: other.as_u64() });
     }
     if kind == "promise_transfers" {
         return Some(Receipt {

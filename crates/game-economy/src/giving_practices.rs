@@ -161,7 +161,9 @@ pub fn advance(
             .map_err(str::to_owned)?
     };
     let mut reactions = Vec::new();
-    if owner.minds.par_iter().any(|mind| mind.work.is_some()) {
+    if context.giving.elapsed_work_unit_millis.is_none()
+        && owner.minds.par_iter().any(|mind| mind.work.is_some())
+    {
         let may_invent = owner.minds.par_iter().any(|mind| {
             mind.work.as_ref().is_some_and(|work| {
                 work.invent

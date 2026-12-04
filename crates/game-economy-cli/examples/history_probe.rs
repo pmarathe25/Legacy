@@ -175,6 +175,13 @@ fn run_steps(
                     ("animal_product_events", events.len())
                 }
                 CoreRunEvent::Work(row) => ("work_finished", row.finished.len()),
+                CoreRunEvent::ElapsedWorkTerms { at_millis, events } => {
+                    write_line(&mut writer, &json!({
+                        "kind":"elapsed_work_terms", "step":step,
+                        "at_millis":at_millis, "events":events
+                    }))?;
+                    ("elapsed_work_terms", events.len())
+                }
                 CoreRunEvent::ElapsedAid { at_millis, events } => {
                     write_line(&mut writer, &json!({
                         "kind":"elapsed_aid", "step":step,

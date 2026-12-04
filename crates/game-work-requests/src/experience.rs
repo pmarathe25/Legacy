@@ -30,6 +30,10 @@ pub struct Memory {
     /// Latest personally observed successful completion, distinct from later refusals.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_success_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_success_millis: Option<u128>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_observed_millis: Option<u128>,
     /// Identity of the latest personally witnessed completed job, when available.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_success: Option<SuccessReceipt>,
@@ -83,6 +87,10 @@ impl Requests {
                     && (r.successes > 0 || r.failures > 0)
                     && r.last_success_at
                         .is_none_or(|tick| r.successes > 0 && tick <= r.last_tick)
+                    && r.last_success_millis.is_none_or(|when| {
+                        r.last_success.is_some()
+                            && r.last_observed_millis.is_some_and(|latest| when <= latest)
+                    })
                     && r.last_success.is_none_or(|receipt| {
                         r.last_success_at.is_some()
                             && receipt.request > 0
@@ -135,6 +143,18 @@ impl Requests {
     where
         F: Fn(&WorkLink) -> bool + Sync,
     {
+        self.resolve_at(completed, tick, None, visible);
+    }
+
+    pub fn resolve_at<F>(
+        &mut self,
+        completed: &[(u64, bool)],
+        tick: u64,
+        now: Option<u128>,
+        visible: F,
+    ) where
+        F: Fn(&WorkLink) -> bool + Sync,
+    {
         if completed.is_empty() || self.work_links.is_empty() {
             return;
         }
@@ -160,10 +180,20 @@ impl Requests {
             .into_par_iter()
             .filter(|link| completed.binary_search_by_key(&link.job, |r| r.0).is_err())
             .collect();
-        self.learn(observations, tick);
+        self.learn(observations, tick, now);
     }
     /// A refusal is an observed choice, not a breach of an obligation.
     pub fn observe_refusals(&mut self, events: &[Event], visible: &[u64], tick: u64) {
+        self.observe_refusals_at(events, visible, tick, None);
+    }
+
+    pub fn observe_refusals_at(
+        &mut self,
+        events: &[Event],
+        visible: &[u64],
+        tick: u64,
+        now: Option<u128>,
+    ) {
         if self.memory_limit == 0 || visible.is_empty() {
             return;
         }
@@ -181,7 +211,7 @@ impl Requests {
             .filter(|r| ids.binary_search(&r.id).is_ok())
             .map(|r| (r.requester, r.worker, r.recipe, r.id, false, true, None))
             .collect();
-        self.learn(observations, tick);
+        self.learn(observations, tick, now);
     }
     pub fn observe_refusal(&mut self, request: &Request, tick: u64) {
         if self.memory_limit > 0 {
@@ -196,10 +226,11 @@ impl Requests {
                     None,
                 )],
                 tick,
+                None,
             );
         }
     }
-    fn learn(&mut self, mut observations: Vec<WorkObservation>, tick: u64) {
+    fn learn(&mut self, mut observations: Vec<WorkObservation>, tick: u64, now: Option<u128>) {
         if self.memory_limit == 0 || observations.is_empty() {
             return;
         }
@@ -217,7 +248,11 @@ impl Requests {
                     let start = old.partition_point(|r| r.observer < observer);
                     let end = old.partition_point(|r| r.observer <= observer);
                     let mut rows = old[start..end].to_vec();
-                    if rows.iter().any(|row| row.last_tick == tick) {
+                    if rows.iter().any(|row| {
+                        now.map_or(row.last_tick == tick, |now| {
+                            row.last_observed_millis == Some(now)
+                        })
+                    }) {
                         return rows;
                     }
                     if let Some(row) = rows
@@ -228,6 +263,7 @@ impl Requests {
                             row.successes = row.successes.saturating_add(1);
                             row.last_success_at = Some(tick);
                             row.last_success = job.map(|job| SuccessReceipt { request, job });
+                            row.last_success_millis = job.and(now);
                         } else {
                             row.failures = row.failures.saturating_add(1);
                             if refused {
@@ -235,12 +271,15 @@ impl Requests {
                             }
                         }
                         row.last_tick = tick;
+                        row.last_observed_millis = now.or(row.last_observed_millis);
                     } else {
                         if rows.len() == self.memory_limit {
                             let i = rows
                                 .iter()
                                 .enumerate()
-                                .min_by_key(|(_, r)| (r.last_tick, r.worker, r.recipe))
+                                .min_by_key(|(_, r)| {
+                                    (r.last_tick, r.last_observed_millis, r.worker, r.recipe)
+                                })
                                 .unwrap()
                                 .0;
                             rows.remove(i);
@@ -253,6 +292,8 @@ impl Requests {
                             failures: u64::from(!success),
                             last_tick: tick,
                             last_success_at: success.then_some(tick),
+                            last_success_millis: if success { job.and(now) } else { None },
+                            last_observed_millis: now,
                             last_success: success
                                 .then(|| job.map(|job| SuccessReceipt { request, job }))
                                 .flatten(),

@@ -1,0 +1,102 @@
+seed = 7
+tick_millis = 37
+decision_period_millis = 83
+social_period_millis = 166
+work_rate_period_millis = 10
+stock_capacity = 100
+food_relief_divisor = 20
+
+[rules]
+hunger_rate = { units = 0, per_millis = 1000 }
+meal_threshold = 24
+starvation_threshold = 120
+max_health = 100
+carrying_capacity = 30
+max_work_hunger = 100
+
+[[regions]]
+id = 1
+stock = { timber = 20 }
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+
+[[people]]
+id = 2
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+goods = { bread = 4 }
+
+[agreements]
+next_id = 1
+time_unit_millis = 1
+
+[opinions.rules]
+minimum = -10
+maximum = 10
+initial = 0
+fulfilled_gain = 0
+default_loss = 0
+
+[opinions.rules.affinity]
+limit = 10
+
+[goals]
+retry_interval = 2
+[[goals.people]]
+person = 2
+recipe = "fixture-tool"
+priority = 1
+target = 8
+
+[work_requests]
+next_id = 1
+elapsed = { unit_millis = 11 }
+memory_limit = 4
+preferences = [{ person = 1, effort = 0, help_value = 100 }]
+
+[dynamics.social.rules]
+min_health = 1
+max_hunger = 50
+familiarity_gain = 1
+familiarity_max = 20
+
+[[dynamics.social.participants]]
+person = 1
+willing = true
+[[dynamics.social.participants]]
+person = 2
+willing = true
+
+[giving]
+elapsed_work_unit_millis = 11
+
+[[giving.practices.minds]]
+person = 1
+invent = false
+approve = false
+willing = false
+shortage_threshold = 8
+minimum_shortages = 1
+review_interval = 5
+proposal_lifetime = 45
+work = { invent = false, approve = true, willing = false, ask_willing = false, review_interval = 5, proposal_lifetime = 45, outcome_policy = { wait_ticks = 10, received_trust = 3, missing_trust = -2, missing_affinity = 3 } }
+
+[[giving.practices.minds]]
+person = 2
+invent = false
+approve = false
+willing = false
+shortage_threshold = 8
+minimum_shortages = 1
+review_interval = 5
+proposal_lifetime = 45
+work = { invent = true, approve = true, willing = true, ask_willing = true, review_interval = 5, proposal_lifetime = 45 }

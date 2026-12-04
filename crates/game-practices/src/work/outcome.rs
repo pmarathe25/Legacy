@@ -100,7 +100,32 @@ pub fn advance_with_timing(
     gifts: &[GiftObservation],
     clock: (u64, Option<&Timing<'_>>),
 ) -> Vec<Reaction> {
-    let (tick, timing) = clock;
+    advance_at(
+        prior,
+        next,
+        starts,
+        finished,
+        failed,
+        gifts,
+        (clock.0, clock.1, None),
+    )
+}
+
+/// Committed elapsed actions are delivered in order, including separate actions at one instant.
+pub fn advance_at(
+    prior: &Practices,
+    next: &mut Practices,
+    starts: &[Start],
+    finished: &[u64],
+    failed: &[u64],
+    gifts: &[GiftObservation],
+    clock: (u64, Option<&Timing<'_>>, Option<u64>),
+) -> Vec<Reaction> {
+    let (tick, timing, elapsed_unit) = clock;
+    let ready_to_assess = |policy: Policy, completed: u64| {
+        tick.saturating_sub(completed)
+            >= policy.wait_ticks.saturating_mul(elapsed_unit.unwrap_or(1))
+    };
     if starts.is_empty()
         && finished.is_empty()
         && failed.is_empty()
@@ -112,9 +137,9 @@ pub fn advance_with_timing(
                         && experience.completed.is_some_and(|completed| {
                             experience.received >= experience.proposal.quantity
                                 || (tick > experience.started
-                                    && work.outcome_policy.is_some_and(|policy| {
-                                        tick.saturating_sub(completed) >= policy.wait_ticks
-                                    }))
+                                    && work
+                                        .outcome_policy
+                                        .is_some_and(|policy| ready_to_assess(policy, completed)))
                         })
                 })
             })
@@ -281,10 +306,11 @@ pub fn advance_with_timing(
                             && existing.outcome_policy.is_some_and(|policy| {
                                 experience
                                     .completed
-                                    .is_some_and(|at| tick.saturating_sub(at) >= policy.wait_ticks)
+                                    .is_some_and(|at| ready_to_assess(policy, at))
                             }))
                         || (!experience.assessed
-                            && experience.started < tick
+                            && (experience.started < tick
+                                || (elapsed_unit.is_some() && experience.started == tick))
                             && gifts[g0..g1].iter().any(|row| {
                                 row.gift.other == experience.proposal.author
                                     && row.gift.good == experience.proposal.good
@@ -327,7 +353,8 @@ pub fn advance_with_timing(
                         break;
                     }
                     let after_start = gift_times.get(&(gift.person, gift.action)).map_or(
-                        experience.started < tick,
+                        experience.started < tick
+                            || (elapsed_unit.is_some() && experience.started == tick),
                         |&(gift_tick, gift_offset, gift_order)| {
                             gift_tick > experience.started
                                 || (gift_tick == experience.started
@@ -374,7 +401,7 @@ pub fn advance_with_timing(
                         )
                     })
                 } else if let Some(policy) = work.outcome_policy.filter(|policy| {
-                    tick > experience.started && tick.saturating_sub(completed) >= policy.wait_ticks
+                    tick > experience.started && ready_to_assess(*policy, completed)
                 }) {
                     experience.assessed = true;
                     Some(if experience.received > 0 {

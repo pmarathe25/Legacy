@@ -864,6 +864,8 @@ struct GivingConfig {
     #[serde(default)]
     elapsed_aid_unit_millis: Option<std::num::NonZeroU64>,
     #[serde(default)]
+    elapsed_work_unit_millis: Option<std::num::NonZeroU64>,
+    #[serde(default)]
     inherit_births: bool,
     #[serde(default)]
     policies: Vec<GivingPolicyConfig>,
@@ -2594,6 +2596,7 @@ fn build_scenario(
                 .collect::<Result<Vec<_>, String>>()?;
             Ok(game_economy::Giving {
                 elapsed_aid_unit_millis: config.elapsed_aid_unit_millis,
+                elapsed_work_unit_millis: config.elapsed_work_unit_millis,
                 practices,
                 inherit_births: config.inherit_births,
                 policies: policies.into(),

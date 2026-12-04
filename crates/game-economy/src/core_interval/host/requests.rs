@@ -410,7 +410,7 @@ impl CoreHost {
             }).collect();
             self.record_expedition_deliveries(&mut deliveries);
         }
-        if self.tracks_work_expectations() {
+        if self.tracks_work_expectations() && self.elapsed_work_unit().is_none() {
             let base = (self.practice_work_evidence.starts.len()
                 + self.practice_work_evidence.gifts.len()) as u64;
             self.practice_work_evidence
@@ -431,12 +431,16 @@ impl CoreHost {
                         }),
                 );
         }
-        self.record_aid_gifts(receipts.iter().map(|row| super::AidGift {
+        let gifts: Vec<_> = receipts.par_iter().map(|row| super::AidGift {
             giver: row.debtor,
             recipient: row.creditor,
             good: row.good,
             quantity: row.quantity,
-        }));
+        }).collect();
+        if !gifts.is_empty() {
+            self.observe_elapsed_work(&[], &[], &[], &gifts);
+            self.record_aid_gifts(gifts);
+        }
         Self::learn_agreement_outcomes(&self.core.people, self.opinions.as_mut(), &next);
         self.publish_agreements(next);
         Ok(CoreDeliveryResults { outcomes, transfers: receipts, ..Default::default() })
@@ -463,6 +467,7 @@ impl CoreHost {
         else {
             return Ok(Vec::new());
         };
+        let practice_time = self.elapsed_work_unit().map(|_| self.core.simulated_millis());
         let practices: Vec<_> = self
             .giving
             .as_ref()
@@ -480,7 +485,9 @@ impl CoreHost {
                     .map(|index| &self.core.people[index])?;
                 (work.ask_willing
                     && work.engagement.is_none()
-                    && proposal.expires > tick
+                    && practice_time.map_or(proposal.expires > tick, |now| {
+                        u128::from(proposal.created) < now && u128::from(proposal.expires) > now
+                    })
                     && person.health > 0
                     && !person.controlled)
                     .then_some(game_economy_work::PracticeRequest {
@@ -488,6 +495,7 @@ impl CoreHost {
                         worker: proposal.worker,
                         recipe: proposal.recipe,
                         expires: proposal.expires,
+                        expires_at_millis: practice_time.map(|_| u128::from(proposal.expires)),
                     })
             })
             .collect();
@@ -546,7 +554,9 @@ impl CoreHost {
             return Ok(Vec::new());
         };
         let actors = draft.actors.clone();
-        if !practices.is_empty() {
+        if !practices.is_empty() && practice_time.is_some() {
+            self.remember_elapsed_work_asks(&draft.requests);
+        } else if !practices.is_empty() {
             let mut intentions: Vec<_> = practices
                 .par_iter()
                 .map(|row| (row.requester, row.worker, row.recipe))
@@ -879,16 +889,23 @@ impl CoreHost {
         } else {
             Vec::new()
         };
+        let observed_at = self.elapsed_work_unit().map(|_| self.core.simulated_millis());
         let auto = self.autowork.as_mut().expect("checked work owner");
         if !starts.is_empty() {
             auto.next_id = next;
         }
         let requests = auto.requests.as_mut().expect("checked request owner");
         requests.record_starts(&events);
-        requests.observe_refusals(&events, &visible, tick);
+        requests.observe_refusals_at(&events, &visible, tick, observed_at);
         let ended: Vec<_> = events.iter().map(|event| event.request).collect();
         requests.end_requests(&ended);
         requests.events = events.clone();
+        if self.elapsed_work_unit().is_some() {
+            if !practice_starts.is_empty() {
+                self.observe_elapsed_work(&practice_starts, &[], &[], &[]);
+            }
+            return Ok(CoreRequestResults { actors, events });
+        }
         let base = (self.practice_work_evidence.starts.len()
             + self.practice_work_evidence.gifts.len()) as u64;
         self.practice_work_evidence.start_times.par_extend(
@@ -921,7 +938,8 @@ impl CoreHost {
         if clear_events {
             next.events.clear();
         }
-        next.resolve(completed, tick, |link| {
+        let now = self.elapsed_work_unit().map(|_| self.core.simulated_millis());
+        next.resolve_at(completed, tick, now, |link| {
             together(people, link.requester, link.worker, link.region)
         });
         Some(next)

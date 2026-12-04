@@ -58,6 +58,10 @@ impl CoreHost {
         if (finished.is_empty() && failed.is_empty()) || !self.tracks_work_expectations() {
             return;
         }
+        if self.elapsed_work_unit().is_some() {
+            self.observe_elapsed_work(&[], finished, failed, &[]);
+            return;
+        }
         self.practice_work_evidence
             .finished
             .par_extend(finished.par_iter().copied());
@@ -274,6 +278,7 @@ impl CoreHost {
             .practice_work_asks
             .par_iter()
             .map(|ask| game_economy_work::PracticeRequest {
+                expires_at_millis: None,
                 requester: ask.requester,
                 worker: ask.worker,
                 recipe: ask.recipe,
