@@ -19,6 +19,40 @@ pub struct CoreFoodProvision {
     pub outcomes: Vec<game_lots::TransactionOutcome>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CoreFoodTrip {
+    pub person: u64,
+    pub destination: u64,
+    pub source: u64,
+    pub target: Option<u64>,
+    pub evidence: Option<game_economy_knowledge::Record>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    reinforce: bool,
+}
+
+impl CoreFoodTrip {
+    pub(super) fn expected_food(&self) -> i64 {
+        self.evidence
+            .as_ref()
+            .map_or(1, |record| i64::from(record.food))
+    }
+}
+
+pub(super) struct ChosenFoodTrips {
+    pub people: Vec<u64>,
+    pub departures: Vec<travel::DepartureOutcome>,
+    pub choices: Vec<CoreChoiceEvent>,
+    pub receipts: Vec<FoodTripReceipt>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FoodTripReceipt {
+    pub trip: CoreFoodTrip,
+    pub departed: bool,
+}
+
 impl Clone for CoreFoodSearch {
     fn clone(&self) -> Self {
         Self {
@@ -167,7 +201,130 @@ impl CoreHost {
         Some((claims, opinions))
     }
 
-    /// Stage personal search decisions and route observations together.
+    fn food_search_exclusions(&self, occupied: &[u64]) -> Vec<u64> {
+        let off_stock = self.block_away_from_stock(occupied);
+        let occupied = off_stock.as_deref().unwrap_or(occupied);
+        let extra = self.blocked_with_rest(occupied);
+        let occupied = extra.as_deref().unwrap_or(occupied);
+        let mut busy = occupied.to_vec();
+        busy.par_extend(
+            self.core
+                .physical
+                .work()
+                .par_iter()
+                .filter(|row| row.phase == game_lot_runtime::Phase::Working)
+                .map(|row| row.job.worker),
+        );
+        busy.par_sort_unstable();
+        busy.dedup();
+        busy
+    }
+
+    fn prepare_food_search(
+        &self,
+        owner: &CoreFoodSearch,
+        knowledge: &game_economy_knowledge::Knowledge,
+        view: &game_lots::View,
+        busy: &[u64],
+        include_evidence: bool,
+    ) -> Result<crate::food_search::Plan, String> {
+        let claims = self.claims.as_ref().map(game_economy_claims::Claims::index);
+        let plan = crate::food_search::Context {
+            owner: &owner.search,
+            knowledge,
+            travel: self
+                .core
+                .travel
+                .as_ref()
+                .ok_or("food search needs travel")?,
+            people: &self.core.people,
+            goods: self.core.physical.goods(),
+            view,
+            claims: claims.as_ref(),
+            busy,
+            stock_time: self.stock_time(),
+        }
+        .prepare(include_evidence);
+        Ok(plan)
+    }
+
+    fn declares_food_trip(&self, person: u64) -> bool {
+        self.schedule
+            .as_ref()
+            .and_then(|schedule| schedule.personal_choices.as_ref())
+            .and_then(|profiles| {
+                profiles
+                    .binary_search_by_key(&person, |profile| profile.id)
+                    .ok()
+                    .map(|index| &profiles[index])
+            })
+            .is_some_and(|profile| {
+                profile
+                    .preferences
+                    .binary_search_by_key(&personal_choice::SEEK_FOOD, |preference| {
+                        preference.domain
+                    })
+                    .is_ok()
+            })
+    }
+
+    pub(super) fn has_ranked_food_trips(&self) -> bool {
+        self.food_search.as_ref().is_some_and(|owner| {
+            owner
+                .search
+                .people
+                .par_iter()
+                .any(|row| row.enabled && self.declares_food_trip(row.person))
+        })
+    }
+
+    pub(super) fn food_trip_opportunities(
+        &self,
+        occupied: &[u64],
+        view: &game_lots::View,
+    ) -> Result<Vec<CoreFoodTrip>, String> {
+        let Some(owner) = &self.food_search else {
+            return Ok(Vec::new());
+        };
+        let knowledge = self
+            .knowledge
+            .as_ref()
+            .ok_or("food search needs knowledge")?;
+        let busy = self.food_search_exclusions(occupied);
+        let mut plan = self.prepare_food_search(owner, knowledge, view, &busy, true)?;
+        plan.departures.par_sort_unstable_by_key(|row| row.person);
+        plan.targets.par_sort_unstable();
+        Ok(plan
+            .departures
+            .into_par_iter()
+            .filter_map(|row| {
+                if !self.declares_food_trip(row.person) {
+                    return None;
+                }
+                let source = self.core.person(row.person)?.region?;
+                let target = plan
+                    .targets
+                    .binary_search_by_key(&row.person, |row| row.0)
+                    .ok()
+                    .map(|index| plan.targets[index].1);
+                let evidence = plan
+                    .evidence
+                    .binary_search_by_key(&row.person, |row| row.person)
+                    .ok()
+                    .map(|index| &plan.evidence[index]);
+                Some(CoreFoodTrip {
+                    person: row.person,
+                    source,
+                    destination: row.destination,
+                    target,
+                    evidence: evidence.map(|row| row.record.clone()),
+                    reinforce: evidence.is_some_and(|row| row.reinforce),
+                })
+            })
+            .collect())
+    }
+
+    /// Stage ordinary search decisions and current route observations together.
     pub fn seek_food_autonomously(
         &mut self,
         occupied: &[u64],
@@ -188,29 +345,9 @@ impl CoreHost {
         {
             return Err("publish pending interval events before food search".into());
         }
-        let tick = self.core.physical.tick();
-        let travel = self
-            .core
-            .travel
-            .as_ref()
-            .ok_or("food search needs travel")?;
-        let off_stock = self.block_away_from_stock(occupied);
-        let occupied = off_stock.as_deref().unwrap_or(occupied);
-        let extra = self.blocked_with_rest(occupied);
-        let occupied = extra.as_deref().unwrap_or(occupied);
-        let mut busy = occupied.to_vec();
-        busy.par_extend(
-            self.core
-                .physical
-                .work()
-                .par_iter()
-                .filter(|row| row.phase == game_lot_runtime::Phase::Working)
-                .map(|row| row.job.worker),
-        );
-        busy.par_sort_unstable();
-        busy.dedup();
-        let view = self.core.physical.view(tick)?;
-        let mut knowledge = game_economy_knowledge::advance(
+        let busy = self.food_search_exclusions(occupied);
+        let view = self.core.physical.view(self.core.physical.tick())?;
+        let knowledge = game_economy_knowledge::advance(
             Some(old_knowledge),
             &self.core.people,
             self.core.physical.goods(),
@@ -223,24 +360,144 @@ impl CoreHost {
             },
         )?
         .ok_or("food search needs knowledge")?;
+        let mut plan = self.prepare_food_search(owner, &knowledge, &view, &busy, false)?;
+        if self.has_ranked_food_trips() {
+            plan.departures = plan
+                .departures
+                .into_par_iter()
+                .filter(|departure| !self.declares_food_trip(departure.person))
+                .collect();
+            plan.targets = plan
+                .targets
+                .into_par_iter()
+                .filter(|(person, _)| !self.declares_food_trip(*person))
+                .collect();
+            plan.evidence = plan
+                .evidence
+                .into_par_iter()
+                .filter(|row| !self.declares_food_trip(row.person))
+                .collect();
+        }
+        self.commit_food_search(plan, knowledge, &busy)
+    }
+
+    pub(super) fn seek_chosen_food(
+        &mut self,
+        occupied: &[u64],
+        intents: &[CoreChoiceIntent],
+    ) -> Result<ChosenFoodTrips, String> {
+        let tick = self.core.physical.tick();
+        let offset_millis = self.core.elapsed_millis().ok_or("no physical interval")?;
+        let view = self.core.physical.view(tick)?;
+        let current = self.food_trip_opportunities(occupied, &view)?;
+        let selected: Vec<_> = intents
+            .par_iter()
+            .filter_map(|intent| {
+                let trip = intent.food_trip.as_deref()?;
+                let index = current
+                    .binary_search_by_key(&intent.actor, |row| row.person)
+                    .ok()?;
+                (&current[index] == trip).then_some(trip)
+            })
+            .collect();
+        let departures = if selected.is_empty() {
+            Vec::new()
+        } else {
+            let busy = self.food_search_exclusions(occupied);
+            let knowledge = self
+                .knowledge
+                .clone()
+                .ok_or("food search needs knowledge")?;
+            let plan = crate::food_search::Plan {
+                departures: selected
+                    .par_iter()
+                    .map(|trip| travel::Departure {
+                        person: trip.person,
+                        destination: trip.destination,
+                    })
+                    .collect(),
+                targets: selected
+                    .par_iter()
+                    .filter_map(|trip| trip.target.map(|target| (trip.person, target)))
+                    .collect(),
+                abandoned: Vec::new(),
+                evidence: selected
+                    .par_iter()
+                    .filter_map(|trip| {
+                        Some(crate::food_search::Evidence {
+                            person: trip.person,
+                            record: trip.evidence.clone()?,
+                            reinforce: trip.reinforce,
+                        })
+                    })
+                    .collect(),
+            };
+            self.commit_food_search(plan, knowledge, &busy)?
+        };
+        let people = departures
+            .par_iter()
+            .filter_map(|row| row.departed.then_some(row.person))
+            .collect();
+        let choices = intents
+            .par_iter()
+            .map(|intent| {
+                let outcome = match departures.binary_search_by_key(&intent.actor, |row| row.person)
+                {
+                    Ok(index) if departures[index].departed => CoreChoiceOutcome::Accepted,
+                    Ok(_) => CoreChoiceOutcome::Denied,
+                    Err(_) => CoreChoiceOutcome::Stale,
+                };
+                CoreChoiceEvent {
+                    tick,
+                    offset_millis,
+                    actor: intent.actor,
+                    key: Some(intent.key),
+                    outcome,
+                }
+            })
+            .collect();
+        let receipts = selected
+            .par_iter()
+            .filter_map(|trip| {
+                let index = departures
+                    .binary_search_by_key(&trip.person, |row| row.person)
+                    .ok()?;
+                Some(FoodTripReceipt {
+                    trip: (**trip).clone(),
+                    departed: departures[index].departed,
+                })
+            })
+            .collect();
+        Ok(ChosenFoodTrips {
+            people,
+            departures,
+            choices,
+            receipts,
+        })
+    }
+
+    fn commit_food_search(
+        &mut self,
+        mut plan: crate::food_search::Plan,
+        mut knowledge: game_economy_knowledge::Knowledge,
+        busy: &[u64],
+    ) -> Result<Vec<travel::DepartureOutcome>, String> {
+        let tick = self.core.physical.tick();
+        let travel = self
+            .core
+            .travel
+            .as_ref()
+            .ok_or("food search needs travel")?;
         let mut next_owner = CoreFoodSearch {
-            search: owner.search.clone(),
+            search: self
+                .food_search
+                .as_ref()
+                .ok_or("food search is disabled")?
+                .search
+                .clone(),
             knowledge: None,
             claims: None,
         };
-        let claims = self.claims.as_ref().map(game_economy_claims::Claims::index);
-        let mut plan = crate::food_search::Context {
-            owner: &next_owner.search,
-            knowledge: &knowledge,
-            travel,
-            people: &self.core.people,
-            goods: self.core.physical.goods(),
-            view: &view,
-            claims: claims.as_ref(),
-            busy: &busy,
-            stock_time: self.stock_time(),
-        }
-        .prepare();
         plan.departures.par_sort_unstable_by_key(|row| row.person);
         next_owner.search.publish_at(
             &plan.departures,
@@ -249,7 +506,12 @@ impl CoreHost {
             tick,
             travel
                 .travel_unit_millis
-                .or_else(|| next_owner.search.retry_millis.map(|_| self.core.physical.tick_millis()))
+                .or_else(|| {
+                    next_owner
+                        .search
+                        .retry_millis
+                        .map(|_| self.core.physical.tick_millis())
+                })
                 .map(|unit| (self.core.simulated_millis(), unit)),
             travel.personal_routing,
         )?;
@@ -266,11 +528,11 @@ impl CoreHost {
         let (next_travel, people, outcomes) = travel.attempt_at(
             &self.core.people,
             &plan.departures,
-            &busy,
+            busy,
             tick,
             Some(self.core.simulated_millis()),
         )?;
-        if !plan.memory_uses.is_empty() {
+        if plan.evidence.par_iter().any(|row| row.reinforce) {
             let mut departed: Vec<_> = outcomes
                 .par_iter()
                 .filter(|row| row.departed)
@@ -278,9 +540,10 @@ impl CoreHost {
                 .collect();
             departed.par_sort_unstable();
             let uses: Vec<_> = plan
-                .memory_uses
+                .evidence
                 .into_par_iter()
-                .filter(|row| departed.binary_search(&row.0).is_ok())
+                .filter(|row| row.reinforce && departed.binary_search(&row.person).is_ok())
+                .map(|row| (row.person, row.record))
                 .collect();
             knowledge
                 .reinforce_uses_at(&uses, self.stock_time())

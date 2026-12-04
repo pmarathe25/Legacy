@@ -197,7 +197,8 @@ impl FoodSearch {
         let next_millis = elapsed
             .map(|(now, unit)| {
                 let delay = if deferred {
-                    self.retry_millis.unwrap_or_else(|| u128::from(unit) * u128::from(self.retry_ticks))
+                    self.retry_millis
+                        .unwrap_or_else(|| u128::from(unit) * u128::from(self.retry_ticks))
                 } else {
                     0
                 };
@@ -234,7 +235,13 @@ pub struct Plan {
     pub departures: Vec<Departure>,
     pub targets: Vec<(u64, u64)>,
     pub abandoned: Vec<u64>,
-    pub memory_uses: Vec<(u64, game_economy_knowledge::Record)>,
+    pub evidence: Vec<Evidence>,
+}
+
+pub struct Evidence {
+    pub person: u64,
+    pub record: game_economy_knowledge::Record,
+    pub reinforce: bool,
 }
 
 pub struct Context<'a> {
@@ -249,7 +256,7 @@ pub struct Context<'a> {
     pub stock_time: game_economy_knowledge::StockTime,
 }
 impl Context<'_> {
-    pub fn prepare(&self) -> Plan {
+    pub fn prepare(&self, include_evidence: bool) -> Plan {
         let choices: HashMap<_, _> = self
             .owner
             .travel_choices
@@ -259,7 +266,9 @@ impl Context<'_> {
             .map(|choice| (choice.person, choice))
             .collect();
         let elapsed_delay = self.owner.retry_millis.or_else(|| {
-            self.travel.travel_unit_millis.map(|unit| u128::from(unit) * u128::from(self.owner.retry_ticks))
+            self.travel
+                .travel_unit_millis
+                .map(|unit| u128::from(unit) * u128::from(self.owner.retry_ticks))
         });
         let route_review = RouteReview {
             tick: self.stock_time.tick,
@@ -464,12 +473,12 @@ impl Context<'_> {
                                 && record.region != region
                                 && record.food >= self.owner.min_report_food
                                 && self.owner.fresh(record, self.stock_time))
-                                .then_some((
-                                    record.food,
-                                    (record.observed_at, record.observed_at_millis),
-                                    std::cmp::Reverse(ticks),
-                                    std::cmp::Reverse(record.region),
-                                ))
+                            .then_some((
+                                record.food,
+                                (record.observed_at, record.observed_at_millis),
+                                std::cmp::Reverse(ticks),
+                                std::cmp::Reverse(record.region),
+                            ))
                         })
                         .max()
                         .map(|row| row.3.0)
@@ -500,7 +509,7 @@ impl Context<'_> {
             .par_iter()
             .filter_map(|&(person, choice)| choice.is_none().then_some(person))
             .collect();
-        let memory_uses = if self.knowledge.retention.is_empty() {
+        let evidence = if !include_evidence && self.knowledge.retention.is_empty() {
             Vec::new()
         } else {
             let mut continuing: Vec<_> = self
@@ -513,9 +522,9 @@ impl Context<'_> {
             let mut uses: Vec<_> = targets
                 .par_iter()
                 .filter_map(|&(person, region)| {
-                    if !recall.tracks(person)
-                        || continuing.binary_search(&(person, region)).is_ok()
-                    {
+                    let reinforce = recall.tracks(person)
+                        && continuing.binary_search(&(person, region)).is_err();
+                    if !include_evidence && !reinforce {
                         return None;
                     }
                     let mind = minds
@@ -525,17 +534,21 @@ impl Context<'_> {
                     let record = mind.records.iter().find(|record| {
                         record.region == region && recall.remembers(person, record, self.stock_time)
                     })?;
-                    Some((person, record.clone()))
+                    Some(Evidence {
+                        person,
+                        record: record.clone(),
+                        reinforce,
+                    })
                 })
                 .collect();
-            uses.par_sort_unstable_by_key(|row| row.0);
+            uses.par_sort_unstable_by_key(|row| row.person);
             uses
         };
         Plan {
             departures,
             targets,
             abandoned,
-            memory_uses,
+            evidence,
         }
     }
 }

@@ -350,6 +350,12 @@ round. Walking takes the route's elapsed duration, and arrival opens physical
 access to the destination. A supply attempt or search associated with a
 selected trip begins when the trip is admitted.
 
+Personal choice domain `33` lets a character compare a food-seeking
+departure with other local activities. The key identifies the next region.
+The action carries the personally remembered report and intended destination
+through admission. Rejected alternatives leave the retry clock available.
+A physically blocked attempt can still shape the person's route knowledge.
+
 Acceptance for each migrated owner includes exact state and event-order
 equivalence across one advance and irregular partitions, checkpoint/resume in
 the middle of an interval, and worker-count independence. Test threshold and

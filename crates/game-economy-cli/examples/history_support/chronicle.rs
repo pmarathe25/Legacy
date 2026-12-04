@@ -335,6 +335,7 @@ impl Chronicle {
                 | "written_works"
                 | "farm_review"
                 | "aspiration_reviews"
+                | "chosen_food_departures"
                 | "personal_practices"
                 | "elapsed_aid"
                 | "elapsed_work_terms"
@@ -531,6 +532,18 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
         return Some(Receipt {
             label: "personal production goals formed or renewed",
             actor: Some(row["person"].as_u64()?),
+            other: None,
+        });
+    }
+    if kind == "chosen_food_departures" {
+        let label = if row["departed"].as_bool()? {
+            "departures to look for food"
+        } else {
+            "blocked departures to look for food"
+        };
+        return Some(Receipt {
+            label,
+            actor: Some(row["trip"]["person"].as_u64()?),
             other: None,
         });
     }
@@ -1004,6 +1017,11 @@ pub(super) fn write_person(text: &mut String, rows: &Value, time_name: fn(u64) -
         let category = row["category"].as_str().unwrap_or_default();
         if let Some(site) = row["receipt"]["site"].as_u64() {
             writeln!(text, "- {when}, {category} at site {site}.").unwrap();
+        } else if let (Some(source), Some(destination)) = (
+            row["receipt"]["trip"]["source"].as_u64(),
+            row["receipt"]["trip"]["destination"].as_u64(),
+        ) {
+            writeln!(text, "- {when}, {category} from region {source} toward region {destination}.").unwrap();
         } else if let Some(itinerary) = row["receipt"]["itinerary"].as_u64() {
             writeln!(text, "- {when}, {category} on itinerary {itinerary}.").unwrap();
         } else {
@@ -1117,6 +1135,23 @@ mod tests {
         write_world(&mut narrative, &summary);
         assert!(narrative.contains("People 2, 3 took part in the peak year, 2."));
         assert!(narrative.contains("People 5 took part in the latest recorded year."));
+    }
+
+    #[test]
+    fn food_journeys_attribute_the_route_and_preserve_the_persons_report() {
+        let mut history = Chronicle::default();
+        history.observe(&json!({
+            "kind": "chosen_food_departures", "at_millis": 171,
+            "events": [{ "trip": {
+                "person": 1, "source": 6, "destination": 7,
+                "evidence": {"witness": 3, "food": 8}, "target": 9
+            }, "departed": true }]
+        }), 1, Some(1));
+        let selected = history.selected();
+        assert_eq!(selected[0]["receipt"]["trip"]["evidence"]["witness"], 3);
+        let mut narrative = String::new();
+        write_person(&mut narrative, &json!(selected), |time| time.to_string());
+        assert!(narrative.contains("departures to look for food from region 6 toward region 7"));
     }
 
     #[test]

@@ -494,6 +494,7 @@ impl CoreSchedule {
                         || intent.key.action == 0
                         || intent.fatigue_value.is_some()
                         || intent.local_trip.is_some()
+                        || intent.food_trip.is_some()
                         || intent.cultivation.is_some()
                         || (intent.key.domain != personal_choice::MECHANICAL_LOAD && intent.mechanical_load.is_some())
                         || (intent.key.domain != personal_choice::MECHANICAL_DESIGN && intent.assembly.is_some())
@@ -897,6 +898,10 @@ pub enum CoreRunEvent {
     HaulingDepartures(Vec<travel::DepartureOutcome>),
     Departures(Vec<travel::DepartureOutcome>),
     FoodSearch(Vec<travel::DepartureOutcome>),
+    ChosenFoodDepartures {
+        at_millis: u128,
+        events: Vec<FoodTripReceipt>,
+    },
     Boundary(Box<Events>),
 }
 #[derive(Debug, PartialEq, Eq, serde::Serialize)]
@@ -2334,6 +2339,24 @@ impl CoreHost {
                         let people = personal_choices.as_ref().expect("choice profile");
                         let (intents, idle) =
                             attempt!('run, self.choose_local_actions(&busy, people));
+                        let food_trips: Vec<_> = intents.par_iter()
+                            .filter(|intent| intent.food_trip.is_some()).cloned().collect();
+                        if !food_trips.is_empty() {
+                            let trips = attempt!('run, self.seek_chosen_food(&busy, &food_trips));
+                            meal_people.par_extend(trips.people);
+                            meal_people.par_sort_unstable();
+                            meal_people.dedup();
+                            self.record_personal_choices(&mut run, trips.choices);
+                            if !trips.departures.is_empty() {
+                                run.events.push(CoreRunEvent::FoodSearch(trips.departures));
+                            }
+                            if !trips.receipts.is_empty() {
+                                run.events.push(CoreRunEvent::ChosenFoodDepartures {
+                                    at_millis: self.core.simulated_millis(),
+                                    events: trips.receipts,
+                                });
+                            }
+                        }
                         let amendments: Vec<_> = intents.par_iter()
                             .filter(|intent| intent.key.domain == personal_choice::AMEND_FIELD)
                             .cloned().collect();
@@ -2471,6 +2494,7 @@ impl CoreHost {
                                         personal_choice::CULTIVATION | personal_choice::REST | personal_choice::WATER_FIELD
                                             | personal_choice::AMEND_FIELD
                                             | personal_choice::WALK_TO_STOCK | personal_choice::WALK_TO_STORE
+                                            | personal_choice::SEEK_FOOD
                                     ) && (gather_now
                                         || intent.key.domain != personal_choice::GATHERING)
                                 })

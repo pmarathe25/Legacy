@@ -9867,6 +9867,7 @@ fn stale_saved_carrying_intention_is_reported_without_substituting_an_action() {
         remaining: None,
         meal_people: vec![],
         intents: std::sync::Arc::new(vec![CoreChoiceIntent {
+            food_trip: None,
             local_trip: None,
             fatigue_value: None,
             strike: None,

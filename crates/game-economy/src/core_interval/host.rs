@@ -80,7 +80,7 @@ pub use construction::CoreConstructionResults;
 pub use dependent_care::CoreCareVisit;
 pub use expedition_invitations::CoreExpeditionOffer;
 pub use fauna::CoreFaunaTransitions;
-pub use food_search::{CoreFoodProvision, CoreFoodSearch};
+pub use food_search::{CoreFoodProvision, CoreFoodSearch, CoreFoodTrip, FoodTripReceipt};
 pub use game_economy_expeditions::elapsed::{
     Event as ExpeditionEvent, EventKind as ExpeditionEventKind, Itinerary as ExpeditionItinerary,
     Stage as ExpeditionStage,
