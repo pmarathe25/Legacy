@@ -141,6 +141,7 @@ struct ObservationSink<'a> {
     meetings: &'a mut BTreeMap<u64, u64>,
     meeting_count: &'a mut u64,
     animal_deaths: &'a mut WildlifeMortality,
+    human_deaths: &'a mut BTreeMap<String, u64>,
     focal_events: &'a mut Vec<Value>,
     focal_incapacitations: &'a mut Vec<Value>,
     focal_opinions: &'a mut Vec<Value>,
@@ -233,17 +234,25 @@ impl ObservationSink<'_> {
                 continue;
             }
             if event["kind"] == "incapacitations" {
-                if let Focus::Person(person) = self.focus
-                    && let Some(rows) = event["people"].as_array()
-                {
-                    self.focal_incapacitations.extend(
-                        rows.iter()
-                            .filter(|row| row["person"].as_u64() == Some(person))
-                            .map(|row| {
-                                json!({"at_millis":event["at_millis"],
-                            "died":row["died"], "natural_mortality":row["natural_mortality"]})
-                            }),
-                    );
+                for row in event["people"].as_array().into_iter().flatten() {
+                    if matches!(self.focus, Focus::Summary) && row["died"].as_bool() == Some(true) {
+                        let cause = row["cause"].as_str().or_else(|| {
+                            (row["natural_mortality"].as_bool() == Some(true)).then_some("natural_mortality")
+                        });
+                        if let Some(cause) = cause {
+                            *self.human_deaths.entry(cause.to_owned()).or_default() += 1;
+                        }
+                    }
+                    if let Focus::Person(person) = self.focus
+                        && row["person"].as_u64() == Some(person)
+                    {
+                        let mut observation = json!({"at_millis":event["at_millis"],
+                            "died":row["died"], "natural_mortality":row["natural_mortality"]});
+                        if let Some(cause) = row.get("cause") {
+                            observation["cause"] = cause.clone();
+                        }
+                        self.focal_incapacitations.push(observation);
+                    }
                 }
                 continue;
             }
@@ -415,6 +424,7 @@ fn inspect(path: &Path, focus: Focus, through_year: Option<u64>) -> Result<Value
     let mut meetings: BTreeMap<u64, u64> = BTreeMap::new();
     let mut meeting_count = 0u64;
     let mut animal_deaths = WildlifeMortality::default();
+    let mut human_deaths = BTreeMap::new();
     let mut focal_meetings = Vec::new();
     let mut focal_first = None;
     let mut focal_last_alive = None;
@@ -441,6 +451,7 @@ fn inspect(path: &Path, focus: Focus, through_year: Option<u64>) -> Result<Value
                 meetings: &mut meetings,
                 meeting_count: &mut meeting_count,
                 animal_deaths: &mut animal_deaths,
+                human_deaths: &mut human_deaths,
                 focal_events: &mut focal_events,
                 focal_incapacitations: &mut focal_incapacitations,
                 focal_opinions: &mut focal_opinions,
@@ -734,7 +745,7 @@ fn inspect(path: &Path, focus: Focus, through_year: Option<u64>) -> Result<Value
     let scope = json!({"source":path,"complete":complete,"first_year":first_year,"last_year":last_year,"annual_records":years,"metadata":metadata,"metadata_corrections":metadata_corrections});
     match focus {
         Focus::Summary => Ok(
-            json!({"scope":scope,"peak_people":{"year":peak_people.0,"count":peak_people.1},"peak_animals":{"year":peak_animals.0,"count":peak_animals.1},"first_zero_people":human_zero,"first_zero_animals":animal_zero,"animal_deaths_by_cause":animal_deaths.all,"animal_species_history":species_history.iter().map(|(id,(name,year,count,zero))|json!({"species":id,"name":name,"peak":{"year":year,"count":count},"first_zero":zero,"recorded_deaths":animal_deaths.by_species.get(id)})).collect::<Vec<_>>(),"family_totals":totals,"recorded_meetings":meeting_count,"most_recorded_meetings":ranking.iter().map(|(person,count)|json!({"person":person,"count":count})).collect::<Vec<_>>(),"genome_samples":samples,"chronicle":chronicle.summary(),"interpretation":"Meeting counts do not establish leadership; changes in allele means do not establish selection or causation."}),
+            json!({"scope":scope,"peak_people":{"year":peak_people.0,"count":peak_people.1},"peak_animals":{"year":peak_animals.0,"count":peak_animals.1},"first_zero_people":human_zero,"first_zero_animals":animal_zero,"human_deaths_by_cause":human_deaths,"animal_deaths_by_cause":animal_deaths.all,"animal_species_history":species_history.iter().map(|(id,(name,year,count,zero))|json!({"species":id,"name":name,"peak":{"year":year,"count":count},"first_zero":zero,"recorded_deaths":animal_deaths.by_species.get(id)})).collect::<Vec<_>>(),"family_totals":totals,"recorded_meetings":meeting_count,"most_recorded_meetings":ranking.iter().map(|(person,count)|json!({"person":person,"count":count})).collect::<Vec<_>>(),"genome_samples":samples,"chronicle":chronicle.summary(),"interpretation":"Meeting counts do not establish leadership; changes in allele means do not establish selection or causation."}),
         ),
         Focus::Person(person) => {
             if focal_first.is_none() {
@@ -794,6 +805,15 @@ fn narrative(report: &Value, focus: Focus) -> String {
                     counts.join(", ")
                 )
                 .unwrap();
+            }
+            if let Some(causes) = report["human_deaths_by_cause"]
+                .as_object()
+                .filter(|causes| !causes.is_empty())
+            {
+                let counts: Vec<_> = causes.iter()
+                    .map(|(cause, count)| format!("{count} from {}", death_cause(cause).replace('_', " ")))
+                    .collect();
+                writeln!(text, "Recorded human deaths include {}.\n", counts.join(", ")).unwrap();
             }
             for species in report["animal_species_history"]
                 .as_array()
@@ -895,13 +915,15 @@ fn narrative(report: &Value, focus: Focus) -> String {
                 let Some(time) = event["at_millis"].as_u64() else {
                     continue;
                 };
-                let result = match (
-                    event["died"].as_bool(),
-                    event["natural_mortality"].as_bool(),
-                ) {
-                    (Some(true), Some(true)) => "died of natural causes",
-                    (Some(true), _) => "died",
-                    _ => "became incapacitated",
+                let died = event["died"].as_bool() == Some(true);
+                let outcome = if died { "died" } else { "became incapacitated" };
+                let result = match event["cause"].as_str() {
+                    Some("natural_mortality") => format!("{outcome} of natural causes"),
+                    Some(cause) => format!("{outcome} from {}", death_cause(cause).replace('_', " ")),
+                    None if died && event["natural_mortality"].as_bool() == Some(true) => {
+                        "died of natural causes".to_owned()
+                    }
+                    None => outcome.to_owned(),
                 };
                 writeln!(text, "At {}, they {result}.\n", simulated_time(time)).unwrap();
             }
@@ -1010,6 +1032,7 @@ fn death_cause(cause: &str) -> &str {
     match cause {
         "old_age" => "old age",
         "hunted" => "hunting",
+        "natural_mortality" => "natural causes",
         other => other,
     }
 }
@@ -1115,7 +1138,7 @@ mod tests {
             json!({"kind":"year","year":1,"snapshot":snapshot(true),"observations":[{"kind":"meetings","events":[{"a":1,"b":2,"tick":1}]},{"kind":"opinion_changes","events":[{"observer":1,"target":2,"tick":1,"before":0,"after":1}]},{"kind":"language_events","events":[{"speaker":1,"listener":2,"tick":1,"sounds":[0]}]},{"kind":"signal_events","events":[{"actor":2,"observer":1,"tick":1,"form":1,"noticed":true,"interpreted":2}]},{"kind":"signal_learning","events":[{"actor":2,"observer":1,"tick":1,"form":1,"good":4,"meaning":2}]},{"kind":"personal_choices","events":[{"actor":1,"outcome":"accepted","tick":1}]},{"kind":"mechanical_experiments","events":[{"actor":1,"outcome":"moved","tick":1}]},{"kind":"animal_population","tick":1,"appeared":[{"id":1,"parents":[2,3]}],"inactive":[]}]}),
             json!({"kind":"year","year":2,"snapshot":snapshot(false),"observations":[
             {"kind":"incapacitations","at_millis":40_000_000_000u64,"people":[
-                {"person":1,"died":true,"natural_mortality":true},
+                {"person":1,"died":true,"natural_mortality":false,"cause":"starvation"},
                 {"person":2,"died":false,"natural_mortality":false}
                 ]},{"kind":"animal_deaths","events":[{"animal":1,"tick":2,"cause":"starvation"}]}]}),
             json!({"kind":"complete","years":2}),
@@ -1178,13 +1201,14 @@ mod tests {
         let person = inspect(&path, Focus::Person(1), None).unwrap();
         let life = narrative(&person, Focus::Person(1));
         assert!(life.contains("formed a partnership with person 2"));
-        assert!(life.contains("died of natural causes"));
+        assert!(life.contains("died from starvation"));
         assert!(life.contains("recorded the outcome `moved`"));
         assert!(!life.contains("became incapacitated"));
         let overview = narrative(&summary, Focus::Summary);
         assert!(overview.contains("Year 2 is the first snapshot with nobody still alive"));
         assert!(overview.contains("grazer peaked at 1 in year 0"));
         assert!(overview.contains("1 from starvation"));
+        assert!(overview.contains("Recorded human deaths include 1 from starvation"));
         assert_eq!(person["first_observed_year"], 0);
         assert_eq!(person["last_year_alive"], 1);
         assert_eq!(person["recorded_meetings"].as_array().unwrap().len(), 1);
@@ -1192,7 +1216,7 @@ mod tests {
         assert_eq!(
             person["incapacitations"],
             json!([
-                {"at_millis":40_000_000_000u64,"died":true,"natural_mortality":true}
+                {"at_millis":40_000_000_000u64,"died":true,"natural_mortality":false,"cause":"starvation"}
             ])
         );
         assert_eq!(person["opinion_changes"].as_array().unwrap().len(), 1);
