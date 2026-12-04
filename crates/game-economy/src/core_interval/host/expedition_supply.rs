@@ -9,6 +9,7 @@ use game_lots::{Movement, Place, Transaction};
 
 pub(super) struct SupplyWalk {
     pub request: Request,
+    pub itinerary: u64,
     pub first_attempt: Option<(u64, u64)>,
 }
 
@@ -159,6 +160,7 @@ impl CoreHost {
                 _ => return None,
             };
             Some(SupplyWalk {
+                itinerary: row.id,
                 request: Request {
                     person: row.person,
                     region,

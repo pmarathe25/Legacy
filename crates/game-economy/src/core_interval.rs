@@ -69,6 +69,7 @@ pub use host::{CoreCampaignView, CorePastLifeView};
 pub use host::{CoreCareVisit, CoreExpeditionOffer};
 pub use host::{CoreFaunaTransitions, CoreTacticalResult, EncounterClock};
 pub use host::FarmReview;
+pub use host::CoreLocalTrip;
 pub use host::{AidGift, AidGiftObservation, AidTransition};
 pub use host::WorkTermsTransition;
 pub use host::DirectGivingEvent;

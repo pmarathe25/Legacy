@@ -1,0 +1,72 @@
+seed = 7
+tick_millis = 37
+decision_period_millis = 83
+stock_capacity = 100
+food_relief_divisor = 1
+
+[rules]
+hunger_rate = { units = 0, per_millis = 1000 }
+meal_threshold = 24
+starvation_threshold = 120
+max_health = 100
+carrying_capacity = 30
+max_work_hunger = 100
+
+[[regions]]
+id = 1
+stock = {}
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 60
+willing_to_work = false
+seek_meals = true
+goods = { barley = 10 }
+
+[[people]]
+id = 2
+region = 1
+health = 100
+hunger = 60
+willing_to_work = false
+seek_meals = true
+goods = { barley = 10 }
+
+[[local_transport.stores]]
+id = 7
+region = 1
+name = "orchard shed"
+capacity = 10
+
+[local_transport.walking.elapsed]
+unit_millis = 1000
+
+[[local_transport.walking.routes]]
+region = 1
+from = { kind = "stock" }
+to = { kind = "store", id = 7 }
+duration_millis = 61
+
+[[local_transport.walking.preferences]]
+person = 1
+region = 1
+destination = { kind = "store", id = 7 }
+willing = true
+
+[[local_transport.walking.preferences]]
+person = 2
+region = 1
+destination = { kind = "store", id = 7 }
+willing = true
+
+[[personal_choices]]
+id = 1
+idle = 0
+preferences = [{ domain = 7, enabled = true, bias = 0 }, { domain = 32, enabled = true, bias = 2 }]
+
+[[personal_choices]]
+id = 2
+idle = 0
+preferences = [{ domain = 7, enabled = true, bias = 0 }, { domain = 32, enabled = true, bias = 80 }]

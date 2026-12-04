@@ -342,6 +342,14 @@ Personal choice domain `30` lets a person rank available soil treatment
 against other local activity. The field ID identifies the opportunity.
 Fertility increases only after material is consumed from accessible custody.
 
+Personal choice domains `31` and `32` let a local walk compete with other
+activities. The action key identifies the region for its shared stock or
+the individual store. The selected walk records its origin, destination,
+and motive. Admission at the decision instant reserves the person for that
+round. Walking takes the route's elapsed duration, and arrival opens physical
+access to the destination. A supply attempt or search associated with a
+selected trip begins when the trip is admitted.
+
 Acceptance for each migrated owner includes exact state and event-order
 equivalence across one advance and irregular partitions, checkpoint/resume in
 the middle of an interval, and worker-count independence. Test threshold and

@@ -104,6 +104,7 @@ impl CoreHost {
     pub(super) fn publish_local_goal_searches(
         &mut self,
         mut edits: Vec<crate::local_walking::SearchProposal>,
+        release_unmentioned: impl Fn(u64) -> bool + Sync,
     ) {
         if edits.is_empty() && self.local_goal_search_expiries.is_empty() {
             return;
@@ -129,7 +130,8 @@ impl CoreHost {
                         clock.owns_walk = edit.request.is_some();
                     }
                     preference.search = Some(search);
-                } else if let Some(clock) = preference
+                } else if release_unmentioned(preference.person)
+                    && let Some(clock) = preference
                     .search
                     .as_mut()
                     .and_then(|search| search.elapsed.as_mut())

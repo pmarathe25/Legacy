@@ -90,6 +90,7 @@ pub use direct_giving::DirectGivingEvent;
 pub use work_practices::WorkTermsTransition;
 pub use hauling::CoreHaulingResults;
 pub use local_transport::{CoreLocalTransportResults, NearbyStore};
+pub use local_walking::CoreLocalTrip;
 pub use market::CoreMarketResults;
 pub use mechanics::{
     CoreMechanics, CoreSharedApparatus, MechanicalCapability, MechanicalCommunication, MechanicalDesignInput,

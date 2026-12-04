@@ -257,6 +257,9 @@ pub struct CoreSchedule {
     /// Optional authored inclinations for actual newborns.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub birth_choices: Option<game_personal_choice::BirthProfile>,
+    /// People whose local departure was already admitted in this decision round.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reviewed_local_departures: Vec<u64>,
 }
 fn first_player_job_id() -> u64 {
     1
@@ -303,6 +306,14 @@ impl CoreSchedule {
             }) {
                 return Err("invalid personal choice people".into());
             }
+        }
+        if !self.reviewed_local_departures.is_empty()
+            && (self.next_decision_millis != Some(u128::from(offset))
+                || matches!(self.phase, DecisionPhase::Meals)
+                || self.reviewed_local_departures.par_windows(2).any(|rows| rows[0] >= rows[1])
+                || self.reviewed_local_departures.par_iter().any(|&actor| core.person(actor).is_none()))
+        {
+            return Err("invalid reviewed local departures".into());
         }
         if !self.pending_cultivation.is_empty() {
             let Some(people) = &self.personal_choices else {
@@ -482,6 +493,7 @@ impl CoreSchedule {
                     intent.actor == 0
                         || intent.key.action == 0
                         || intent.fatigue_value.is_some()
+                        || intent.local_trip.is_some()
                         || intent.cultivation.is_some()
                         || (intent.key.domain != personal_choice::MECHANICAL_LOAD && intent.mechanical_load.is_some())
                         || (intent.key.domain != personal_choice::MECHANICAL_DESIGN && intent.assembly.is_some())
@@ -1245,6 +1257,7 @@ impl CoreHost {
             pending_gathering: Vec::new(),
             settled_gathering: Vec::new(),
             birth_choices: None,
+            reviewed_local_departures: Vec::new(),
         };
         schedule.validate(&self.core)?;
         self.schedule = Some(schedule);
@@ -2298,6 +2311,11 @@ impl CoreHost {
                         self.schedule.as_mut().expect("active schedule").phase = next;
                     }
                     DecisionPhase::ChooseLocal { mut meal_people } => {
+                        if !schedule.reviewed_local_departures.is_empty() {
+                            meal_people.extend(schedule.reviewed_local_departures.iter().copied());
+                            meal_people.par_sort_unstable();
+                            meal_people.dedup();
+                        }
                         let mut busy = blocked.to_vec();
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
@@ -2329,6 +2347,27 @@ impl CoreHost {
                                     at_millis: self.core.simulated_millis(), events: amended,
                                 });
                             }
+                        }
+                        let departures: Vec<_> = intents.par_iter()
+                            .filter(|intent| intent.local_trip.is_some()).cloned().collect();
+                        if !departures.is_empty() {
+                            let walks = attempt!(
+                                'run, self.walk_chosen_locally(&busy, &departures)
+                            );
+                            meal_people.par_extend(walks.people.par_iter().copied());
+                            meal_people.par_sort_unstable();
+                            meal_people.dedup();
+                            self.record_personal_choices(&mut run, walks.choices);
+                            if !walks.events.is_empty() {
+                                run.events.push(CoreRunEvent::LocalWalking {
+                                    at_millis: self.core.simulated_millis(), events: walks.events,
+                                });
+                            }
+                            let reviewed = &mut self.schedule.as_mut().expect("active schedule")
+                                .reviewed_local_departures;
+                            reviewed.extend(walks.people);
+                            reviewed.par_sort_unstable();
+                            reviewed.dedup();
                         }
                         let watering: Vec<_> = intents.par_iter()
                             .filter(|intent| intent.key.domain == personal_choice::WATER_FIELD)
@@ -2420,6 +2459,7 @@ impl CoreHost {
                                         intent.key.domain,
                                         personal_choice::CULTIVATION | personal_choice::REST | personal_choice::WATER_FIELD
                                             | personal_choice::AMEND_FIELD
+                                            | personal_choice::WALK_TO_STOCK | personal_choice::WALK_TO_STORE
                                     ) && (gather_now
                                         || intent.key.domain != personal_choice::GATHERING)
                                 })
@@ -4231,6 +4271,7 @@ impl CoreHost {
                         let next = Some(u128::from(offset) + u128::from(decision_period));
                         let schedule = self.schedule.as_mut().expect("active schedule");
                         schedule.next_decision_millis = next;
+                        schedule.reviewed_local_departures.clear();
                         schedule.phase = DecisionPhase::Meals;
                     }
                 }

@@ -33,6 +33,8 @@ pub(super) const PASTIME: u32 = 27;
 pub(super) const WATER_FIELD: u32 = 28;
 pub(super) const MEETING: u32 = 29;
 pub(super) const AMEND_FIELD: u32 = 30;
+pub(super) const WALK_TO_STOCK: u32 = 31;
+pub(super) const WALK_TO_STORE: u32 = 32;
 
 fn index_by_person<T>(rows: &[T], id: u64, key: impl Fn(&T) -> u64) -> Option<usize> {
     rows.first()
@@ -68,6 +70,8 @@ pub struct CoreWorkIntent {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CoreChoiceIntent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_trip: Option<Box<CoreLocalTrip>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub barrier: Option<BarrierAction>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -109,7 +113,7 @@ pub struct CoreChoiceIntent {
 
 impl CoreChoiceIntent {
     pub(super) fn magnitude(&self) -> i64 {
-        if self.key.domain == GATHERING {
+        if self.key.domain == GATHERING || self.local_trip.is_some() {
             return 1;
         }
         if self.cultivation.is_some() || self.barrier.is_some() {
@@ -819,10 +823,13 @@ impl CoreHost {
                 .is_some_and(|schedule| schedule.on_site_meals);
         let profiled_watering = includes(WATER_FIELD) && self.has_profiled_watering();
         let profiled_amendment = includes(AMEND_FIELD) && self.has_profiled_amendment();
+        let profiled_walks = (includes(WALK_TO_STOCK) || includes(WALK_TO_STORE))
+            && self.has_ranked_local_walks();
         let needs_view = needs_provision
             || on_site_meals
             || profiled_watering
             || profiled_amendment
+            || profiled_walks
             || (includes(CONSTRUCTION)
                 && self.construction.as_ref().is_some_and(|owner| {
                     !owner.policies.is_empty() || !owner.goal_builders.is_empty()
@@ -861,6 +868,7 @@ impl CoreHost {
                     .opportunities(u32::MAX)
                     .into_par_iter()
                     .map(|opportunity| CoreChoiceIntent {
+                        local_trip: None,
                         fatigue_value: None,
                         actor: opportunity.person,
                         key: Key {
@@ -921,6 +929,7 @@ impl CoreHost {
                 .map_err(str::to_owned)?
                 .into_par_iter()
                 .map(|opportunity| CoreChoiceIntent {
+                    local_trip: None,
                     fatigue_value: None,
                     barrier: None,
                     written_form: None,
@@ -1002,6 +1011,7 @@ impl CoreHost {
                             }
                         });
                         CoreChoiceIntent {
+                            local_trip: None,
                             fatigue_value: None,
                             barrier: None,
                             written_form: None,
@@ -1065,6 +1075,7 @@ impl CoreHost {
                 let rows: Vec<_> = opportunities
                     .into_par_iter()
                     .map(|opportunity| CoreChoiceIntent {
+                        local_trip: None,
                         fatigue_value: None,
                         barrier: None,
                         written_form: None,
@@ -1122,6 +1133,7 @@ impl CoreHost {
                 .direct_opportunities()
                 .into_par_iter()
                 .map(|opportunity| CoreChoiceIntent {
+                    local_trip: None,
                     fatigue_value: None,
                     barrier: None,
                     written_form: None,
@@ -1173,6 +1185,7 @@ impl CoreHost {
                     .preview_work_with_hunger_limit(&busy, schedule.work_rate, u32::MAX, true)?
                     .into_par_iter()
                     .map(|opportunity| CoreChoiceIntent {
+                        local_trip: None,
                         fatigue_value: None,
                         barrier: None,
                         written_form: None,
@@ -1237,6 +1250,7 @@ impl CoreHost {
                 Ok(policies
                     .into_par_iter()
                     .map(|policy| CoreChoiceIntent {
+                        local_trip: None,
                         fatigue_value: None,
                         barrier: None,
                         written_form: None,
@@ -1288,6 +1302,7 @@ impl CoreHost {
                 .preview_personal_attacks(&busy)?
                 .into_par_iter()
                 .map(|policy| CoreChoiceIntent {
+                    local_trip: None,
                     fatigue_value: None,
                     actor: policy.actor,
                     key: Key {
@@ -1340,6 +1355,7 @@ impl CoreHost {
                 .preview_mechanical_watching(&busy)?
                 .into_par_iter()
                 .map(|policy| CoreChoiceIntent {
+                    local_trip: None,
                     fatigue_value: None,
                     barrier: None,
                     written_form: None,
@@ -1397,6 +1413,7 @@ impl CoreHost {
                 .map(|assembly| {
                     let value = self.mechanical_design_value(&assembly);
                     CoreChoiceIntent {
+                        local_trip: None,
                         fatigue_value: None,
                         barrier: None,
                         written_form: None,
@@ -1439,6 +1456,7 @@ impl CoreHost {
                     .preview_mechanical_loads(&busy)?
                     .into_par_iter()
                     .map(|policy| CoreChoiceIntent {
+                        local_trip: None,
                         fatigue_value: None,
                         barrier: None,
                         written_form: None,
@@ -1527,6 +1545,7 @@ impl CoreHost {
                         let person =
                             index_by_person(&self.core.people, id, |p| p.id).expect("known person");
                         CoreChoiceIntent {
+                            local_trip: None,
                             fatigue_value: None,
                             barrier: None,
                             written_form: None,
@@ -1600,6 +1619,7 @@ impl CoreHost {
                     let mut movement = action.movements[0];
                     movement.id = 0;
                     CoreChoiceIntent {
+                        local_trip: None,
                         fatigue_value: None,
                         barrier: None,
                         written_form: None,
@@ -1662,6 +1682,7 @@ impl CoreHost {
                 // Another portion is worth less when this person already has usable meals.
                 let value = u64::from(self.core.people[person].hunger) / portions.saturating_add(1);
                 options.iter().map(move |opportunity| CoreChoiceIntent {
+                    local_trip: None,
                     fatigue_value: None,
                     barrier: None,
                     written_form: None,
@@ -1726,6 +1747,7 @@ impl CoreHost {
             )?
             .into_par_iter()
             .map(|opportunity| CoreChoiceIntent {
+                local_trip: None,
                 fatigue_value: None,
                 barrier: None,
                 written_form: None,
@@ -1844,6 +1866,7 @@ impl CoreHost {
                         .binary_search_by_key(&choice.person, |row| row.person)
                         .expect("known wound")];
                     CoreChoiceIntent {
+                        local_trip: None,
                         fatigue_value: None,
                         actor: choice.person,
                         key: Key {
@@ -1935,6 +1958,7 @@ impl CoreHost {
                                     ) as u32)
                                         .max(1);
                                     Some(CoreChoiceIntent {
+                                        local_trip: None,
                                         fatigue_value: None,
                                         actor: person.id,
                                         key: Key {
@@ -2011,6 +2035,7 @@ impl CoreHost {
                                 .filter_map(move |(index, form)| {
                                     let action = u64::try_from(index).ok()?.checked_add(1)?;
                                     Some(CoreChoiceIntent {
+                                        local_trip: None,
                                         fatigue_value: None,
                                         actor: person.id,
                                         key: Key {
@@ -2090,6 +2115,7 @@ impl CoreHost {
                                 return None;
                             }
                             Some(CoreChoiceIntent {
+                                local_trip: None,
                                 fatigue_value: None,
                                 actor: person.id,
                                 key: Key {
@@ -2182,6 +2208,7 @@ impl CoreHost {
                             domain: REST,
                             action: 1,
                         },
+                        local_trip: None,
                         fatigue_value: Some(i64::from(fatigue)),
                         barrier: None,
                         written_form: None,
@@ -2226,6 +2253,7 @@ impl CoreHost {
                     meal_value: None,
                     tool_damage: None,
                     health_value: None,
+                    local_trip: None,
                     fatigue_value: None,
                 },
             ));
@@ -2256,6 +2284,7 @@ impl CoreHost {
                         domain: ASSIST,
                         action: candidate.job,
                     },
+                    local_trip: None,
                     fatigue_value: None,
                     barrier: None,
                     written_form: None,
@@ -2325,6 +2354,7 @@ impl CoreHost {
                     Some(CoreChoiceIntent {
                         actor,
                         key: key(item),
+                        local_trip: None,
                         fatigue_value: None,
                         barrier: None,
                         written_form: None,
@@ -2356,6 +2386,7 @@ impl CoreHost {
             intents.par_extend(rows.into_par_iter().map(|row| CoreChoiceIntent {
                 actor: row.person,
                 key: Key { domain: AMEND_FIELD, action: row.field },
+                local_trip: None,
                 movement: Some(game_lots::Movement {
                     id: 0,
                     from: game_lots::Place::Stock { region: row.region, good: owner.good },
@@ -2382,6 +2413,35 @@ impl CoreHost {
                 health_value: None,
             }));
         }
+        if profiled_walks {
+            let trips = self.local_walk_opportunities(
+                &busy, view.as_ref().expect("local walking view"), claims.as_ref(),
+            )?;
+            intents.par_extend(trips.into_par_iter().filter_map(|trip| {
+                let key = trip.key().filter(|key| includes(key.domain))?;
+                Some(CoreChoiceIntent {
+                    actor: trip.request.person,
+                    key,
+                    local_trip: Some(Box::new(trip)),
+                    movement: None,
+                    fatigue_value: None,
+                    barrier: None,
+                    written_form: None,
+                    strike: None,
+                    watch: None,
+                    assembly: None,
+                    cultivation: None,
+                    mechanical_load: None,
+                    second_movement: None,
+                    work: None,
+                    experiment: None,
+                    experiment_value: None,
+                    meal_value: None,
+                    tool_damage: None,
+                    health_value: None,
+                })
+            }));
+        }
         if profiled_watering {
             let view = view.as_ref().expect("watering view");
             let water = self.irrigation.as_ref().expect("watering owner").water;
@@ -2398,6 +2458,7 @@ impl CoreHost {
                         batch: None,
                         item: None,
                     }),
+                    local_trip: None,
                     fatigue_value: None,
                     barrier: None,
                     written_form: None,
