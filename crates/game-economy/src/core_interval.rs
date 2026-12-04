@@ -192,6 +192,7 @@ pub struct CoreDeadline {
     pub work_request_expiry: bool,
     pub hauling_request_expiry: bool,
     pub food_request_expiry: bool,
+    pub farm_request_expiry: bool,
     pub pastime: bool,
 }
 /// Travelers published at a partial-interval offset.
@@ -536,6 +537,7 @@ impl CoreInterval {
             work_request_expiry: false,
             hauling_request_expiry: false,
             food_request_expiry: false,
+            farm_request_expiry: false,
             pastime: false,
             food_health: food_health == Some(after),
         })

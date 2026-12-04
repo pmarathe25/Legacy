@@ -334,6 +334,10 @@ physically available local activities. The participant can weigh the same
 partner differently under pressure according to their own fear or felt
 obligation. Social matching still uses bounded local opportunities.
 
+Cultivation requests expire at their recorded elapsed deadline even when
+personal decision and field-work reviews fall later. Expiry records that the
+request lapsed. Field changes still follow actual work.
+
 Acceptance for each migrated owner includes exact state and event-order
 equivalence across one advance and irregular partitions, checkpoint/resume in
 the middle of an interval, and worker-count independence. Test threshold and

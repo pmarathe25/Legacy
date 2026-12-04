@@ -1475,6 +1475,16 @@ impl CoreHost {
                     }
                     handled = true;
                 }
+                if deadline.farm_request_expiry {
+                    let requests = self.expire_farm_requests();
+                    if !requests.is_empty() {
+                        run.events.push(CoreRunEvent::FarmReview {
+                            at_millis: self.core.simulated_millis(),
+                            review: super::agriculture::FarmReview { work: Vec::new(), requests },
+                        });
+                    }
+                    handled = true;
+                }
                 if deadline.pastime && run.record_pastimes(self.settle_pastimes(external_blocked)) {
                     handled = true;
                     rest_dirty = true;
@@ -4312,6 +4322,15 @@ impl CoreHost {
             if !elapsed.food_request_expiries.is_empty() {
                 run.events.push(CoreRunEvent::ElapsedDirectGiving {
                     at_millis: self.core.simulated_millis(), events: elapsed.food_request_expiries,
+                });
+            }
+            if !elapsed.farm_request_expiries.is_empty() {
+                run.events.push(CoreRunEvent::FarmReview {
+                    at_millis: self.core.simulated_millis(),
+                    review: super::agriculture::FarmReview {
+                        work: Vec::new(),
+                        requests: elapsed.farm_request_expiries,
+                    },
                 });
             }
             if !elapsed.thermal_injuries.is_empty() {

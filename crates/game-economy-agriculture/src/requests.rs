@@ -133,6 +133,25 @@ pub struct Requests {
 }
 
 impl Requests {
+    /// The interval scheduler uses the first pending request as its deadline.
+    pub fn order_elapsed_deadlines(&mut self) {
+        self.pending.par_sort_unstable_by_key(|request| (request.expires, request.id));
+    }
+
+    pub fn expire_due_elapsed(&mut self, now: u64) -> Vec<Event> {
+        let due = self.pending.partition_point(|request| request.expires <= now);
+        if due == 0 {
+            return Vec::new();
+        }
+        let mut events: Vec<_> = self.pending.par_drain(..due).map(|request| Event {
+            request: request.id,
+            outcome: Outcome::Expired,
+        }).collect();
+        events.par_sort_unstable_by_key(|event| event.request);
+        self.events.clone_from(&events);
+        events
+    }
+
     pub(crate) fn validate_clock(
         &self,
         clock: crate::elapsed_actions::Clock,
@@ -269,6 +288,8 @@ pub fn prepare(
     review: Option<crate::elapsed_actions::Review>,
 ) -> Result<Prepared, String> {
     let now = review.map_or(context.tick, |review| review.now);
+    let expired = |request: &Request| now > request.expires
+        || (review.is_some() && now == request.expires);
     let duration = |units| review.map_or(Some(units), |review| review.duration(units));
     let due = |interval| {
         review.map_or_else(
@@ -350,7 +371,7 @@ pub fn prepare(
         if !worker.controlled
             || worker.health == 0
             || request.created_at >= now
-            || now > request.expires
+            || expired(request)
         {
             return Err("person cannot respond to this cultivation request".into());
         }
@@ -385,7 +406,7 @@ pub fn prepare(
         if !requester.controlled
             || requester.health == 0
             || request.created_at >= now
-            || now > request.expires
+            || expired(request)
         {
             return Err("person cannot withdraw this cultivation request".into());
         }
@@ -416,7 +437,7 @@ pub fn prepare(
                     || context.contact_blocked.binary_search(&requester.id).is_ok()
                     || context.contact_blocked.binary_search(&worker.id).is_ok()
                     || request.created_at >= now
-                    || now > request.expires
+                    || expired(request)
                     || field(request.field).is_none_or(|field| field.phase != request.phase)
                     || context
                         .manual_response
@@ -492,7 +513,7 @@ pub fn prepare(
                         request: request.id,
                         outcome: Outcome::Withdrawn,
                     })
-                } else if now > request.expires {
+                } else if expired(request) {
                     Evaluation::Event(Event {
                         request: request.id,
                         outcome: Outcome::Expired,
@@ -751,7 +772,11 @@ pub fn prepare(
     reserved.par_extend(requesters.par_iter().copied());
     reserved.par_sort_unstable();
     reserved.dedup();
-    retained.par_sort_unstable_by_key(|r| r.id);
+    if review.is_some() {
+        retained.par_sort_unstable_by_key(|request| (request.expires, request.id));
+    } else {
+        retained.par_sort_unstable_by_key(|request| request.id);
+    }
     Ok(Prepared {
         owner: Requests {
             next_id,

@@ -34,6 +34,9 @@ to track rates, deadlines, and behavior under different advance sizes. The
   Shared fields and stocks still arbitrate only actual attempts. The composed
   test shows two people prioritize the same opportunities differently and both
   can eat after the water is used.
+- A cultivation request lapses at its own elapsed deadline between field
+  reviews. The test retains a pending request through checkpoint reload and
+  checks the expiry receipt both inside and at a physical boundary.
 - Personal meetings, language, signals, written explanations, and recipe
   lessons can share an elapsed encounter opportunity. History records the
   actual times. Irregular advances, save/reload, and different settlement

@@ -14,6 +14,7 @@ pub(super) struct ElapsedProgress {
     pub work_request_expiries: Vec<game_autowork::requests::Event>,
     pub hauling_request_expiries: Vec<crate::hauling::Request>,
     pub food_request_expiries: Vec<super::DirectGivingEvent>,
+    pub farm_request_expiries: Vec<game_economy_agriculture::requests::Event>,
     pub pastimes: super::pastimes::SettledPastimes,
     pub disease_events: Vec<game_disease::Event>,
     pub local_arrivals: Vec<game_economy_local_transport::walking::Event>,
@@ -46,6 +47,7 @@ struct ElapsedLimits {
     work_request_expiry: Option<u64>,
     hauling_request_expiry: Option<u64>,
     food_request_expiry: Option<u64>,
+    farm_request_expiry: Option<u64>,
 }
 
 impl From<PreparedDeadline> for ElapsedLimits {
@@ -72,6 +74,7 @@ impl From<PreparedDeadline> for ElapsedLimits {
             work_request_expiry: at(deadline.work_request_expiry),
             hauling_request_expiry: at(deadline.hauling_request_expiry),
             food_request_expiry: at(deadline.food_request_expiry),
+            farm_request_expiry: at(deadline.farm_request_expiry),
         }
     }
 }
@@ -100,6 +103,7 @@ impl ElapsedLimits {
         let work_request_expiry = host.next_work_request_expiry();
         let hauling_request_expiry = host.next_hauling_request_expiry();
         let food_request_expiry = host.next_elapsed_food_request_expiry();
+        let farm_request_expiry = host.next_farm_request_expiry();
         let mut limit = host.core.progress_limit(requested)?;
         limit = [
             recovery,
@@ -120,6 +124,7 @@ impl ElapsedLimits {
             work_request_expiry,
             hauling_request_expiry,
             food_request_expiry,
+            farm_request_expiry,
             host.next_pastime_finish(),
         ]
         .into_iter()
@@ -145,6 +150,7 @@ impl ElapsedLimits {
             work_request_expiry,
             hauling_request_expiry,
             food_request_expiry,
+            farm_request_expiry,
         })
     }
 }
@@ -621,7 +627,8 @@ impl CoreHost {
             || limits.agreement_expiry == Some(consumed)
             || limits.work_request_expiry == Some(consumed)
             || limits.hauling_request_expiry == Some(consumed)
-            || limits.food_request_expiry == Some(consumed);
+            || limits.food_request_expiry == Some(consumed)
+            || limits.farm_request_expiry == Some(consumed);
         let moisture = self
             .irrigation
             .as_ref()
@@ -710,6 +717,11 @@ impl CoreHost {
             } else {
                 Vec::new()
             };
+            let farm_request_expiries = if limits.farm_request_expiry == Some(advanced) {
+                self.expire_farm_requests()
+            } else {
+                Vec::new()
+            };
             return Ok(ElapsedProgress {
                 millis: advanced,
                 thermal_injuries: self.publish_thermal(thermal),
@@ -718,6 +730,7 @@ impl CoreHost {
                 work_request_expiries,
                 hauling_request_expiries,
                 food_request_expiries,
+                farm_request_expiries,
                 interrupted_preparation,
                 activity,
                 incapacitations,
@@ -942,6 +955,11 @@ impl CoreHost {
         } else {
             Vec::new()
         };
+        let farm_request_expiries = if limits.farm_request_expiry == Some(advanced) {
+            self.expire_farm_requests()
+        } else {
+            Vec::new()
+        };
         Ok(ElapsedProgress {
             millis: advanced,
             thermal_injuries: self.publish_thermal(thermal),
@@ -950,6 +968,7 @@ impl CoreHost {
             work_request_expiries,
             hauling_request_expiries,
             food_request_expiries,
+            farm_request_expiries,
             interrupted_preparation,
             activity,
             incapacitations,

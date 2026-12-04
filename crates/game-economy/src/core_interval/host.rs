@@ -662,7 +662,7 @@ impl CoreHost {
             practice_work_evidence,
             skills,
             taking,
-            agriculture,
+            mut agriculture,
             irrigation,
             mut environment,
             recovery,
@@ -680,6 +680,12 @@ impl CoreHost {
             work_capabilities,
             dependent_care,
         } = options;
+        if let Some(requests) = agriculture.as_mut()
+            .filter(|farm| farm.action_clock.is_some())
+            .and_then(|farm| farm.requests.as_mut())
+        {
+            requests.order_elapsed_deadlines();
+        }
         if let Some(legacy) = food_search.as_mut().and_then(|owner| owner.claims.take()) {
             if claims.is_some() {
                 return Err("duplicate personal claim owners".into());
@@ -1933,6 +1939,7 @@ impl CoreHost {
         let work_request_expiry = self.next_work_request_expiry();
         let hauling_request_expiry = self.next_hauling_request_expiry();
         let food_request_expiry = self.next_elapsed_food_request_expiry();
+        let farm_request_expiry = self.next_farm_request_expiry();
         let pastime = self.next_pastime_finish();
         let first = [
             recovery,
@@ -1959,6 +1966,7 @@ impl CoreHost {
             work_request_expiry,
             hauling_request_expiry,
             food_request_expiry,
+            farm_request_expiry,
             pastime,
         ]
         .into_iter()
@@ -1997,6 +2005,7 @@ impl CoreHost {
                     work_request_expiry: work_request_expiry == Some(after_millis),
                     hauling_request_expiry: hauling_request_expiry == Some(after_millis),
                     food_request_expiry: food_request_expiry == Some(after_millis),
+                    farm_request_expiry: farm_request_expiry == Some(after_millis),
                     pastime: pastime == Some(after_millis),
                     recovery: recovery == Some(after_millis),
                     exposure: exposure == Some(after_millis),
@@ -2026,6 +2035,7 @@ impl CoreHost {
                 deadline.work_request_expiry = work_request_expiry == Some(after_millis);
                 deadline.hauling_request_expiry = hauling_request_expiry == Some(after_millis);
                 deadline.food_request_expiry = food_request_expiry == Some(after_millis);
+                deadline.farm_request_expiry = farm_request_expiry == Some(after_millis);
                 deadline.pastime = pastime == Some(after_millis);
             }
         }

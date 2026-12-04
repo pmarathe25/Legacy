@@ -136,7 +136,8 @@ fn ordinary_farming_and_requests_reconsider_on_their_elapsed_clock() {
                 }
                 let farm = host.snapshot().agriculture.unwrap();
                 assert_eq!(
-                    farm.action_clock.unwrap().last_review_millis, Some(70),
+                    farm.action_clock.unwrap().last_review_millis,
+                    Some(70),
                     "physical quantum {quantum} and help value {help_value}"
                 );
                 let phases: Vec<_> = farm.fields.into_iter().map(|field| field.phase).collect();
@@ -153,4 +154,54 @@ fn ordinary_farming_and_requests_reconsider_on_their_elapsed_clock() {
     assert_eq!(unwilling.0, [Phase::Fallow, Phase::Growing, Phase::Fallow]);
     assert_eq!(unwilling.1[0].outcome, Outcome::Refused);
     assert!(unwilling.2[1].1.work.is_empty());
+}
+
+#[test]
+fn a_pending_cultivation_request_expires_between_decisions() {
+    let run = |workers, quantum, steps: &[u64]| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut host = world(quantum, 4);
+                let opening = host.advance_continuous(1, &[]).unwrap();
+                assert_eq!(opening.failure, None);
+                let snapshot = host.snapshot();
+                let requests = snapshot.agriculture.unwrap().requests.unwrap();
+                assert_eq!(
+                    (requests.pending[0].created_at, requests.pending[0].expires),
+                    (0, 150)
+                );
+                let mut expiries = Vec::new();
+                for &millis in steps {
+                    let result = host.advance_continuous(millis, &[2]).unwrap();
+                    assert_eq!(result.failure, None);
+                    for event in result.events {
+                        if let CoreRunEvent::FarmReview { at_millis, review } = event {
+                            expiries.extend(review.requests.into_iter().filter_map(|row| {
+                                (row.outcome == Outcome::Expired)
+                                    .then_some((at_millis, row.request))
+                            }));
+                        }
+                    }
+                    let snapshot = host.snapshot();
+                    let owner = snapshot.agriculture.as_ref().unwrap();
+                    let pending = &owner.requests.as_ref().unwrap().pending;
+                    let now = host.core().simulated_millis();
+                    if now < 150 {
+                        assert_eq!(pending[0].expires, 150);
+                    } else {
+                        assert!(pending.is_empty());
+                        assert_eq!(owner.action_clock.unwrap().last_review_millis, Some(140));
+                    }
+                    let saved = serde_json::to_vec(&snapshot).unwrap();
+                    host = CoreHost::resume(serde_json::from_slice(&saved).unwrap()).unwrap();
+                }
+                expiries
+            })
+    };
+    assert_eq!(run(1, 1000, &[149]), [(150, 1)]);
+    assert_eq!(run(4, 37, &[72, 76, 1]), [(150, 1)]);
+    assert_eq!(run(6, 150, &[28, 120, 1]), [(150, 1)]);
 }

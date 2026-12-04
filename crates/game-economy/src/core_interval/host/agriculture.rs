@@ -25,6 +25,24 @@ struct CultivationCommit {
 }
 
 impl CoreHost {
+    pub(super) fn next_farm_request_expiry(&self) -> Option<u64> {
+        let farm = self.agriculture.as_ref()?;
+        farm.action_clock?;
+        let expiry = farm.requests.as_ref()?.pending.first()?.expires;
+        u64::try_from(u128::from(expiry).saturating_sub(self.core.simulated_millis())).ok()
+    }
+
+    pub(super) fn expire_farm_requests(&mut self) -> Vec<game_economy_agriculture::requests::Event> {
+        let Some(requests) = self.agriculture.as_mut()
+            .filter(|farm| farm.action_clock.is_some())
+            .and_then(|farm| farm.requests.as_mut())
+        else {
+            return Vec::new();
+        };
+        let now = u64::try_from(self.core.simulated_millis()).unwrap_or(u64::MAX);
+        requests.expire_due_elapsed(now)
+    }
+
     fn elapsed_farm_review(&self) -> Option<game_economy_agriculture::elapsed_actions::Review> {
         self.agriculture.as_ref()?.action_clock?
             .review(u64::try_from(self.core.simulated_millis()).ok()?)
