@@ -116,44 +116,50 @@ pub fn advance(
         .map(|event| (event.a, event.b))
         .collect();
     let opinions = context.opinions.map(Opinions::index);
-    let mut next = owner
-        .prepare_with_relationships(
-            &contacts,
-            &observations,
-            context.tick,
-            (
-                |person, other| {
-                    opinions.as_ref().map_or(0, |index| {
-                        let (fear, obligation) = index.feelings(person, other);
-                        fear.saturating_add(obligation)
-                    })
+    let mut next = if context.giving.elapsed_aid_unit_millis.is_some() {
+        owner.clone()
+    } else {
+        owner
+            .prepare_with_relationships(
+                &contacts,
+                &observations,
+                context.tick,
+                (
+                    |person, other| {
+                        opinions.as_ref().map_or(0, |index| {
+                            let (fear, obligation) = index.feelings(person, other);
+                            fear.saturating_add(obligation)
+                        })
+                    },
+                    |person, other| {
+                        opinions
+                            .as_ref()
+                            .map_or(0, |index| index.trust(person, other))
+                    },
+                    |person, other| {
+                        opinions
+                            .as_ref()
+                            .map_or(0, |index| index.affinity(person, other))
+                    },
+                ),
+                |person| {
+                    context
+                        .people
+                        .binary_search_by_key(&person, |p| p.id)
+                        .ok()
+                        .is_some_and(|i| {
+                            context.people[i].health > 0 && !context.people[i].controlled
+                        })
                 },
-                |person, other| {
-                    opinions
-                        .as_ref()
-                        .map_or(0, |index| index.trust(person, other))
+                |person, good, needed| {
+                    context
+                        .view
+                        .container(Place::Person(person))
+                        .is_some_and(|holder| holder.quantity(good) >= needed)
                 },
-                |person, other| {
-                    opinions
-                        .as_ref()
-                        .map_or(0, |index| index.affinity(person, other))
-                },
-            ),
-            |person| {
-                context
-                    .people
-                    .binary_search_by_key(&person, |p| p.id)
-                    .ok()
-                    .is_some_and(|i| context.people[i].health > 0 && !context.people[i].controlled)
-            },
-            |person, good, needed| {
-                context
-                    .view
-                    .container(Place::Person(person))
-                    .is_some_and(|holder| holder.quantity(good) >= needed)
-            },
-        )
-        .map_err(str::to_owned)?;
+            )
+            .map_err(str::to_owned)?
+    };
     let mut reactions = Vec::new();
     if owner.minds.par_iter().any(|mind| mind.work.is_some()) {
         let may_invent = owner.minds.par_iter().any(|mind| {

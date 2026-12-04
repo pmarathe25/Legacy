@@ -6,6 +6,7 @@ mod agriculture;
 mod audience;
 mod watering;
 mod animal_care;
+mod aid;
 mod animal_handling;
 mod animal_products;
 mod animal_restraints;
@@ -63,6 +64,7 @@ mod taking;
 mod tools;
 mod treatment;
 mod writing;
+pub use aid::{AidGift, AidGiftObservation, AidTransition};
 mod written_social;
 pub use agriculture::FarmReview;
 pub use campaign::CoreCampaignView;
@@ -951,6 +953,7 @@ impl CoreHost {
                 core.physical.goods(),
                 core.physical.recipes(),
                 core.physical.tick(),
+                core.simulated_millis(),
             )?;
         }
         if !practice_work_asks.is_empty() {
@@ -993,7 +996,29 @@ impl CoreHost {
             {
                 return Err("work evidence requires personal practices".into());
             }
+            if practice_work_evidence.aid_reviewed_at.is_some_and(|when| {
+                when > core.simulated_millis()
+                    || giving.as_ref().is_none_or(|owner| owner.elapsed_aid_unit_millis.is_none())
+            }) {
+                return Err("invalid elapsed aid review date".into());
+            }
             let people: HashSet<_> = core.people.par_iter().map(|person| person.id).collect();
+            if !practice_work_evidence.aid_gifts.is_empty()
+                && (giving.as_ref().is_none_or(|owner| owner.elapsed_aid_unit_millis.is_none())
+                    || practice_work_evidence.aid_gifts.par_windows(2).any(|rows| {
+                        rows[0].sequence >= rows[1].sequence || rows[0].at_millis > rows[1].at_millis
+                    })
+                    || practice_work_evidence.aid_gifts.par_iter().any(|row| {
+                        row.sequence == 0 || row.sequence > practice_work_evidence.aid_sequence
+                            || row.at_millis > core.simulated_millis()
+                            || row.gift.quantity == 0 || row.gift.giver == row.gift.recipient
+                            || !people.contains(&row.gift.giver) || !people.contains(&row.gift.recipient)
+                            || core.physical.goods().binary_search_by_key(&row.gift.good, |good| good.id)
+                                .ok().is_none_or(|index| core.physical.goods()[index].food.is_none())
+                    }))
+            {
+                return Err("invalid elapsed aid evidence".into());
+            }
             let recipes: HashSet<_> = core
                 .physical
                 .recipes()
@@ -3175,6 +3200,15 @@ impl CoreHost {
         let giving_help = giving
             .as_ref()
             .map_or_else(Vec::new, |frame| frame.plan.help(draft.events()));
+        let elapsed_aid_gifts = if self.tracks_elapsed_aid() {
+            giving.as_ref().map_or_else(Vec::new, |frame| {
+                frame.plan.practice_gifts(draft.events()).into_par_iter()
+                    .map(|(_, giver, recipient, good, quantity)| AidGift { giver, recipient, good, quantity })
+                    .collect()
+            })
+        } else {
+            Vec::new()
+        };
         let signal_learning = if let (Some((social, signals)), Some(frame)) = (
             self.social
                 .as_ref()
@@ -3560,7 +3594,8 @@ impl CoreHost {
         }
         self.goal_setbacks.clear();
         self.practice_work_asks.clear();
-        self.practice_work_evidence = CorePracticeWorkEvidence::default();
+        self.practice_work_evidence.clear_work();
+        self.record_aid_gifts(elapsed_aid_gifts);
         if let Some(owner) = personality {
             self.personality = Some(owner);
         }

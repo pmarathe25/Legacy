@@ -27,6 +27,8 @@ pub struct Policy {
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Giving {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elapsed_aid_unit_millis: Option<std::num::NonZeroU64>,
     /// Private proposals and experiences; no institution owns or enforces them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub practices: Option<game_practices::Practices>,
@@ -174,6 +176,7 @@ impl Giving {
         drop(phase);
         Self {
             practices: None,
+            elapsed_aid_unit_millis: self.elapsed_aid_unit_millis,
             inherit_births: self.inherit_births,
             policies,
             responses,
@@ -195,6 +198,7 @@ impl Giving {
         catalog: &[Good],
         recipes: &[game_production_model::Recipe],
         now: u64,
+        elapsed_millis: u128,
     ) -> Result<(), String> {
         crate::giving_discovery::validate(&self.acquaintance_asking, people)?;
         let goods: HashSet<_> = catalog.iter().map(|g| g.id).collect();
@@ -204,8 +208,13 @@ impl Giving {
             .map(|g| g.id)
             .collect();
         if let Some(practices) = &self.practices {
+            let aid_time = if self.elapsed_aid_unit_millis.is_some() {
+                u64::try_from(elapsed_millis).map_err(|_| "aid timestamp exhausted")?
+            } else {
+                now
+            };
             practices
-                .validate_with_goods(people, &food, &goods, now)
+                .validate_with_clocks(people, &food, &goods, (aid_time, now))
                 .map_err(str::to_owned)?;
             if practices.minds.par_iter().any(|mind| {
                 mind.work.as_ref().is_some_and(|work| {
@@ -491,6 +500,7 @@ impl Giving {
         });
         // An author may independently act on their own communicated proposal.
         let practice_requests: Vec<_> = practices
+            .filter(|_| self.elapsed_aid_unit_millis.is_none())
             .map_or(&[][..], |p| p.minds.as_slice())
             .par_iter()
             .filter_map(|mind| {
@@ -820,7 +830,9 @@ impl Context<'_> {
             .map_or(&[][..], |p| p.minds.as_slice())
             .par_iter()
             .collect();
-        if !practice_minds.is_empty() {
+        if !practice_minds.is_empty()
+            && self.owner.is_none_or(|owner| owner.elapsed_aid_unit_millis.is_none())
+        {
             let mut occupied: Vec<_> = chosen.par_iter().map(|row| row.0).collect();
             occupied.par_sort_unstable();
             if practice_minds

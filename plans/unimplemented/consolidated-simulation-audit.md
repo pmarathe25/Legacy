@@ -93,8 +93,13 @@ to track rates, deadlines, and behavior under different advance sizes. The
   linked region and compares save/reload, partitions, and worker counts.
 - Conditional aid and work practices arise through individual proposals and
   responses. History preserves attributed proposals, claimed readiness,
-  beliefs, and outward adoption with or without approval. More types of
-  personal cooperation and a shared elapsed review cadence remain open.
+  beliefs, and outward adoption with or without approval. Aid discussions
+  and choices to give can run on personal decision times. Two otherwise
+  identical transfers count as separate observations, and the archive dates
+  accepted transfers. An adopted practice still leaves later physical
+  transfers to individual choice and available custody. A donor with no
+  food can report readiness, and the test confirms the claim carries no
+  food transfer. Conditional work practices still need elapsed review.
 - A worker compares the requests they can respond to at their own location.
   Hunger can increase or decrease the appeal of work for different people.
   The same physical capability requirements apply to requested and

@@ -431,6 +431,12 @@ impl CoreHost {
                         }),
                 );
         }
+        self.record_aid_gifts(receipts.iter().map(|row| super::AidGift {
+            giver: row.debtor,
+            recipient: row.creditor,
+            good: row.good,
+            quantity: row.quantity,
+        }));
         Self::learn_agreement_outcomes(&self.core.people, self.opinions.as_mut(), &next);
         self.publish_agreements(next);
         Ok(CoreDeliveryResults { outcomes, transfers: receipts, ..Default::default() })

@@ -709,6 +709,10 @@ pub enum CoreRunEvent {
         at_millis: u128,
         events: Vec<game_environment::thermal::Injury>,
     },
+    ElapsedAid {
+        at_millis: u128,
+        events: Vec<super::AidTransition>,
+    },
     Arrivals(CoreArrivals),
     Deferred(Vec<u64>),
     Work(game_lot_runtime::EarlyWorkEvents),
@@ -1031,7 +1035,7 @@ impl CoreHost {
         }
     }
     fn after_provision(&self, meal_people: Vec<u64>) -> DecisionPhase {
-        if self.social.is_some() || self.health.is_some() {
+        if self.social.is_some() || self.health.is_some() || self.tracks_elapsed_aid() {
             DecisionPhase::Social { meal_people }
         } else {
             self.after_food(meal_people)
@@ -1755,6 +1759,18 @@ impl CoreHost {
                             meal_people.dedup();
                         }
                         self.record_dynamics(&mut run, dynamics);
+                        let aid = attempt!('run, self.review_elapsed_aid(&busy));
+                        if !aid.actors.is_empty() {
+                            meal_people.par_extend(aid.actors);
+                            meal_people.par_sort_unstable();
+                            meal_people.dedup();
+                        }
+                        if !aid.events.is_empty() {
+                            run.events.push(CoreRunEvent::ElapsedAid {
+                                at_millis: self.core.simulated_millis(),
+                                events: aid.events,
+                            });
+                        }
                         let next = self.after_food(meal_people);
                         self.schedule.as_mut().expect("active schedule").phase = next;
                     }

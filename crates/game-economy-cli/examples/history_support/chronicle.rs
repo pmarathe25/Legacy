@@ -744,15 +744,26 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
             "work starts following requests"
         }
         ("work_request_expiry", _) => "work requests that expired",
+        ("elapsed_aid", "proposed") => "elapsed aid proposals",
+        ("elapsed_aid", "responded") => match (row["decision"].as_str()?, row["approved"].as_bool()?) {
+            ("adopted", true) => "elapsed aid proposals privately approved",
+            ("adopted", false) => "elapsed aid proposals outwardly adopted",
+            ("declined", _) => "elapsed aid proposals declined",
+            _ => return None,
+        },
+        ("elapsed_aid", "readiness") => "elapsed claims about readiness to help",
+        ("elapsed_aid", "gift") => "elapsed aid transfers",
         _ => return None,
     };
     let primary = row["actor"]
         .as_u64()
         .or(person)
+        .or_else(|| row["gift"]["giver"].as_u64())
         .or_else(|| row["worker"].as_u64());
     let secondary = row["other"]
         .as_u64()
         .or_else(|| row["target"].as_u64())
+        .or_else(|| row["gift"]["recipient"].as_u64())
         .or_else(|| kind_value[category]["recipient"].as_u64())
         .or(person.filter(|id| Some(*id) != primary));
     Some(Receipt {

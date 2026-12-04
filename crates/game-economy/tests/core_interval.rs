@@ -8781,6 +8781,7 @@ fn core_host_cultivation_benchmark() {
                 affinity_at_least: None, affinity_at_most: None, assessment_at_least: None, assessment_at_most: None,
             }).collect::<Vec<_>>().into(), ..Default::default()
         }), giving: giving.then(|| game_economy::Giving {
+            elapsed_aid_unit_millis: None,
             practices: if work_gifts { let mut minds: Vec<game_practices::Mind> = (2..=count / 2).map(|person| serde_json::from_value(serde_json::json!({
                 "person":person,"invent":false,"approve":false,"willing":false,"shortage_threshold":5,"minimum_shortages":1,"review_interval":2,"proposal_lifetime":8,
                 "work":{"invent":false,"approve":true,"willing":true,"ask_willing":true,"review_interval":2,"proposal_lifetime":8,"sequence":1,
@@ -10712,7 +10713,7 @@ fn core_host_goal_asking_benchmark() {
             "work":{"invent":false,"approve":true,"willing":true,"ask_willing":true,"review_interval":2,"proposal_lifetime":8,"sequence":1,
                 "authored":{"author":asker.person,"sequence":1,"worker":asker.person+1,"recipe":1,"good":2,"quantity":1,"reserve":0,"created":0,"expires":5}}
         })).unwrap()).collect();
-        game_economy::Giving { practices: Some(game_practices::Practices { minds }), policies: vec![].into(), inherit_births: false, responses: vec![].into(), learning: vec![], asking: vec![], requests: vec![], acquaintance_asking: vec![] }
+        game_economy::Giving { elapsed_aid_unit_millis: None, practices: Some(game_practices::Practices { minds }), policies: vec![].into(), inherit_births: false, responses: vec![].into(), learning: vec![], asking: vec![], requests: vec![], acquaintance_asking: vec![] }
     });
     let requests = Requests {
         elapsed: None,

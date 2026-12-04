@@ -1,0 +1,79 @@
+# Aid grows from actual gifts and meetings, then depends on individual choices.
+seed = 39
+tick_millis = 37
+decision_period_millis = 17
+social_period_millis = 17
+stock_capacity = 20
+food_relief_divisor = 20
+
+[rules]
+hunger_rate = { units = 0, per_millis = 60000 }
+meal_threshold = 20
+starvation_threshold = 50
+max_health = 100
+max_work_hunger = 30
+carrying_capacity = 20
+
+[[regions]]
+id = 1
+storage = { barley = 20 }
+stock = {}
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 10
+willing_to_work = false
+seek_meals = false
+
+[[people]]
+id = 2
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+goods = { barley = 14 }
+
+[agreements]
+next_id = 1
+time_unit_millis = 1
+
+[dynamics.social.rules]
+min_health = 1
+max_hunger = 50
+familiarity_gain = 1
+familiarity_max = 20
+
+[[dynamics.social.participants]]
+person = 1
+willing = true
+[[dynamics.social.participants]]
+person = 2
+willing = true
+
+[giving]
+elapsed_aid_unit_millis = 11
+
+[[giving.practices.minds]]
+person = 1
+invent = true
+approve = false
+willing = false
+ask_willing = true
+shortage_threshold = 8
+minimum_shortages = 1
+review_interval = 9
+proposal_lifetime = 8
+
+[[giving.practices.minds]]
+person = 2
+invent = false
+approve = true
+willing = true
+shortage_threshold = 8
+minimum_shortages = 1
+review_interval = 9
+proposal_lifetime = 8
+reserve_portions = 1

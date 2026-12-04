@@ -1937,6 +1937,7 @@ work_per_level = 1
 practice_each_tick = true
 
 [giving]
+elapsed_aid_unit_millis = 3600000
 [[giving.policies]]
 person = 2
 recipient = 1

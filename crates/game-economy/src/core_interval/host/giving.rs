@@ -16,6 +16,22 @@ pub struct CorePracticeWorkEvidence {
     /// Recipient, giver, good, quantity, offset, and order of an accepted delivery.
     #[serde(default)]
     pub gifts: Vec<(u64, u64, u32, u64, u64, u64)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aid_gifts: Vec<super::AidGiftObservation>,
+    #[serde(default)]
+    pub aid_sequence: u128,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aid_reviewed_at: Option<u128>,
+}
+
+impl CorePracticeWorkEvidence {
+    pub(super) fn clear_work(&mut self) {
+        self.starts.clear();
+        self.start_times.clear();
+        self.finished.clear();
+        self.failed.clear();
+        self.gifts.clear();
+    }
 }
 
 pub(super) struct GivingFrame {
@@ -206,6 +222,11 @@ impl CoreHost {
         let Some(practices) = opening.practices.as_ref() else {
             return Ok(Vec::new());
         };
+        if opening.elapsed_aid_unit_millis.is_some()
+            && practices.minds.par_iter().all(|mind| mind.work.is_none())
+        {
+            return Ok(Vec::new());
+        }
         let view = self.core.physical.view(tick)?;
         let locations = game_economy_person::travel::Colocation::new(self.core.travel.as_ref());
         let pairs: Vec<_> = contacts.par_iter().copied().collect();

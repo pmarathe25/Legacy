@@ -493,6 +493,16 @@ impl Practices {
         goods: &HashSet<u32>,
         now: u64,
     ) -> Result<(), &'static str> {
+        self.validate_with_clocks(people, food, goods, (now, now))
+    }
+
+    pub fn validate_with_clocks(
+        &self,
+        people: &HashSet<u64>,
+        food: &HashSet<u32>,
+        goods: &HashSet<u32>,
+        (now, work_time): (u64, u64),
+    ) -> Result<(), &'static str> {
         let mut ids: Vec<_> = self.minds.par_iter().map(|m| m.person).collect();
         ids.par_sort_unstable();
         if ids.par_windows(2).any(|p| p[0] == p[1])
@@ -501,7 +511,7 @@ impl Practices {
                     || mind
                         .work
                         .as_ref()
-                        .is_some_and(|work| !work::valid(work, mind.person, people, goods, now))
+                        .is_some_and(|work| !work::valid(work, mind.person, people, goods, work_time))
                     || mind
                         .value_learning
                         .as_ref()
@@ -703,6 +713,25 @@ impl Practices {
         J: Fn(u64, u64) -> i32 + Sync,
         K: Fn(u64, u64) -> i32 + Sync,
     {
+        self.prepare_aid_at(contacts, observations, (tick, 1), impressions, can_decide, ready)
+    }
+
+    pub fn prepare_aid_at<F, G, H, J, K>(
+        &self,
+        contacts: &[(u64, u64)],
+        observations: &[Observation],
+        (tick, duration_unit): (u64, u64),
+        impressions: (F, J, K),
+        can_decide: G,
+        ready: H,
+    ) -> Result<Self, &'static str>
+    where
+        F: Fn(u64, u64) -> u64 + Sync,
+        G: Fn(u64) -> bool + Sync,
+        H: Fn(u64, u32, u64) -> bool + Sync,
+        J: Fn(u64, u64) -> i32 + Sync,
+        K: Fn(u64, u64) -> i32 + Sync,
+    {
         let (pressure, trust, affinity) = impressions;
         #[cfg(feature = "profile")]
         let mut phase = game_diagnostics::span("practices.setup");
@@ -784,7 +813,8 @@ impl Practices {
                     ask_hunger: mind.shortage_threshold,
                     created: tick,
                     expires: tick
-                        .checked_add(mind.proposal_lifetime)
+                        .checked_add(mind.proposal_lifetime.checked_mul(duration_unit)
+                            .ok_or("aid proposal duration overflow")?)
                         .ok_or("practice expiry overflow")?,
                 })
             })
@@ -985,7 +1015,8 @@ impl Practices {
                     let proposal = by_author[i];
                     mind.sequence = proposal.sequence;
                     mind.next_review = tick
-                        .checked_add(mind.review_interval)
+                        .checked_add(mind.review_interval.checked_mul(duration_unit)
+                            .ok_or("aid review duration overflow")?)
                         .ok_or("practice review overflow")?;
                     let authored = Arc::make_mut(&mut mind.authored);
                     if authored.len() == MAX_PROPOSALS {
