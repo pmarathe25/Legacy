@@ -157,6 +157,13 @@ fn main() -> Result<(), String> {
     let mut expected = None;
     let mut first = None;
     println!(
+        "scenario={:?} population_profile={population:?} physical_quantum_millis={} decision_period_millis={:?} seed={}",
+        scenario.canonicalize().map_err(|error| error.to_string())?,
+        opening.core.physical.tick_millis,
+        opening.schedule.as_ref().map(|schedule| schedule.period_millis),
+        opening.core.seed,
+    );
+    println!(
         "people={} duration_millis={duration} advance_millis={step_millis} repeats={repeats} retain_preparation={retain_preparation} read={read:?}",
         opening.core.people.len()
     );
@@ -180,12 +187,16 @@ fn main() -> Result<(), String> {
             timings.push(elapsed);
         }
         timings.sort_unstable();
-        let median = timings[timings.len() / 2].as_secs_f64();
+        let upper = timings.len() / 2;
+        let lower = (timings.len() - 1) / 2;
+        let median = (timings[lower].as_secs_f64() + timings[upper].as_secs_f64()) / 2.0;
         let baseline = *first.get_or_insert(median);
         let outcome = expected.expect("positive repeat count");
         println!(
-            "workers={workers} median_ms={:.3} speedup={:.2} events={} state={:016x} stream={:016x}",
+            "workers={workers} median_ms={:.3} min_ms={:.3} max_ms={:.3} speedup={:.2} events={} state={:016x} stream={:016x}",
             median * 1000.0,
+            timings[0].as_secs_f64() * 1000.0,
+            timings[timings.len() - 1].as_secs_f64() * 1000.0,
             baseline / median,
             outcome.event_count,
             outcome.state,

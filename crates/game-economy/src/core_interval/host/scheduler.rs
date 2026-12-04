@@ -1281,6 +1281,7 @@ impl CoreHost {
     }
 
     fn record_dynamics(&mut self, run: &mut CoreRun, dynamics: CoreDynamicsResults) {
+        self.record_personal_choices(run, dynamics.choices);
         let expeditions = self.record_expedition_meetings(&dynamics.meetings);
         if !expeditions.is_empty() {
             run.events.push(CoreRunEvent::Expeditions(expeditions));
@@ -1778,7 +1779,7 @@ impl CoreHost {
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
                         busy.dedup();
-                        let dynamics = attempt!('run, self.advance_dynamics_autonomously(&busy));
+                        let dynamics = attempt!('run, self.advance_dynamics_with_alternatives(&busy, true));
                         if !dynamics.meetings.is_empty() {
                             meal_people.par_extend(
                                 dynamics

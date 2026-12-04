@@ -327,6 +327,13 @@ a different quantum when the available opportunities are the same. Other
 owners still key random events to ticks and require their own persistent event
 clocks before whole-world outcomes can have that property.
 
+Personal choice domain `29` evaluates an offered meeting. Use a partner's
+person ID as the action key for a directed preference. When a social deadline
+coincides with a personal decision, an offered meeting competes with
+physically available local activities. The participant can weigh the same
+partner differently under pressure according to their own fear or felt
+obligation. Social matching still uses bounded local opportunities.
+
 Acceptance for each migrated owner includes exact state and event-order
 equivalence across one advance and irregular partitions, checkpoint/resume in
 the middle of an interval, and worker-count independence. Test threshold and

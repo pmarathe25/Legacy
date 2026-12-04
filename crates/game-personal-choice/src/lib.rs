@@ -199,6 +199,28 @@ pub fn score(person: &Person, key: Key, value: i64) -> Option<i128> {
     )
 }
 
+/// Rank a locally available opportunity against idleness and other actions.
+/// Use the same key when an owner must check a candidate during matching.
+pub fn rank(
+    person: &Person,
+    key: Key,
+    value: i64,
+    seed: u64,
+    round: u64,
+) -> Option<(i128, u64, Key)> {
+    let value = score(person, key, value)?;
+    if value < i128::from(person.idle) || (value == i128::from(person.idle) && !person.act_on_tie) {
+        return None;
+    }
+    let tie = random(
+        seed ^ round.rotate_left(13)
+            ^ person.id
+            ^ u64::from(key.domain).rotate_left(27)
+            ^ key.action,
+    );
+    Some((value, tie, key))
+}
+
 /// Select at most one intention per person without touching any feature state.
 /// Each person's tie policy governs whether an opportunity equal to idle may
 /// win. Stable semantic identifiers, not input order, break action ties.
@@ -255,21 +277,9 @@ pub fn select(
             };
             let mut best: Option<(i128, u64, Key)> = None;
             for proposal in &sorted[start..end] {
-                let Some(value) = score(person, proposal.key, proposal.value) else {
+                let Some(candidate) = rank(person, proposal.key, proposal.value, seed, round) else {
                     continue;
                 };
-                if value < i128::from(person.idle)
-                    || (value == i128::from(person.idle) && !person.act_on_tie)
-                {
-                    continue;
-                }
-                let tie = random(
-                    seed ^ round.rotate_left(13)
-                        ^ person.id
-                        ^ u64::from(proposal.key.domain).rotate_left(27)
-                        ^ proposal.key.action,
-                );
-                let candidate = (value, tie, proposal.key);
                 if best.is_none_or(|prior| candidate > prior) {
                     best = Some(candidate);
                 }

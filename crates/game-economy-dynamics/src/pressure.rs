@@ -12,6 +12,7 @@ pub struct Access<'a> {
     pub missions: Option<&'a Missions>,
     pub inquiry_meetings: &'a [(u64, u64)],
     pub people: &'a [Person],
+    pub encounter_choice: Option<&'a crate::EncounterChoice<'a>>,
 }
 
 pub fn prepare(
@@ -29,12 +30,15 @@ pub fn prepare(
     let mut stage = game_diagnostics::span("dynamics.select.directed");
     let (seed, tick) = clock;
     let can_speak = access.speak;
+    let chooses = |person, partner, pressured| {
+        access.encounter_choice.is_none_or(|choice| choice(person, partner, pressured))
+    };
     let mut reserved: Vec<_> = requested
         .into_iter()
         .flat_map(|event| [event.a, event.b])
         .collect();
     reserved.sort_unstable();
-    let directed = crate::mission_meetings::Context {
+    let mut directed = crate::mission_meetings::Context {
         missions: access.missions,
         inquiry_meetings: access.inquiry_meetings,
         people: access.people,
@@ -47,6 +51,12 @@ pub fn prepare(
         tick,
     }
     .select();
+    if access.encounter_choice.is_some() {
+        directed.retain(|row| {
+            chooses(row.a, row.b, row.is_pressured(row.a))
+                && chooses(row.b, row.a, row.is_pressured(row.b))
+        });
+    }
     reserved.par_extend(
         directed
             .par_iter()
@@ -66,9 +76,11 @@ pub fn prepare(
     };
     let partner_preferences = opinions.and_then(Opinions::meeting_filter);
     let accepts = |person, partner| partner_preferences.as_ref().is_none_or(|view| view.accepts(person, partner));
-    let acceptable = |a, b| accepts(a, b) && accepts(b, a);
+    let acceptable = |a, b| {
+        accepts(a, b) && accepts(b, a) && chooses(a, b, false) && chooses(b, a, false)
+    };
     let filter_meetings = |selection: &mut game_social::Selection| {
-        if partner_preferences.is_some() {
+        if partner_preferences.is_some() || access.encounter_choice.is_some() {
             selection.events = std::mem::take(&mut selection.events)
                 .into_par_iter()
                 .filter(|event| acceptable(event.a, event.b))
@@ -126,9 +138,12 @@ pub fn prepare(
                     .ok()
                     .map(|i| policies[i])?;
                 if !policy.responds(opinion.fear, opinion.obligation)
-                    || willing(target).map(|willing| willing && accepts(target, requester)) != Some(false)
+                    || willing(target).map(|willing| willing && accepts(target, requester)
+                        && chooses(target, requester, false)) != Some(false)
                     || willing(requester) != Some(true)
                     || !accepts(requester, target)
+                    || !chooses(requester, target, false)
+                    || !chooses(target, requester, true)
                 {
                     return None;
                 }
@@ -176,7 +191,7 @@ pub fn prepare(
                 }
             })
             .collect();
-        if partner_preferences.is_some() {
+        if partner_preferences.is_some() || access.encounter_choice.is_some() {
             resolve_pressure_conflicts(pressured, seed, tick)
         } else {
             pressured

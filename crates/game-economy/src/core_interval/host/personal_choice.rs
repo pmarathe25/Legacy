@@ -31,6 +31,7 @@ pub(super) const READ_TEXT: u32 = 25;
 pub(super) const ASSIST: u32 = 26;
 pub(super) const PASTIME: u32 = 27;
 pub(super) const WATER_FIELD: u32 = 28;
+pub(super) const MEETING: u32 = 29;
 
 fn index_by_person<T>(rows: &[T], id: u64, key: impl Fn(&T) -> u64) -> Option<usize> {
     rows.first()
@@ -790,13 +791,13 @@ impl CoreHost {
     }
 
     /// Read candidates against one opening state; no resource is reserved here.
-    fn choice_candidates(
+    pub(super) fn choice_candidates(
         &self,
         blocked: &[u64],
-        domain: Option<u32>,
+        includes: impl Fn(u32) -> bool + Sync,
     ) -> Result<Vec<CoreChoiceIntent>, String> {
         let tick = self.core.physical.tick();
-        let needs_provision = domain.is_none_or(|domain| domain == FOOD_PICKUP)
+        let needs_provision = includes(FOOD_PICKUP)
             && self.food_search.is_some()
             && self
                 .schedule
@@ -810,22 +811,22 @@ impl CoreHost {
                             .is_ok()
                     })
                 });
-        let on_site_meals = domain.is_none_or(|domain| domain == MEAL)
+        let on_site_meals = includes(MEAL)
             && self
                 .schedule
                 .as_ref()
                 .is_some_and(|schedule| schedule.on_site_meals);
-        let profiled_watering = domain.is_none_or(|domain| domain == WATER_FIELD) && self.has_profiled_watering();
+        let profiled_watering = includes(WATER_FIELD) && self.has_profiled_watering();
         let needs_view = needs_provision
             || on_site_meals
             || profiled_watering
-            || (domain.is_none_or(|domain| domain == CONSTRUCTION)
+            || (includes(CONSTRUCTION)
                 && self.construction.as_ref().is_some_and(|owner| {
                     !owner.policies.is_empty() || !owner.goal_builders.is_empty()
                 }))
-            || (domain.is_none_or(|domain| domain == CARRYING)
+            || (includes(CARRYING)
                 && self.local_transport.as_ref().is_some_and(|owner| owner.has_choices()))
-            || (domain.is_none_or(|domain| domain == GATHERING)
+            || (includes(GATHERING)
                 && self
                     .gathering
                     .as_ref()
@@ -838,7 +839,7 @@ impl CoreHost {
         let busy = self.choice_busy(blocked);
         let stock_busy = self.block_away_from_stock(&busy);
         let regional = stock_busy.as_deref().unwrap_or(&busy);
-        let gathering: Vec<_> = if domain.is_none_or(|domain| domain == GATHERING) {
+        let gathering: Vec<_> = if includes(GATHERING) {
             self.gathering
                 .as_ref()
                 .filter(|owner| !owner.policies.is_empty())
@@ -884,7 +885,7 @@ impl CoreHost {
         } else {
             Vec::new()
         };
-        let cultivation = if domain.is_none_or(|domain| domain == CULTIVATION) {
+        let cultivation = if includes(CULTIVATION) {
             let mut eligible: Vec<_> = self
                 .schedule
                 .as_ref()
@@ -948,7 +949,7 @@ impl CoreHost {
         };
         let claims = self.claims.as_ref().map(game_economy_claims::Claims::index);
         let construction = || -> Result<Vec<CoreChoiceIntent>, String> {
-            if domain.is_none_or(|domain| domain == CONSTRUCTION)
+            if includes(CONSTRUCTION)
                 && let Some(owner) = &self.construction
                 && (!owner.policies.is_empty() || !owner.goal_builders.is_empty())
             {
@@ -1032,7 +1033,7 @@ impl CoreHost {
             }
         };
         let carrying = || -> Vec<CoreChoiceIntent> {
-            if domain.is_none_or(|domain| domain == CARRYING)
+            if includes(CARRYING)
                 && let Some(owner) = &self.local_transport
                 && owner.has_choices()
             {
@@ -1098,7 +1099,7 @@ impl CoreHost {
             }
         };
         let maintenance = || -> Vec<CoreChoiceIntent> {
-            if domain.is_none_or(|domain| domain == MAINTENANCE)
+            if includes(MAINTENANCE)
                 && let Some(sites) = &self.sites
                 && let Some(owner) = &sites.maintenance
             {
@@ -1155,7 +1156,7 @@ impl CoreHost {
         };
         let work = || -> Result<Vec<CoreChoiceIntent>, String> {
             let schedule = self.schedule.as_ref().ok_or("no core schedule")?;
-            if domain.is_none_or(|domain| domain == WORK)
+            if includes(WORK)
                 && schedule.personal_choices.as_ref().is_some_and(|people| {
                     people.par_iter().any(|person| {
                         person
@@ -1203,7 +1204,7 @@ impl CoreHost {
         };
         let experiments = || -> Result<Vec<CoreChoiceIntent>, String> {
             let schedule = self.schedule.as_ref().ok_or("no core schedule")?;
-            if domain.is_none_or(|domain| domain == EXPERIMENT)
+            if includes(EXPERIMENT)
                 && schedule.personal_choices.as_ref().is_some_and(|people| {
                     people.par_iter().any(|person| {
                         person
@@ -1261,7 +1262,7 @@ impl CoreHost {
             }
         };
         let personal_attacks = || -> Result<Vec<CoreChoiceIntent>, String> {
-            if domain.is_some_and(|domain| domain != PERSONAL_ATTACK)
+            if !includes(PERSONAL_ATTACK)
                 || !self
                     .schedule
                     .as_ref()
@@ -1313,7 +1314,7 @@ impl CoreHost {
                 .collect())
         };
         let mechanical_watching = || -> Result<Vec<CoreChoiceIntent>, String> {
-            if domain.is_some_and(|domain| domain != MECHANICAL_WATCH)
+            if !includes(MECHANICAL_WATCH)
                 || !self
                     .schedule
                     .as_ref()
@@ -1364,7 +1365,7 @@ impl CoreHost {
                 .collect())
         };
         let mechanical_designs = || -> Result<Vec<CoreChoiceIntent>, String> {
-            if !domain.is_none_or(|domain| domain == MECHANICAL_DESIGN) {
+            if !includes(MECHANICAL_DESIGN) {
                 return Ok(Vec::new());
             }
             let mut designers: Vec<_> = self
@@ -1420,7 +1421,7 @@ impl CoreHost {
         };
         let mechanical_loads = || -> Result<Vec<CoreChoiceIntent>, String> {
             let schedule = self.schedule.as_ref().ok_or("no core schedule")?;
-            if domain.is_none_or(|domain| domain == MECHANICAL_LOAD)
+            if includes(MECHANICAL_LOAD)
                 && schedule.personal_choices.as_ref().is_some_and(|people| {
                     people.par_iter().any(|person| {
                         person
@@ -1463,7 +1464,7 @@ impl CoreHost {
             }
         };
         let meals = || -> Result<Vec<CoreChoiceIntent>, String> {
-            if domain.is_none_or(|domain| domain == MEAL)
+            if includes(MEAL)
                 && self
                     .schedule
                     .as_ref()
@@ -1572,7 +1573,7 @@ impl CoreHost {
                             .is_ok()
                     })
                 });
-            if !domain.is_none_or(|domain| domain == TOOL_REPAIR) || !enabled {
+            if !includes(TOOL_REPAIR) || !enabled {
                 return Ok(Vec::new());
             }
             let Some(owner) = &self.tool_wear else {
@@ -1695,7 +1696,7 @@ impl CoreHost {
             .collect())
         };
         let treatments = || -> Result<Vec<CoreChoiceIntent>, String> {
-            if !domain.is_none_or(|domain| domain == SELF_TREATMENT)
+            if !includes(SELF_TREATMENT)
                 || !self
                     .schedule
                     .as_ref()
@@ -1794,7 +1795,7 @@ impl CoreHost {
         intents.par_extend(mechanical_designs()?);
         intents.par_extend(mechanical_watching()?);
         intents.par_extend(personal_attacks()?);
-        if domain.is_none_or(|domain| domain == WOUND_CARE)
+        if includes(WOUND_CARE)
             && self
                 .schedule
                 .as_ref()
@@ -1874,7 +1875,7 @@ impl CoreHost {
                 .collect();
             intents.par_extend(care);
         }
-        if domain.is_none_or(|domain| domain == WRITTEN_FORM)
+        if includes(WRITTEN_FORM)
             && let Some(people) = self
                 .schedule
                 .as_ref()
@@ -1962,7 +1963,7 @@ impl CoreHost {
                 .collect();
             intents.par_extend(proposed);
         }
-        if domain.is_none_or(|domain| domain == MARK_INSCRIPTION)
+        if includes(MARK_INSCRIPTION)
             && self.writing.is_some()
             && let Some(people) = self
                 .schedule
@@ -2035,7 +2036,7 @@ impl CoreHost {
                 .collect();
             intents.par_extend(proposed);
         }
-        if domain.is_none_or(|domain| domain == REMEMBERED_FORM)
+        if includes(REMEMBERED_FORM)
             && let Some(people) = self
                 .schedule
                 .as_ref()
@@ -2116,7 +2117,7 @@ impl CoreHost {
                 .collect();
             intents.par_extend(proposed);
         }
-        if domain.is_none_or(|domain| domain == REST)
+        if includes(REST)
             && self
                 .schedule
                 .as_ref()
@@ -2199,7 +2200,7 @@ impl CoreHost {
                 .collect();
             intents.par_extend(rest);
         }
-        if domain.is_none_or(|domain| domain == CONFINEMENT) {
+        if includes(CONFINEMENT) {
             intents.par_extend(self.barrier_choices(&busy).into_par_iter().map(
                 |(actor, action)| CoreChoiceIntent {
                     actor,
@@ -2226,7 +2227,7 @@ impl CoreHost {
                 },
             ));
         }
-        if domain.is_none_or(|domain| domain == ASSIST)
+        if includes(ASSIST)
             && self.shared_work.is_some()
             && let Some(people) = self
                 .schedule
@@ -2271,7 +2272,7 @@ impl CoreHost {
                 }));
             }
         }
-        if domain.is_none_or(|domain| domain == READ_TEXT)
+        if includes(READ_TEXT)
             && let Some(owner) = &self.writing
             && let Some(people) = self
                 .schedule
@@ -2389,7 +2390,7 @@ impl CoreHost {
         blocked: &[u64],
         people: &[Person],
     ) -> Result<(Vec<CoreChoiceIntent>, Vec<CoreChoiceEvent>), String> {
-        let candidates = self.choice_candidates(blocked, None)?;
+        let candidates = self.choice_candidates(blocked, |_| true)?;
         let busy = self.choice_busy(blocked);
         let available = |id: u64| {
             busy.binary_search(&id).is_err()
@@ -2453,7 +2454,7 @@ impl CoreHost {
     ) -> Result<(Vec<u64>, Vec<CoreChoiceEvent>), String> {
         #[cfg(feature = "profile")]
         let _span = game_diagnostics::span("choice.revalidate");
-        let current = self.choice_candidates(blocked, Some(domain))?;
+        let current = self.choice_candidates(blocked, |candidate| candidate == domain)?;
         let checked: Vec<_> = intents
             .par_iter()
             .filter(|row| row.key.domain == domain)

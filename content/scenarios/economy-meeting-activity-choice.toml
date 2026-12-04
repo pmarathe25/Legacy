@@ -1,0 +1,107 @@
+seed = 11
+tick_millis = 37
+decision_period_millis = 83
+social_period_millis = 83
+stock_capacity = 100
+food_relief_divisor = 1
+
+[rules]
+hunger_rate = { units = 1, per_millis = 1 }
+meal_threshold = 24
+starvation_threshold = 120
+max_health = 100
+carrying_capacity = 30
+max_work_hunger = 100
+
+[[regions]]
+id = 1
+stock = {}
+
+[[regions]]
+id = 2
+stock = {}
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = true
+goods = { barley = 10 }
+
+[[people]]
+id = 2
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = true
+goods = { barley = 10 }
+
+[[people]]
+id = 3
+region = 2
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = true
+goods = { barley = 10 }
+
+[[people]]
+id = 4
+region = 2
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = true
+goods = { barley = 10 }
+
+[dynamics.social]
+participants = [
+    { person = 1, willing = true },
+    { person = 2, willing = true },
+    { person = 3, willing = true },
+    { person = 4, willing = true },
+]
+pressures = [{ person = 1, fear_at_least = 5 }]
+
+[dynamics.social.rules]
+min_health = 1
+max_hunger = 100
+familiarity_gain = 1
+familiarity_max = 10
+
+[opinions.rules]
+minimum = -20
+maximum = 20
+initial = 0
+fulfilled_gain = 0
+default_loss = 0
+affinity = { limit = 20 }
+
+[[opinions.records]]
+observer = 1
+target = 2
+trust = 0
+affinity = -8
+
+[[personal_choices]]
+id = 1
+idle = 0
+preferences = [{ domain = 7, enabled = true, bias = 0 }, { domain = 29, enabled = true, bias = 2 }]
+
+[[personal_choices]]
+id = 2
+idle = 0
+preferences = [{ domain = 7, enabled = true, bias = 0 }, { domain = 29, enabled = true, bias = 100 }]
+
+[[personal_choices]]
+id = 3
+idle = 0
+preferences = [{ domain = 7, enabled = true, bias = 0 }, { domain = 29, enabled = true, bias = 100 }]
+
+[[personal_choices]]
+id = 4
+idle = 0
+preferences = [{ domain = 7, enabled = true, bias = 0 }, { domain = 29, enabled = true, bias = 100 }]

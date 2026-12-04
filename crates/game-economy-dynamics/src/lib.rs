@@ -220,6 +220,7 @@ macro_rules! prepare_dynamics {
                         missions: $world.missions.as_ref(),
                         inquiry_meetings: &inquiry_meetings,
                         personality_override: None,
+                        encounter_choice: None,
                     },
                 )
             })
@@ -263,6 +264,7 @@ pub fn contacts_for_disease<'a>(
 }
 
 pub type OpeningLocator<'a> = dyn Fn(u64) -> Option<(u64, u8, u64, bool)> + Sync + 'a;
+pub type EncounterChoice<'a> = dyn Fn(u64, u64, bool) -> bool + Sync + 'a;
 
 pub struct Clock<'a> {
     pub seed: u64,
@@ -279,6 +281,8 @@ pub struct Clock<'a> {
     pub inquiry_meetings: &'a [(u64, u64)],
     /// Borrow a host-owned personality generation without cloning it.
     pub personality_override: Option<&'a personality::Personality>,
+    /// Compare this offered partner with the individual's other available activities.
+    pub encounter_choice: Option<&'a EncounterChoice<'a>>,
 }
 impl Dynamics {
     pub fn validate(
@@ -339,6 +343,7 @@ impl Dynamics {
             missions,
             inquiry_meetings,
             personality_override,
+            encounter_choice,
         } = clock;
         let (exposure, requested, combat) = encounters;
         let mut occupied: Vec<_> = exposure.par_iter().flat_map_iter(|e| [e.a, e.b]).collect();
@@ -409,6 +414,7 @@ impl Dynamics {
                         missions,
                         inquiry_meetings,
                         people: old,
+                        encounter_choice,
                     },
                 )
             })
@@ -623,6 +629,7 @@ mod tests {
                         missions: None,
                         inquiry_meetings: &[],
                         personality_override: None,
+                        encounter_choice: None,
                     },
                 )
                 .unwrap();

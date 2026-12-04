@@ -1,5 +1,13 @@
 //! Personal meetings, subjective relationships, and communicated observations.
 use super::*;
+use game_personal_choice::{Key, rank};
+
+fn meeting_key(partner: u64) -> Key {
+    Key {
+        domain: personal_choice::MEETING,
+        action: partner,
+    }
+}
 
 fn person(people: &[game_economy_person::Person], id: u64) -> Option<&game_economy_person::Person> {
     people
@@ -115,6 +123,7 @@ pub struct CoreDynamicsResults {
     pub language_events: Vec<game_language::Event>,
     pub signal_events: Vec<game_signals::Event>,
     pub recipe_learning: Vec<game_economy_skills::recipe_knowledge::Learned>,
+    pub choices: Vec<CoreChoiceEvent>,
 }
 
 impl CoreHost {
@@ -247,6 +256,14 @@ impl CoreHost {
         &mut self,
         occupied: &[u64],
     ) -> Result<CoreDynamicsResults, String> {
+        self.advance_dynamics_with_alternatives(occupied, false)
+    }
+
+    pub(super) fn advance_dynamics_with_alternatives(
+        &mut self,
+        occupied: &[u64],
+        decision_due: bool,
+    ) -> Result<CoreDynamicsResults, String> {
         if occupied.par_windows(2).any(|rows| rows[0] >= rows[1]) {
             return Err("invalid occupied people".into());
         }
@@ -280,6 +297,71 @@ impl CoreHost {
         );
         busy.par_sort_unstable();
         busy.dedup();
+        let profiles: Vec<_> = social
+            .and(self.schedule.as_ref())
+            .and_then(|schedule| schedule.personal_choices.as_ref())
+            .map_or_else(Vec::new, |people| {
+                people
+                    .par_iter()
+                    .filter(|person| {
+                        person.preferences.binary_search_by_key(
+                            &personal_choice::MEETING, |preference| preference.domain
+                        ).is_ok() && busy.binary_search(&person.id).is_err()
+                    })
+                    .collect()
+            });
+        let mut domains: Vec<_> = if decision_due {
+            profiles.par_iter().flat_map_iter(|person| {
+                person.preferences.iter().filter_map(|preference| {
+                    (preference.enabled && preference.domain != personal_choice::MEETING)
+                        .then_some(preference.domain)
+                })
+            }).collect()
+        } else {
+            Vec::new()
+        };
+        domains.par_sort_unstable();
+        domains.dedup();
+        let alternatives = if !domains.is_empty() {
+            self.choice_candidates(&busy, |domain| domains.binary_search(&domain).is_ok())?
+        } else {
+            Vec::new()
+        };
+        let seed = self.core.seed;
+        let round = self.core.decision_time_key();
+        let best: Vec<_> = profiles
+            .par_iter()
+            .map(|profile| {
+                let start = alternatives.partition_point(|row| row.actor < profile.id);
+                alternatives[start..]
+                    .iter()
+                    .take_while(|row| row.actor == profile.id)
+                    .filter_map(|row| rank(profile, row.key, row.magnitude(), seed, round))
+                    .max()
+            })
+            .collect();
+        let opinions = self.opinions.as_ref()
+            .filter(|_| !profiles.is_empty())
+            .map(game_opinions::Opinions::index);
+        let meeting_choice = |actor, partner, pressured| {
+            let Ok(index) = profiles.binary_search_by_key(&actor, |profile| profile.id) else {
+                return true;
+            };
+            let (_, affinity, fear, obligation) =
+                opinions.as_ref().map_or((0, 0, 0, 0), |index| index.subjective(actor, partner));
+            let incentive = if pressured {
+                fear.saturating_add(obligation).min(i64::MAX as u64) as i64
+            } else {
+                0
+            };
+            rank(
+                profiles[index],
+                meeting_key(partner),
+                i64::from(affinity).saturating_add(incentive),
+                seed,
+                round,
+            ).is_some_and(|rank| best[index].is_none_or(|alternative| rank > alternative))
+        };
         let elapsed = social.and_then(|owner| owner.elapsed);
         let social_round = elapsed
             .map(|mut clock| {
@@ -326,6 +408,7 @@ impl CoreHost {
                 missions: None,
                 inquiry_meetings: &inquiry_meetings,
                 personality_override: self.personality.as_ref(),
+                encounter_choice: (!profiles.is_empty()).then_some(&meeting_choice),
             },
         )?;
         if let (Some(previous), Some(disease)) = (health, &mut next.disease) {
@@ -356,6 +439,25 @@ impl CoreHost {
             .social
             .as_ref()
             .map_or_else(Vec::new, |owner| owner.events.par_iter().cloned().collect());
+        let mut choices: Vec<_> = if profiles.is_empty() {
+            Vec::new()
+        } else {
+            meetings.par_iter().flat_map_iter(|meeting| {
+                [(meeting.a, meeting.b), (meeting.b, meeting.a)]
+                    .into_iter()
+                    .filter(|(actor, _)| {
+                        profiles.binary_search_by_key(actor, |profile| profile.id).is_ok()
+                    })
+                    .map(|(actor, partner)| CoreChoiceEvent {
+                        tick,
+                        offset_millis: offset,
+                        actor,
+                        key: Some(meeting_key(partner)),
+                        outcome: CoreChoiceOutcome::Accepted,
+                    })
+            }).collect()
+        };
+        choices.par_sort_unstable_by_key(|event| event.actor);
         let (elapsed_health, elapsed_disease_events) = self
             .health
             .as_ref()
@@ -985,6 +1087,7 @@ impl CoreHost {
             language_events,
             signal_events,
             recipe_learning: learned_recipes,
+            choices,
         })
     }
 }
