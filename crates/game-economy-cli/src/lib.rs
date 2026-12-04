@@ -148,6 +148,8 @@ struct Scenario {
     #[serde(default)]
     aspiration_review_unit_millis: Option<std::num::NonZeroU64>,
     #[serde(default)]
+    skill_practice_period_millis: Option<std::num::NonZeroU64>,
+    #[serde(default)]
     cultivation: Option<Cultivation>,
     #[serde(default)]
     soil_amendment: Option<SoilAmendmentConfig>,
@@ -1240,6 +1242,7 @@ pub fn core_scenario_with_options(
     let language_topic_profiles = std::mem::take(&mut authored.language_topic_profiles);
     let signals = authored.signals.take();
     let decision_period_millis = authored.decision_period_millis;
+    let skill_practice_period_millis = authored.skill_practice_period_millis;
     let pastimes = authored.pastimes.take();
     let social_period_millis = authored.social_period_millis;
     let combat_round_millis = authored.combat_round_millis;
@@ -1265,6 +1268,10 @@ pub fn core_scenario_with_options(
     let mut snapshot = game_economy::core_interval::CoreHostSnapshot::from_scenario_with_expedition_visit_unit(
         scenario, expedition_visit_unit_millis,
     )?;
+    if let Some(period) = skill_practice_period_millis {
+        snapshot.skills.as_mut().ok_or("skill practice clock requires skills")?
+            .practice_period_millis = Some(period);
+    }
     snapshot.pastimes = pastimes.map(|config| config.compile(content, &snapshot.core.physical.goods)).transpose()?;
     let mut personal_conflict = personal_conflict
         .map(|mut authored| {

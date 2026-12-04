@@ -8,8 +8,8 @@ pub struct Rule {
     pub completions_per_level: u32,
     pub max_level: u16,
     pub work_per_level: u32,
-    /// Count each boundary of real work as practice, including unfinished jobs.
-    #[serde(default)]
+    /// Count actual work as practice, including unfinished jobs.
+    #[serde(default, alias = "practice_from_work")]
     pub practice_each_tick: bool,
 }
 impl Rule {
@@ -45,6 +45,8 @@ pub struct Attribution {
     /// The completion or practice boundary; the name is retained in saves.
     pub finished_at: u64,
     pub job: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_millis: Option<u128>,
 }
 #[derive(Clone, Copy, Debug)]
 pub struct Completion {
@@ -78,6 +80,6 @@ pub struct CatalogTraining {
     pub completions_per_level: u32,
     pub max_level: u16,
     pub work_per_level: u32,
-    #[serde(default)]
+    #[serde(default, alias = "practice_from_work")]
     pub practice_each_tick: bool,
 }

@@ -19,6 +19,7 @@ pub(super) struct ElapsedProgress {
     pub disease_events: Vec<game_disease::Event>,
     pub local_arrivals: Vec<game_economy_local_transport::walking::Event>,
     pub thermal_injuries: Vec<game_environment::thermal::Injury>,
+    pub skill_practice: Vec<game_economy_skills::SkillEvent>,
 }
 use game_economy_fatigue::{ElapsedActivity, TimedActivity};
 
@@ -402,7 +403,8 @@ impl CoreHost {
             Some(plan) => ElapsedLimits::from(plan),
             None => ElapsedLimits::for_unscheduled(self, requested)?,
         };
-        let mut consumed = requested.min(limits.limit);
+        let until_practice = self.next_skill_practice();
+        let mut consumed = requested.min(limits.limit).min(until_practice.unwrap_or(u64::MAX));
         let (crop_rates, crop_limit) = self.plan_crop_segment(consumed)?;
         consumed = crop_limit;
         let elapsed_owner = self.fatigue.as_ref().and_then(|owner| owner.elapsed_view());
@@ -697,6 +699,7 @@ impl CoreHost {
                     self.remove_deceased_holds();
                 }
             }
+            let skill_practice = self.publish_skill_practice(Some(advanced) == until_practice);
             let agreement_expiries = if limits.agreement_expiry == Some(advanced) {
                 self.expire_due_agreements()
             } else {
@@ -724,6 +727,7 @@ impl CoreHost {
             };
             return Ok(ElapsedProgress {
                 millis: advanced,
+                skill_practice,
                 thermal_injuries: self.publish_thermal(thermal),
                 pastimes: self.settle_pastimes(externally_busy),
                 agreement_expiries,
@@ -935,6 +939,7 @@ impl CoreHost {
             self.record_assist_durations(&durations);
         }
         self.remember_skill_practice(skill_practice);
+        let skill_practice = self.publish_skill_practice(Some(advanced) == until_practice);
         let agreement_expiries = if limits.agreement_expiry == Some(advanced) {
             self.expire_due_agreements()
         } else {
@@ -962,6 +967,7 @@ impl CoreHost {
         };
         Ok(ElapsedProgress {
             millis: advanced,
+            skill_practice,
             thermal_injuries: self.publish_thermal(thermal),
             pastimes: self.settle_pastimes(externally_busy),
             agreement_expiries,

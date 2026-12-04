@@ -6,6 +6,7 @@ use game_lot_runtime::{Events, Work};
 use game_opinions::Opinions;
 pub use game_skills::recipe_knowledge;
 pub use game_skills::{Completion, Index, Record, Rule, Skills, TeacherPolicy};
+pub use game_skills::Event as SkillEvent;
 use game_social::Social;
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};

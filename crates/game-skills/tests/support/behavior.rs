@@ -109,6 +109,7 @@ fn duplicate_and_out_of_order_finished_receipts_are_idempotent_after_reload() {
     assert_eq!(
         next.records[0].credited_jobs,
         [2, 4, 9, 15].map(|job| Attribution {
+            at_millis: None,
             job,
             finished_at: 1
         })

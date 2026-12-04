@@ -10,6 +10,7 @@ elapsed_spoilage = true
 decision_period_millis = 3600000
 aspiration_review_unit_millis = 3600000
 social_period_millis = 3600000
+skill_practice_period_millis = 3600000
 combat_round_millis = 60000
 on_site_meals = true
 expedition_visit_unit_millis = 3600000
@@ -1935,7 +1936,7 @@ capacity = 8
 completions_per_level = 1
 max_level = 5
 work_per_level = 1
-practice_each_tick = true
+practice_from_work = true
 
 [giving]
 elapsed_giving_unit_millis = 3600000

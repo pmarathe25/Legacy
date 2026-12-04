@@ -336,6 +336,13 @@ fn run_steps(
                     CoreRunEvent::ElapsedGathering { events, .. } => {
                         ("gathered_resources", events.len())
                     }
+                    CoreRunEvent::ElapsedSkillPractice { at_millis, events } => {
+                        write_line(
+                            &mut writer,
+                            &json!({"kind":"elapsed_skill_practice","step":step,"at_millis":at_millis,"events":events}),
+                        )?;
+                        ("skill_levels_from_practice", events.len())
+                    }
                     CoreRunEvent::PersonalChoices(rows) => {
                         for row in rows {
                             let domain = row.key.map_or(0, |key| key.domain);

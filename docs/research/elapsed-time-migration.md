@@ -29,6 +29,11 @@ work rates, fractional progress, and completion deadlines independent of the
 physical quantum. Its absence retains the legacy per-boundary interpretation.
 The scenario importer uses that same rate period when rounding authored
 recipe durations up to whole units of work.
+Scenarios can set `skill_practice_period_millis` and mark catalog or explicit
+skill rules with `practice_from_work`. A job that advances during a practice
+period contributes at that period's elapsed deadline, including unfinished
+work. Its attribution and any new level retain the elapsed time. Saves
+retain work already practiced during the open period.
 Travel can specify `travel_unit_millis` for its route lengths and saved journey
 progress, so travel and arrival deadlines no longer have to use the physical
 quantum. A route closure can specify `unit_millis` to measure its start and

@@ -1,0 +1,46 @@
+seed = 17
+tick_millis = 37
+decision_period_millis = 17
+work_rate_period_millis = 1000
+skill_practice_period_millis = 40
+stock_capacity = 100
+food_relief_divisor = 1
+
+[rules]
+hunger_rate = { units = 0, per_millis = 1000 }
+meal_threshold = 24
+starvation_threshold = 120
+max_health = 100
+carrying_capacity = 40
+max_work_hunger = 100
+
+[[regions]]
+id = 1
+stock = { timber = 30 }
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 10
+willing_to_work = true
+seek_meals = false
+recipe = "fixture-tool"
+
+[[people]]
+id = 2
+region = 1
+health = 100
+hunger = 10
+willing_to_work = false
+seek_meals = false
+recipe = "fixture-tool"
+
+[skills]
+rules = []
+
+[skills.catalog_training]
+completions_per_level = 1
+max_level = 5
+work_per_level = 1
+practice_from_work = true

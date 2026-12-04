@@ -13,7 +13,9 @@ pub struct CoreSkillCredit {
 #[serde(deny_unknown_fields)]
 pub struct CoreSkills {
     pub owner: game_economy_skills::Skills,
-    /// Jobs that made actual progress in this physical interval.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub practice_period_millis: Option<std::num::NonZeroU64>,
+    /// Jobs with actual progress in the current practice period.
     #[serde(default)]
     pub practiced: Vec<CoreSkillCredit>,
     /// Jobs whose completion was published before this boundary.
@@ -48,6 +50,22 @@ pub(super) struct TeachingFrame {
     pub rate_changed: bool,
 }
 
+fn skill_credits(
+    rows: &[CoreSkillCredit],
+    recipes: &HashSet<u32>,
+    tick: u64,
+) -> Vec<game_economy_skills::Completion> {
+    rows.par_iter()
+        .filter(|row| recipes.contains(&row.recipe))
+        .map(|row| game_economy_skills::Completion {
+            job: row.job,
+            worker: row.worker,
+            recipe: row.recipe,
+            finished_at: tick,
+        })
+        .collect()
+}
+
 impl CoreSkills {
     fn parallel_copy(&self) -> Self {
         let original = &self.owner;
@@ -67,6 +85,7 @@ impl CoreSkills {
                 inherit_teachers: original.inherit_teachers,
             },
             practiced: self.practiced.par_iter().copied().collect(),
+            practice_period_millis: self.practice_period_millis,
             completed: self.completed.par_iter().copied().collect(),
             invoked_work: self.invoked_work,
         }
@@ -135,6 +154,13 @@ impl CoreSkills {
             .collect();
         self.owner
             .validate(&people, &recipes, core.physical.tick())?;
+        if self.owner.records.par_iter().any(|record| {
+            record.credited_jobs.iter().any(|credit| {
+                credit.at_millis.is_some_and(|at| at > core.simulated_millis())
+            })
+        }) {
+            return Err("skill attribution is from the future".into());
+        }
         if self.invoked_work.is_some_and(|work| {
             work.job == 0
                 || work.raw_rate == 0
@@ -194,6 +220,10 @@ impl CoreHost {
         let Some(interval) = self.core.physical.work_interval() else {
             return Vec::new();
         };
+        let practiced = &self.skills.as_ref().expect("practice recipes have an owner").practiced;
+        let uncredited = |job, worker| {
+            practiced.binary_search_by_key(&(job, worker), |row| (row.job, row.worker)).is_err()
+        };
         let mut credits: Vec<_> = interval
             .rates
             .par_iter()
@@ -206,7 +236,8 @@ impl CoreHost {
                     .binary_search_by_key(&job, |row| row.job.id)
                     .ok()?;
                 let work = &self.core.physical.work()[index];
-                (work.job.remaining > 0 && recipes.contains(&work.job.recipe)).then_some(
+                (work.job.remaining > 0 && recipes.contains(&work.job.recipe)
+                    && uncredited(job, work.job.worker)).then_some(
                     CoreSkillCredit {
                         job,
                         worker: work.job.worker,
@@ -222,6 +253,7 @@ impl CoreHost {
                     .par_iter()
                     .filter(|session| {
                         recipes.contains(&session.event.recipe)
+                            && uncredited(session.event.job, session.event.person)
                             && self
                                 .core
                                 .physical
@@ -249,6 +281,38 @@ impl CoreHost {
             .practiced
             .par_sort_unstable_by_key(|row| (row.job, row.worker));
         owner.practiced.dedup_by_key(|row| (row.job, row.worker));
+    }
+
+    pub(super) fn next_skill_practice(&self) -> Option<u64> {
+        let owner = self.skills.as_ref()?;
+        let period = owner.practice_period_millis?.get();
+        if self.skill_practice_recipes.is_empty()
+            || (owner.practiced.is_empty() && self.core.physical.work().is_empty())
+        {
+            return None;
+        }
+        Some(period - (self.core.simulated_millis() % u128::from(period)) as u64)
+    }
+
+    pub(super) fn publish_skill_practice(
+        &mut self,
+        due: bool,
+    ) -> Vec<game_economy_skills::SkillEvent> {
+        let Some(owner) = self.skills.as_mut().filter(|owner| due && !owner.practiced.is_empty()) else {
+            return Vec::new();
+        };
+        let tick = self.core.physical.tick();
+        let credits = skill_credits(&owner.practiced, &self.skill_practice_recipes, tick);
+        let mut next = owner
+            .owner
+            .prepare_at(&credits, tick, Some(self.core.simulated_millis()));
+        let events = std::mem::take(&mut next.events);
+        if !events.is_empty() {
+            self.skill_rates = Some(next.index());
+        }
+        owner.owner = next;
+        owner.practiced.clear();
+        events
     }
     pub(super) fn plan_skill_completions(&self, finished: &[u64]) -> Vec<CoreSkillCredit> {
         if self.skills.is_none() || finished.is_empty() {
@@ -315,28 +379,24 @@ impl CoreHost {
                 finished_at: tick,
             })
             .collect();
-        credits.par_extend(
-            owner
-                .practiced
-                .par_iter()
-                .filter(|row| practiced.contains(&row.recipe))
-                .map(|row| game_economy_skills::Completion {
-                    job: row.job,
-                    worker: row.worker,
-                    recipe: row.recipe,
-                    finished_at: tick,
-                }),
-        );
+        if owner.practice_period_millis.is_none() {
+            credits.par_extend(skill_credits(&owner.practiced, practiced, tick));
+        }
         if credits.is_empty()
             && owner.owner.events.is_empty()
-            && owner.practiced.is_empty()
+            && (owner.practice_period_millis.is_some() || owner.practiced.is_empty())
             && owner.completed.is_empty()
         {
             return None;
         }
         Some(CoreSkills {
             owner: owner.owner.prepare(&credits, tick),
-            practiced: vec![],
+            practice_period_millis: owner.practice_period_millis,
+            practiced: if owner.practice_period_millis.is_some() {
+                owner.practiced.clone()
+            } else {
+                Vec::new()
+            },
             completed: vec![],
             invoked_work: owner.invoked_work,
         })

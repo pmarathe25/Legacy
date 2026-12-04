@@ -25,6 +25,9 @@ to track rates, deadlines, and behavior under different advance sizes. The
   opportunity once their review is due. Fulfillment from actual work uses the
   completion instant. The elapsed test compares irregular advances, different
   physical intervals and worker counts, and saved decision state.
+- The integrated scenario credits skill practice at authored elapsed
+  deadlines. Actual work counts before a job completes. Physical settlements,
+  advance sizes, and save boundaries leave the timing of practice unchanged.
 
 - Writing practice, authored reports, and authored texts can set elapsed
   retry delays after a failed attempt to use materials. Supplying paper and

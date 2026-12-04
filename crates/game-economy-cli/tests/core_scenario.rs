@@ -7195,6 +7195,7 @@ fn work_intentions_compete_with_carrying_and_share_scarce_inputs() {
                     Knowledge as RecipeKnowledge, Mind as RecipeMind,
                 };
                 lesson_state.skills = Some(game_economy::core_interval::CoreSkills {
+                    practice_period_millis: None,
                     owner: game_economy_skills::Skills {
                         rules: vec![],
                         aliases: vec![],

@@ -98,7 +98,10 @@ impl Skills {
                 || record
                     .credited_jobs
                     .iter()
-                    .any(|credit| credit.finished_at > now)
+                    .any(|credit| {
+                        credit.finished_at > now
+                            || (credit.at_millis.is_some() && credit.finished_at != 0)
+                    })
             {
                 return Err("invalid personal skill attribution".into());
             }
@@ -190,6 +193,10 @@ impl Skills {
     /// The host supplies validated identities and publishes the returned state only
     /// after every owner prepares successfully. Repeated attribution is idempotent.
     pub fn prepare(&self, completions: &[Completion], tick: u64) -> Self {
+        self.prepare_at(completions, tick, None)
+    }
+
+    pub fn prepare_at(&self, completions: &[Completion], tick: u64, at_millis: Option<u128>) -> Self {
         let rules: HashMap<_, _> = self.rules.iter().map(|rule| (rule.recipe, rule)).collect();
         let aliases: HashMap<_, _> = self
             .aliases
@@ -213,8 +220,13 @@ impl Skills {
                 rules.contains_key(&credit.recipe).then_some(credit)
             })
             .collect();
+        let attribution = |credit: &Completion| Attribution {
+            finished_at: at_millis.map_or(credit.finished_at, |_| 0),
+            job: credit.job,
+            at_millis,
+        };
         credits.par_sort_unstable_by_key(|credit| {
-            (credit.worker, credit.recipe, credit.finished_at, credit.job)
+            (credit.worker, credit.recipe, attribution(credit))
         });
         let updated: Vec<_> = credits
             .par_chunk_by(|a, b| (a.worker, a.recipe) == (b.worker, b.recipe))
@@ -234,10 +246,7 @@ impl Skills {
                     let previous = prior.map_or(&[][..], |record| record.credited_jobs.as_slice());
                     let (mut i, mut j) = (0, 0);
                     while (i < previous.len() || j < group.len()) && record.completions < cap {
-                        let incoming = group.get(j).map(|credit| Attribution {
-                            finished_at: credit.finished_at,
-                            job: credit.job,
-                        });
+                        let incoming = group.get(j).map(attribution);
                         let next = match (previous.get(i), incoming) {
                             (Some(&a), Some(b)) if a <= b => {
                                 i += 1;

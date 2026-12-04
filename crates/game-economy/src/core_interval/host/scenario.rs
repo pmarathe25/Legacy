@@ -177,6 +177,7 @@ impl CoreHostSnapshot {
             practice_work_evidence: Default::default(),
             skills: state.skills.map(|owner| CoreSkills {
                 owner,
+                practice_period_millis: None,
                 practiced: vec![],
                 completed: vec![],
                 invoked_work: None,

@@ -881,6 +881,10 @@ pub enum CoreRunEvent {
         at_millis: u128,
         events: Vec<game_economy_goals::AspirationEvent>,
     },
+    ElapsedSkillPractice {
+        at_millis: u128,
+        events: Vec<game_economy_skills::SkillEvent>,
+    },
     ElapsedGathering {
         at_millis: u128,
         events: Vec<crate::gathering::Harvested>,
@@ -4398,6 +4402,12 @@ impl CoreHost {
             if !elapsed.disease_events.is_empty() {
                 run.events
                     .push(CoreRunEvent::Disease(elapsed.disease_events));
+            }
+            if !elapsed.skill_practice.is_empty() {
+                run.events.push(CoreRunEvent::ElapsedSkillPractice {
+                    at_millis: self.core.simulated_millis(),
+                    events: elapsed.skill_practice,
+                });
             }
             if let Some(cycle) = elapsed.wild_plants {
                 run.events.push(CoreRunEvent::WildPlants(cycle));

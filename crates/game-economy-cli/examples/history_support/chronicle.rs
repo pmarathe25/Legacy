@@ -337,6 +337,7 @@ impl Chronicle {
                 | "written_works"
                 | "farm_review"
                 | "aspiration_reviews"
+                | "elapsed_skill_practice"
                 | "chosen_food_departures"
                 | "personal_practices"
                 | "elapsed_aid"
@@ -531,6 +532,13 @@ impl Chronicle {
 }
 
 fn classify(kind: &str, row: &Value) -> Option<Receipt> {
+    if kind == "elapsed_skill_practice" {
+        return Some(Receipt {
+            label: "skill levels gained through practice",
+            actor: Some(row["person"].as_u64()?),
+            other: None,
+        });
+    }
     if kind == "aspiration_reviews" {
         return Some(Receipt {
             label: "personal production goals formed or renewed",
