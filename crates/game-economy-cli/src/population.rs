@@ -204,6 +204,10 @@ struct HelpProfile {
     #[serde(default)]
     pressure_threshold: Option<u64>,
     #[serde(default)]
+    reserve_portions: u64,
+    #[serde(default)]
+    pressure_overrides_reserve: bool,
+    #[serde(default)]
     learning: Option<HelpLearning>,
     #[serde(default)]
     acquaintance_asking: Option<AcquaintanceProfile>,
@@ -291,6 +295,8 @@ pub fn help(seed: u64, profiles: &[Profile]) -> Result<HelpRows, String> {
                     affinity_at_most: rule.affinity_at_most,
                     affinity_weight: rule.affinity_weight,
                     pressure_threshold: rule.pressure_threshold,
+                    reserve_portions: rule.reserve_portions,
+                    pressure_overrides_reserve: rule.pressure_overrides_reserve,
                 };
                 let learning = rule
                     .learning

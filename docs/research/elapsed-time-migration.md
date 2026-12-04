@@ -245,6 +245,10 @@ food requests. Requests expire even in between personal decisions. The
 requester can reconsider whom to ask next, and the prospective giver decides
 with their own preferences and available possessions. Accepted gifts record
 the actual elapsed date for later learning.
+Food response profiles can set `reserve_portions` across the whole edible
+portions they carry. A profile with `pressure_overrides_reserve` can give from
+its reserve when its own fear or felt obligation reaches its pressure threshold.
+The recipient's actual carrying capacity applies to the food selected.
 
 Writing retries use `writing.retry_millis` when configured. Hauling can
 use `hauling.elapsed_unit_millis` for a request's review, lifetime, and an

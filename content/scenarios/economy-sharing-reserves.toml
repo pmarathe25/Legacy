@@ -1,0 +1,114 @@
+seed = 37
+tick_millis = 37
+decision_period_millis = 83
+stock_capacity = 100
+food_relief_divisor = 1
+good_footprints = { barley = 2 }
+
+[rules]
+hunger_rate = { units = 0, per_millis = 1000 }
+meal_threshold = 110
+starvation_threshold = 120
+max_health = 100
+carrying_capacity = 40
+max_work_hunger = 100
+
+[[regions]]
+id = 1
+stock = {}
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 60
+willing_to_work = false
+seek_meals = false
+
+[[people]]
+id = 2
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+goods = { barley = 20 }
+
+[[people]]
+id = 3
+region = 1
+health = 100
+hunger = 60
+willing_to_work = false
+seek_meals = false
+
+[[people]]
+id = 4
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+goods = { barley = 20 }
+
+[[people]]
+id = 5
+region = 1
+health = 100
+hunger = 60
+willing_to_work = false
+seek_meals = false
+goods = { timber = 25 }
+
+[[people]]
+id = 6
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+goods = { barley = 10, grain = 10 }
+
+[[people]]
+id = 7
+region = 1
+health = 100
+hunger = 60
+willing_to_work = false
+seek_meals = false
+
+[[people]]
+id = 8
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+goods = { barley = 20 }
+
+[giving]
+elapsed_giving_unit_millis = 11
+asking = [
+    { person = 1, target = 2, min_hunger = 30, enabled = true, retry_ticks = 3, request_lifetime = 5 },
+    { person = 3, target = 4, min_hunger = 30, enabled = true, retry_ticks = 3, request_lifetime = 5 },
+    { person = 5, target = 6, min_hunger = 30, enabled = true, retry_ticks = 3, request_lifetime = 5 },
+    { person = 7, target = 8, min_hunger = 30, enabled = true, retry_ticks = 3, request_lifetime = 5 },
+]
+responses = [
+    { person = 2, good = "barley", quantity = 10, recipient_hunger_at_least = 30, willing = true, reserve_portions = 1 },
+    { person = 4, good = "barley", quantity = 10, recipient_hunger_at_least = 30, willing = true, reserve_portions = 2 },
+    { person = 6, good = "barley", alternatives = ["grain"], quantity = 10, recipient_hunger_at_least = 30, willing = false, reserve_portions = 2, pressure_threshold = 3, pressure_overrides_reserve = true },
+    { person = 8, good = "barley", quantity = 10, recipient_hunger_at_least = 30, willing = false, reserve_portions = 2, pressure_threshold = 3 },
+]
+
+[opinions]
+records = [
+    { observer = 6, target = 5, trust = 0, fear = 3 },
+    { observer = 8, target = 7, trust = 0, fear = 3 },
+]
+[opinions.rules]
+minimum = -10
+maximum = 10
+initial = 0
+fulfilled_gain = 1
+default_loss = 1

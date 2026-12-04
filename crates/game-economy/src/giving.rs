@@ -6,7 +6,7 @@ use game_opinions::Opinions;
 use game_production_model::Good;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::{collections::HashSet, sync::Arc};
+use std::{collections::{HashMap, HashSet}, sync::Arc};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -108,6 +108,47 @@ pub struct Response {
     pub affinity_weight: Option<i32>,
     #[serde(default)]
     pub pressure_threshold: Option<u64>,
+    /// Whole portions the giver prefers to keep across the foods they carry.
+    #[serde(default)]
+    pub reserve_portions: u64,
+    /// A giver can choose to part with their reserve under personal pressure.
+    #[serde(default)]
+    pub pressure_overrides_reserve: bool,
+}
+impl Response {
+    fn offer(
+        &self,
+        from: &game_lots::ContainerView,
+        to: &game_lots::ContainerView,
+        view: &View,
+        portions: &HashMap<u32, u64>,
+        pressured: bool,
+    ) -> Option<u32> {
+        let reserve = if pressured && self.pressure_overrides_reserve {
+            0
+        } else {
+            self.reserve_portions
+        };
+        std::iter::once(self.good)
+            .chain(self.alternatives.iter().copied())
+            .find(|&good| {
+                if !portions.contains_key(&good)
+                    || from.quantity(good) < self.quantity
+                    || to.quantity(good) >= self.quantity
+                    || view.remaining_quantity(to, good) < self.quantity
+                {
+                    return false;
+                }
+                reserve == 0
+                    || from.goods.iter().fold(0_u64, |total, lot| {
+                        let Some(portion) = portions.get(&lot.good) else {
+                            return total;
+                        };
+                        let left = lot.quantity - if lot.good == good { self.quantity } else { 0 };
+                        total.saturating_add(left / portion)
+                    }) >= reserve
+            })
+    }
 }
 /// A person's inclination to ask a particular acquaintance for food.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -711,11 +752,10 @@ impl Context<'_> {
                 .or_else(|| self.view.container(Place::Person(id)))
         };
         let opinions = self.opinions.map(Opinions::index);
-        let food_goods: HashSet<_> = self
+        let food_portions: HashMap<_, _> = self
             .goods
             .iter()
-            .filter(|g| g.food.is_some())
-            .map(|g| g.id)
+            .filter_map(|g| g.food.as_ref().map(|food| (g.id, food.portion)))
             .collect();
         let mut learners: Vec<_> = self
             .owner
@@ -772,6 +812,7 @@ impl Context<'_> {
                     && sender.health > 0
                     && recipient.health > 0
                     && self.communication.allows(sender.id, recipient.id)
+                    && self.locally_together(sender, recipient)
                     && self
                         .locations
                         .region((sender.id, sender.region), (recipient.id, recipient.region))
@@ -780,7 +821,7 @@ impl Context<'_> {
                     && self.busy.binary_search(&sender.id).is_err()
                     && (policy.willing || pressured || learners.binary_search(&sender.id).is_ok())
                     && (!policy.requires_request
-                        || (food_goods.contains(&policy.good)
+                        || (food_portions.contains_key(&policy.good)
                             && requested(recipient.id, sender.id)))
                     && from.quantity(policy.good) >= policy.quantity
                     && to.quantity(policy.good) < policy.quantity
@@ -799,6 +840,7 @@ impl Context<'_> {
             .par_iter()
             .collect();
         responses.par_sort_unstable_by_key(|p| p.person);
+        let direct_givers: HashSet<_> = chosen.par_iter().map(|row| row.0).collect();
         let mut candidates: Vec<_> = self
             .owner
             .map_or(&[][..], |o| o.requests.as_slice())
@@ -833,30 +875,28 @@ impl Context<'_> {
                         fear.saturating_add(obligation) >= threshold
                     })
                 });
-                let good = std::iter::once(policy.good)
-                    .chain(policy.alternatives.iter().copied())
-                    .find(|good| {
-                        food_goods.contains(good)
-                            && from.quantity(*good) >= policy.quantity
-                            && to.quantity(*good) < policy.quantity
-                    })?;
-                (!sender.controlled
+                let eligible = !sender.controlled
                     && sender.health > 0
                     && recipient.health > 0
                     && self.communication.allows(sender.id, recipient.id)
+                    && self.locally_together(sender, recipient)
                     && self
                         .locations
                         .region((sender.id, sender.region), (recipient.id, recipient.region))
                         .is_some()
                     && recipient.hunger >= policy.recipient_hunger_at_least
                     && self.busy.binary_search(&sender.id).is_err()
+                    && (policy.reserve_portions == 0 || !direct_givers.contains(&sender.id))
                     && (pressured
                         || ((policy.willing
                             || affinity_motivated
                             || learners.binary_search(&sender.id).is_ok())
-                            && policy.minimum_trust.is_none_or(|minimum| trust >= minimum)))
-                    && self.view.remaining_quantity(to, policy.good) >= policy.quantity)
-                    .then_some((
+                            && policy.minimum_trust.is_none_or(|minimum| trust >= minimum)));
+                if !eligible {
+                    return None;
+                }
+                let good = policy.offer(from, to, self.view, &food_portions, pressured)?;
+                Some((
                         sender.id,
                         std::cmp::Reverse(
                             i64::from(affinity) * i64::from(policy.affinity_weight.unwrap_or(1)),
@@ -1063,21 +1103,20 @@ impl Context<'_> {
                 let trust = opinions
                     .as_ref()
                     .map_or(0, |index| index.trust(sender.id, recipient.id));
+                let good = policy.offer(from, to, self.view, &food_portions, false)?;
                 (!sender.controlled
                     && sender.health > 0
                     && recipient.health > 0
                     && self.communication.allows(sender.id, recipient.id)
+                    && self.locally_together(sender, recipient)
                     && recipient.hunger >= minimum
                     && self.busy.binary_search(&sender.id).is_err()
                     && self
                         .locations
                         .region((sender.id, sender.region), (recipient.id, recipient.region))
                         .is_some()
-                    && policy.minimum_trust.is_none_or(|min| trust >= min)
-                    && from.quantity(policy.good) >= policy.quantity
-                    && to.quantity(policy.good) < policy.quantity
-                    && self.view.remaining_quantity(to, policy.good) >= policy.quantity)
-                    .then_some((sender.id, recipient.id, policy.good, policy.quantity))
+                    && policy.minimum_trust.is_none_or(|min| trust >= min))
+                    .then_some((sender.id, recipient.id, good, policy.quantity))
             })
             .collect();
         chosen.par_extend(reciprocal);

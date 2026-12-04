@@ -941,6 +941,10 @@ struct FoodResponseConfig {
     affinity_weight: Option<i32>,
     #[serde(default)]
     pressure_threshold: Option<u64>,
+    #[serde(default)]
+    reserve_portions: u64,
+    #[serde(default)]
+    pressure_overrides_reserve: bool,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -2595,6 +2599,8 @@ fn build_scenario(
                         affinity_at_most: p.affinity_at_most,
                         affinity_weight: p.affinity_weight,
                         pressure_threshold: p.pressure_threshold,
+                        reserve_portions: p.reserve_portions,
+                        pressure_overrides_reserve: p.pressure_overrides_reserve,
                     })
                 })
                 .collect::<Result<Vec<_>, String>>()?;
