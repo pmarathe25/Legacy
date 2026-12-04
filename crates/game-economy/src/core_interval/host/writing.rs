@@ -46,6 +46,32 @@ pub struct CoreMarkObservation {
 }
 
 impl CoreHost {
+    pub(super) fn can_inscribe_current_surface(&self, writer: u64, view: &game_lots::View) -> bool {
+        let Some(owner) = &self.writing else {
+            return false;
+        };
+        let Some(holder) = view.container(game_lots::Place::Person(writer)) else {
+            return false;
+        };
+        let surface = owner.surface_for(writer);
+        let (blank, blanks) = surface.blank;
+        let extra_blanks = surface.pigment
+            .filter(|(pigment, _)| *pigment == blank)
+            .map_or(0, |(_, quantity)| quantity);
+        if u128::from(holder.quantity(blank)) < u128::from(blanks) + u128::from(extra_blanks)
+            || surface.pigment.is_some_and(|(pigment, quantity)| holder.quantity(pigment) < quantity)
+            || self.pastimes.as_ref().is_some_and(|pastimes| pastimes.session(writer).is_some())
+        {
+            return false;
+        }
+        let freed = view.footprints.occupied(blank, blanks)
+            + surface.pigment.map_or(0, |(pigment, quantity)| {
+                view.footprints.occupied(pigment, quantity)
+            });
+        let free = u128::from(holder.capacity - holder.used);
+        view.footprints.occupied(surface.page, 1) <= free + freed
+    }
+
     pub fn controlled_writing_surfaces(&self, person: u64) -> Result<(u32, Vec<u32>), String> {
         self.controlled_person(person)?;
         let writing = self.writing.as_ref().ok_or("physical writing is disabled")?;

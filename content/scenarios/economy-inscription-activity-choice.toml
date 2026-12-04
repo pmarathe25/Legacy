@@ -1,0 +1,91 @@
+seed = 7
+tick_millis = 37
+decision_period_millis = 83
+social_period_millis = 41
+stock_capacity = 100
+food_relief_divisor = 1
+
+[rules]
+hunger_rate = { units = 0, per_millis = 1000 }
+meal_threshold = 24
+starvation_threshold = 120
+max_health = 100
+carrying_capacity = 30
+max_work_hunger = 100
+
+[language.rules]
+sounds = ["a", "k", "m"]
+word_length = 2
+capacity = 8
+
+[language.writing]
+capacity = 4
+
+[[language.minds]]
+person = 1
+initiative = 1000
+adoption = 1000
+
+[[language.minds]]
+person = 2
+initiative = 1000
+adoption = 1000
+
+[[language_topic_profiles]]
+person = 1
+idle = 0
+preferences = [{ object = "grain", enabled = true, value = 10 }]
+
+[[language_topic_profiles]]
+person = 2
+idle = 0
+preferences = []
+
+[[regions]]
+id = 1
+stock = {}
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 60
+willing_to_work = false
+seek_meals = false
+goods = { barley = 10, grain = 1, paper = 1, ink = 1 }
+
+[[people]]
+id = 2
+region = 1
+health = 100
+hunger = 60
+willing_to_work = false
+seek_meals = false
+goods = { barley = 10, paper = 1 }
+
+[dynamics.social]
+participants = [{ person = 1, willing = true }, { person = 2, willing = true }]
+
+[dynamics.social.rules]
+min_health = 1
+max_hunger = 100
+familiarity_gain = 1
+familiarity_max = 10
+
+[writing]
+paper = "paper"
+ink = "ink"
+page = "written-page"
+paper_quantity = 1
+ink_quantity = 1
+next_item = 1
+
+[[personal_choices]]
+id = 1
+idle = 0
+preferences = [{ domain = 7, enabled = true, bias = 0 }, { domain = 18, enabled = true, bias = 80 }]
+
+[[personal_choices]]
+id = 2
+idle = 0
+preferences = [{ domain = 7, enabled = true, bias = 0 }, { domain = 18, enabled = true, bias = 80 }]

@@ -14,6 +14,13 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- An inscription competes with other activities when the author has the
+  selected surface, pigment, and enough capacity after consuming the materials.
+  The focused test gives two authors the same preferences and different
+  materials. One writes while the other eats. After the first uses their ink,
+  they can also choose a meal. The outcome survives repartitioning, save and
+  resume, and a change in worker count.
+
 - Writing practice, authored reports, and authored texts can set elapsed
   retry delays after a failed attempt to use materials. Supplying paper and
   ink during the delay leaves the retry in place, and each writer can act at
