@@ -335,6 +335,7 @@ impl Chronicle {
                 | "written_works"
                 | "farm_review"
                 | "personal_practices"
+                | "elapsed_aid"
                 | "elapsed_work_terms"
                 | "elapsed_direct_giving"
                 | "agreement_expiry"
@@ -344,6 +345,16 @@ impl Chronicle {
             return;
         }
         for row in event["events"].as_array().into_iter().flatten() {
+            if matches!(kind, "elapsed_direct_giving" | "elapsed_aid" | "elapsed_work_terms")
+                && row["kind"].as_str() == Some("gift")
+                && row["gift"]["quantity"].as_u64().is_some_and(|quantity| quantity > 0)
+                && let (Some(giver), Some(recipient)) = (
+                    row["gift"]["giver"].as_u64(),
+                    row["gift"]["recipient"].as_u64(),
+                )
+            {
+                self.coordination.observe(recipient, giver, year, super::coordination::Evidence::Gift);
+            }
             if kind == "mechanical_conclusions"
                 && focus.is_none_or(|person| row["person"].as_u64() == Some(person))
                 && classify(kind, row).is_some()
@@ -799,19 +810,23 @@ pub(super) fn write_world(text: &mut String, chronicle: &Value) {
         for row in patterns {
             let crew_choices = row["crew_choices"].as_u64().unwrap_or(0);
             let delivery_ties = row["annual_delivery_ties"].as_u64().unwrap_or(0);
-            let action = match (crew_choices > 0, delivery_ties > 0) {
-                (true, true) => "received deliveries and was joined by helpers",
-                (true, false) => "was joined by helpers",
-                _ => "received deliveries",
-            };
-            write!(text, "- Person {} {action} in {} recorded years, spanning years {} through {}. Their peak was {} distinct collaborators in year {}.",
-                row["person"], row["active_years"], row["first_year"], row["latest_year"], row["peak_collaborators"],
-                row["peak_year"]).unwrap();
+            let gift_ties = row["annual_gift_ties"].as_u64().unwrap_or(0);
+            let names = |field: &str| row[field].as_array().into_iter().flatten()
+                .filter_map(Value::as_u64).map(|person| person.to_string()).collect::<Vec<_>>().join(", ");
+            write!(text, "- Cooperation involving person {} appears in {} recorded years, between years {} and {}. People {} took part in the peak year, {}.",
+                row["person"], row["active_years"], row["first_year"], row["latest_year"],
+                names("peak_people"), row["peak_year"]).unwrap();
+            if row["latest_year"] != row["peak_year"] {
+                write!(text, " People {} took part in the latest recorded year.", names("latest_people")).unwrap();
+            }
             if crew_choices > 0 {
                 write!(text, " The archive recorded {crew_choices} accepted crew starts.").unwrap();
             }
             if delivery_ties > 0 {
                 write!(text, " The archive recorded {delivery_ties} annual delivery relationships.").unwrap();
+            }
+            if gift_ties > 0 {
+                write!(text, " The archive recorded {gift_ties} giver relationships across those years.").unwrap();
             }
             text.push('\n');
         }
@@ -1068,6 +1083,32 @@ mod tests {
             ]),
         );
         assert_eq!(history.selected()[0]["other"], 1);
+    }
+
+    #[test]
+    fn recurring_cooperation_identifies_actual_givers_in_each_observed_year() {
+        let mut history = Chronicle::default();
+        let gift = |stream, giver| json!({"kind": stream, "events": [{
+            "kind": "gift", "gift": { "giver": giver, "recipient": 1, "good": 2, "quantity": 4 }
+        }]});
+        history.observe(&gift("elapsed_direct_giving", 2), 2, None);
+        history.observe(&gift("elapsed_aid", 2), 2, None);
+        history.observe(&gift("elapsed_work_terms", 3), 2, None);
+        history.observe(&json!({"kind": "elapsed_aid", "events": [{
+            "kind": "readiness", "actor": 4, "other": 1, "ready": true
+        }]}), 3, None);
+        history.observe(&gift("elapsed_direct_giving", 5), 4, None);
+        let summary = history.summary();
+        let record = &summary["coordination_patterns"][0];
+        assert_eq!(record["person"], 1);
+        assert_eq!(record["active_years"], 2);
+        assert_eq!(record["peak_people"], json!([2, 3]));
+        assert_eq!(record["latest_people"], json!([5]));
+        assert_eq!(record["annual_gift_ties"], 3);
+        let mut narrative = String::new();
+        write_world(&mut narrative, &summary);
+        assert!(narrative.contains("People 2, 3 took part in the peak year, 2."));
+        assert!(narrative.contains("People 5 took part in the latest recorded year."));
     }
 
     #[test]

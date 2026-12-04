@@ -11,6 +11,7 @@ pub(super) struct History {
 pub(super) enum Evidence {
     Crew,
     Delivery,
+    Gift,
 }
 
 struct Series {
@@ -18,9 +19,11 @@ struct Series {
     latest_year: u64,
     active_years: u64,
     collaborators: BTreeSet<u64>,
-    peak: (usize, u64),
+    gift_sources: BTreeSet<u64>,
+    peak: (u64, BTreeSet<u64>),
     crew_choices: u64,
     delivery_ties: u64,
+    gift_ties: u64,
 }
 
 impl Series {
@@ -30,25 +33,38 @@ impl Series {
             latest_year: year,
             active_years: 1,
             collaborators: BTreeSet::new(),
-            peak: (0, year),
+            gift_sources: BTreeSet::new(),
+            peak: (year, BTreeSet::new()),
             crew_choices: 0,
             delivery_ties: 0,
+            gift_ties: 0,
         }
     }
 
     fn observe(&mut self, collaborator: u64, year: u64, evidence: Evidence) {
         if year > self.latest_year {
+            if self.collaborators.len() > self.peak.1.len() {
+                self.peak = (self.latest_year, std::mem::take(&mut self.collaborators));
+            } else {
+                self.collaborators.clear();
+            }
             self.latest_year = year;
             self.active_years += 1;
-            self.collaborators.clear();
+            self.gift_sources.clear();
         }
         self.collaborators.insert(collaborator);
-        if self.collaborators.len() > self.peak.0 {
-            self.peak = (self.collaborators.len(), year);
-        }
         match evidence {
             Evidence::Crew => self.crew_choices += 1,
             Evidence::Delivery => self.delivery_ties += 1,
+            Evidence::Gift => self.gift_ties += u64::from(self.gift_sources.insert(collaborator)),
+        }
+    }
+
+    fn peak(&self) -> (u64, &BTreeSet<u64>) {
+        if self.collaborators.len() > self.peak.1.len() {
+            (self.latest_year, &self.collaborators)
+        } else {
+            (self.peak.0, &self.peak.1)
         }
     }
 }
@@ -73,20 +89,28 @@ impl History {
         let mut rows: Vec<_> = self
             .people
             .iter()
-            .filter(|(_, row)| row.active_years >= 2 && row.peak.0 >= 2)
+            .filter(|(_, row)| row.active_years >= 2 && row.peak().1.len() >= 2)
             .collect();
         rows.sort_unstable_by_key(|&(person, row)| {
             (
                 std::cmp::Reverse(row.active_years),
-                std::cmp::Reverse(row.peak.0),
+                std::cmp::Reverse(row.peak().1.len()),
                 *person,
             )
         });
-        rows.into_iter().take(10).map(|(&person, row)| json!({
-            "person": person, "first_year": row.first_year, "latest_year": row.latest_year,
-            "active_years": row.active_years, "peak_year": row.peak.1, "peak_collaborators": row.peak.0,
-            "crew_choices": row.crew_choices, "annual_delivery_ties": row.delivery_ties,
-        })).collect()
+        rows.into_iter()
+            .take(10)
+            .map(|(&person, row)| {
+                let (peak_year, peak_people) = row.peak();
+                json!({
+                    "person": person, "first_year": row.first_year, "latest_year": row.latest_year,
+                    "active_years": row.active_years, "peak_year": peak_year,
+                    "peak_collaborators": peak_people.len(), "peak_people": peak_people,
+                    "latest_people": row.collaborators, "crew_choices": row.crew_choices,
+                    "annual_delivery_ties": row.delivery_ties, "annual_gift_ties": row.gift_ties,
+                })
+            })
+            .collect()
     }
 }
 
@@ -108,7 +132,8 @@ mod tests {
             history.summary(),
             [json!({ "person": 1, "first_year": 2,
                 "latest_year": 4, "active_years": 2, "peak_year": 2, "peak_collaborators": 2,
-                "crew_choices": 2, "annual_delivery_ties": 2,
+                "peak_people": [2, 3], "latest_people": [4],
+                "crew_choices": 2, "annual_delivery_ties": 2, "annual_gift_ties": 0,
             })]
         );
     }
