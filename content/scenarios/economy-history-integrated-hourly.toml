@@ -2101,6 +2101,7 @@ own_cellar = { walking_cost_per_hour = 4 }
 visits = { attention = 5, max_age_millis = 604800000, walking_cost_per_hour = 4 }
 
 [writing]
+retry_millis = 28800000
 paper = "paper"
 ink = "ink"
 page = "written-page"

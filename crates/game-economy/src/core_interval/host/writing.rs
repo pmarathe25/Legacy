@@ -314,6 +314,17 @@ impl CoreHost {
         }
         Ok(tick)
     }
+
+    fn writing_retry_window(&self, owner: &crate::Writing, tick: u64) -> Result<(u64, u64), String> {
+        if let Some(duration) = owner.retry_millis {
+            let now = u64::try_from(self.core.simulated_millis())
+                .map_err(|_| "writing time exhausted")?;
+            Ok((now, now.saturating_add(duration.get())))
+        } else {
+            Ok((tick, tick.saturating_add(8)))
+        }
+    }
+
     /// A person reads only an actual page they currently carry and understand.
     pub fn read_texts_autonomously(
         &mut self,
@@ -449,6 +460,7 @@ impl CoreHost {
             return Ok(CoreWritingResults::default());
         }
         let tick = self.writing_tick()?;
+        let (retry_now, next_retry) = self.writing_retry_window(owner, tick)?;
         let busy = self.writing_busy(blocked);
         let chosen: Vec<_> = owner
             .text_authors
@@ -461,7 +473,7 @@ impl CoreHost {
                     .ok()?];
                 if !author.enabled
                     || author.completed
-                    || author.retry_at > tick
+                    || author.retry_at > retry_now
                     || person.controlled
                     || person.health == 0
                     || person.region.is_none()
@@ -550,7 +562,7 @@ impl CoreHost {
             if let Ok(i) = statuses.binary_search_by_key(&author.person, |row| row.0) {
                 author.completed = statuses[i].1;
                 if !author.completed {
-                    author.retry_at = tick.saturating_add(8);
+                    author.retry_at = next_retry;
                 }
             }
         });
@@ -607,6 +619,7 @@ impl CoreHost {
             return Ok(CoreWritingResults::default());
         }
         let tick = self.writing_tick()?;
+        let (retry_now, next_retry) = self.writing_retry_window(owner, tick)?;
         let busy = self.writing_busy(blocked);
         let knowledge = self
             .knowledge
@@ -634,7 +647,7 @@ impl CoreHost {
                     .binary_search_by_key(&author.person, |row| row.person)
                     .ok()?];
                 if author.completed
-                    || author.retry_at > tick
+                    || author.retry_at > retry_now
                     || person.controlled
                     || person.health == 0
                     || person.region.is_none()
@@ -729,7 +742,7 @@ impl CoreHost {
             if let Ok(i) = statuses.binary_search_by_key(&author.person, |row| row.0) {
                 author.completed = statuses[i].1;
                 if !author.completed {
-                    author.retry_at = tick.saturating_add(8);
+                    author.retry_at = next_retry;
                 }
             }
         });
@@ -788,6 +801,7 @@ impl CoreHost {
             return Ok(CoreWritingPracticeResults::default());
         }
         let tick = self.writing_tick()?;
+        let (retry_now, next_retry) = self.writing_retry_window(owner, tick)?;
         let busy = self.writing_busy(blocked);
         let chosen: Vec<_> = owner
             .practice
@@ -803,7 +817,7 @@ impl CoreHost {
                 let person = &self.core.people[index];
                 policy.enabled
                     && policy.progress < policy.required
-                    && policy.retry_at <= tick
+                    && policy.retry_at <= retry_now
                     && !person.controlled
                     && person.health > 0
                     && person.region.is_some()
@@ -869,7 +883,7 @@ impl CoreHost {
                 if statuses[index].2 {
                     policy.progress += 1;
                 } else {
-                    policy.retry_at = tick.saturating_add(8);
+                    policy.retry_at = next_retry;
                 }
             }
         });

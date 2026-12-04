@@ -381,6 +381,8 @@ struct WritingConfig {
     ink_quantity: u64,
     next_item: u64,
     #[serde(default)]
+    retry_millis: Option<std::num::NonZeroU64>,
+    #[serde(default)]
     surfaces: Vec<WritingSurfaceConfig>,
     #[serde(default)]
     surface_choices: Vec<WritingSurfaceChoiceConfig>,
@@ -2136,6 +2138,7 @@ fn build_scenario(
                 paper_quantity: config.paper_quantity,
                 ink_quantity: config.ink_quantity,
                 next_item: config.next_item,
+                retry_millis: config.retry_millis,
                 surfaces: surfaces.into(),
                 surface_choices: surface_choices.into(),
                 literacy: config.literacy.into(),

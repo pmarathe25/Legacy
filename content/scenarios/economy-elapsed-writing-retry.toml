@@ -1,0 +1,63 @@
+seed = 7
+tick_millis = 37
+decision_period_millis = 83
+stock_capacity = 100
+food_relief_divisor = 20
+
+[rules]
+hunger_rate = { units = 0, per_millis = 1000 }
+meal_threshold = 24
+starvation_threshold = 120
+max_health = 100
+carrying_capacity = 30
+max_work_hunger = 100
+
+[[regions]]
+id = 1
+stock = { paper = 3, ink = 3 }
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+
+[[people]]
+id = 2
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+
+[[people]]
+id = 3
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+
+[writing]
+retry_millis = 146
+paper = "paper"
+ink = "ink"
+page = "written-page"
+paper_quantity = 1
+ink_quantity = 1
+next_item = 1
+literacy = [
+    { person = 1, script = 1, read = true },
+    { person = 2, script = 1, read = true, write = true },
+    { person = 3, script = 1, read = true, write = true },
+]
+practice = [{ person = 1, script = 1, required = 1, enabled = true }]
+authors = [{ person = 2, script = 1, region = 1, food_delta = -7 }]
+text_templates = [{ id = 1, text = "The river is cold." }]
+text_authors = [{ person = 3, script = 1, template = 1, enabled = true }]
+
+[knowledge]
+max_records = 4
+minds = [{ person = 2, records = [{ region = 1, food = 20, observed_at = 0, witness = 2 }] }]

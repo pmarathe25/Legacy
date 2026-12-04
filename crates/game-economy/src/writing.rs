@@ -4,6 +4,7 @@ use game_lot_runtime::Snapshot;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
+use std::num::NonZeroU64;
 use std::sync::Arc;
 
 pub(crate) fn ordered_index<T>(rows: &[T], id: u64, key: impl Fn(&T) -> u64) -> Option<usize> {
@@ -23,6 +24,9 @@ pub struct Writing {
     pub paper_quantity: u64,
     pub ink_quantity: u64,
     pub next_item: u64,
+    /// Use elapsed milliseconds for retry deadlines when configured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_millis: Option<NonZeroU64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub surfaces: Arc<Vec<Surface>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -146,7 +150,7 @@ pub struct Author {
     pub food_delta: i64,
     #[serde(default)]
     pub completed: bool,
-    /// Next boundary at which this person will retry after a failed attempt.
+    /// Earliest reconsideration after a failed attempt, in the owner's clock.
     #[serde(default)]
     pub retry_at: u64,
 }

@@ -14,6 +14,11 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- Writing practice, authored reports, and authored texts can set elapsed
+  retry delays after a failed attempt to use materials. Supplying paper and
+  ink during the delay leaves the retry in place, and each writer can act at
+  their next opportunity. Tests compare different physical quanta, worker
+  counts, partitions, and a checkpoint during the wait.
 - Authored climates model heat, cold, and rain on elapsed exposure dates.
   Core temperature changes gradually, wetness persists, and clothing can
   worsen heat. People can weigh shelter and choose among garments they
