@@ -254,6 +254,10 @@ Food response profiles can set `reserve_portions` across the whole edible
 portions they carry. A profile with `pressure_overrides_reserve` can give from
 its reserve when its own fear or felt obligation reaches its pressure threshold.
 The recipient's actual carrying capacity applies to the food selected.
+Personal choice domain `34` compares an offered gift with idleness and
+available local activities. Its action key is the intended recipient's
+person ID. The preference applies after a person has found a feasible gift
+and before the physical transfer.
 
 Writing retries use `writing.retry_millis` when configured. Hauling can
 use `hauling.elapsed_unit_millis` for a request's review, lifetime, and an

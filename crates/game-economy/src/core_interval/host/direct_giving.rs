@@ -1,5 +1,8 @@
 //! Ordinary chosen food requests and gifts on the personal clock.
 use super::*;
+use game_personal_choice::{Key, rank};
+use std::cmp::Reverse;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -51,6 +54,14 @@ impl CoreHost {
         };
         let mut requested = frame.contacts;
         requested.par_sort_unstable();
+        if self.rank_gifts(&mut frame.plan, occupied)? {
+            frame.actors = frame.plan.actors.clone();
+            frame
+                .actors
+                .par_extend(requested.par_iter().map(|row| row.0));
+            frame.actors.par_sort_unstable();
+            frame.actors.dedup();
+        }
         let mut events: Vec<_> = frame
             .owner
             .requests
@@ -123,5 +134,92 @@ impl CoreHost {
             );
         }
         Ok((frame.actors, events))
+    }
+
+    /// Compare actual gift opportunities with the same local activity choices
+    /// considered by people who have a gift preference.
+    fn rank_gifts(&self, plan: &mut crate::giving::Plan, occupied: &[u64]) -> Result<bool, String> {
+        use personal_choice::GIVE;
+        let Some(profiles) = self
+            .schedule
+            .as_ref()
+            .and_then(|schedule| schedule.personal_choices.as_ref())
+        else {
+            return Ok(false);
+        };
+        let mut donors = plan.actors.clone();
+        donors.dedup();
+        let donors: HashMap<_, _> = donors
+            .par_iter()
+            .filter_map(|giver| {
+                let index = profiles.binary_search_by_key(giver, |row| row.id).ok()?;
+                let profile = &profiles[index];
+                profile
+                    .preferences
+                    .binary_search_by_key(&GIVE, |row| row.domain)
+                    .ok()?;
+                Some((*giver, profile))
+            })
+            .collect();
+        if donors.is_empty() {
+            return Ok(false);
+        }
+        let seed = self.core.seed;
+        let round = self.core.decision_time_key();
+        let domains: HashSet<_> = donors
+            .par_iter()
+            .flat_map_iter(|(_, profile)| {
+                profile
+                    .preferences
+                    .iter()
+                    .filter(|preference| preference.enabled && preference.domain != GIVE)
+                    .map(|preference| preference.domain)
+            })
+            .collect();
+        let alternatives = if domains.is_empty() {
+            Vec::new()
+        } else {
+            self.choice_candidates(occupied, |domain| domains.contains(&domain))?
+        };
+        let mut local: Vec<_> = alternatives
+            .into_par_iter()
+            .filter_map(|intent| {
+                let profile = donors.get(&intent.actor)?;
+                Some((
+                    intent.actor,
+                    Reverse(rank(profile, intent.key, intent.magnitude(), seed, round)?),
+                ))
+            })
+            .collect();
+        local.par_sort_unstable();
+        let mut gifts: Vec<_> = plan
+            .gift_opportunities()
+            .filter_map(|gift| {
+                let profile = donors.get(&gift.giver)?;
+                let key = Key {
+                    domain: GIVE,
+                    action: gift.recipient,
+                };
+                let value = gift.quantity.min(i64::MAX as u64) as i64;
+                let ranked = rank(profile, key, value, seed, round)?;
+                let best_local = local
+                    .get(local.partition_point(|row| row.0 < gift.giver))
+                    .filter(|row| row.0 == gift.giver);
+                best_local.is_none_or(|row| ranked >= row.1.0).then_some((
+                    gift.giver,
+                    Reverse(ranked),
+                    gift.transaction,
+                ))
+            })
+            .collect();
+        gifts.par_sort_unstable();
+        let accepted: HashSet<_> = gifts
+            .par_chunk_by(|a, b| a.0 == b.0)
+            .map(|group| group[0].2)
+            .collect();
+        plan.retain_gift_transactions(|giver, transaction| {
+            !donors.contains_key(&giver) || accepted.contains(&transaction)
+        });
+        Ok(true)
     }
 }

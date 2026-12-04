@@ -2640,7 +2640,7 @@ willing = true
 [[personal_choices]]
 id = 1
 idle = 0
-preferences = [{ domain = 1, enabled = true, bias = 4 }, { domain = 2, enabled = true, bias = 15 }, { domain = 3, enabled = true, bias = 4 }, { domain = 4, enabled = true, bias = 3 }, { domain = 6, enabled = true, bias = 2 }, { domain = 7, enabled = true, bias = -19 }, { domain = 8, enabled = true, bias = 3 }, { domain = 9, enabled = true, bias = -14 }, { domain = 11, enabled = true, bias = 5 }, { domain = 17, enabled = true, bias = 1 }, { domain = 18, enabled = true, bias = 1 }, { domain = 19, enabled = true, bias = 1 }, { domain = 20, enabled = true, bias = 2 }, { domain = 21, enabled = true, bias = -14 }, { domain = 22, enabled = true, bias = -24 }, { domain = 25, enabled = true, bias = 6 }]
+preferences = [{ domain = 1, enabled = true, bias = 4 }, { domain = 2, enabled = true, bias = 15 }, { domain = 3, enabled = true, bias = 4 }, { domain = 4, enabled = true, bias = 3 }, { domain = 5, enabled = true, bias = 34, weight = 0 }, { domain = 6, enabled = true, bias = 2 }, { domain = 7, enabled = true, bias = -19 }, { domain = 8, enabled = true, bias = 3 }, { domain = 9, enabled = true, bias = -14 }, { domain = 11, enabled = true, bias = 5 }, { domain = 17, enabled = true, bias = 1 }, { domain = 18, enabled = true, bias = 1 }, { domain = 19, enabled = true, bias = 1 }, { domain = 20, enabled = true, bias = 2 }, { domain = 21, enabled = true, bias = -14 }, { domain = 22, enabled = true, bias = -24 }, { domain = 25, enabled = true, bias = 6 }]
 
 [[personal_choices]]
 id = 2
@@ -2650,7 +2650,7 @@ preferences = [{ domain = 1, enabled = true, bias = 4 }, { domain = 2, enabled =
 [[personal_choices]]
 id = 3
 idle = 0
-preferences = [{ domain = 1, enabled = true, bias = 4 }, { domain = 2, enabled = true, bias = 15 }, { domain = 3, enabled = true, bias = 4 }, { domain = 4, enabled = true, bias = 5 }, { domain = 6, enabled = true, bias = 8 }, { domain = 7, enabled = true, bias = -17 }, { domain = 8, enabled = true, bias = 3 }, { domain = 9, enabled = true, bias = -12 }, { domain = 11, enabled = true, bias = 5 }, { domain = 13, enabled = true, bias = 8 }, { domain = 17, enabled = true, bias = 1 }, { domain = 18, enabled = true, bias = 1 }, { domain = 19, enabled = true, bias = 1 }, { domain = 20, enabled = true, bias = 2 }, { domain = 21, enabled = true, bias = -16 }, { domain = 22, enabled = true, bias = -26 }]
+preferences = [{ domain = 1, enabled = true, bias = 4 }, { domain = 2, enabled = true, bias = 15 }, { domain = 3, enabled = true, bias = 4 }, { domain = 4, enabled = true, bias = 5 }, { domain = 5, enabled = true, bias = 44, weight = 0 }, { domain = 6, enabled = true, bias = 8 }, { domain = 7, enabled = true, bias = -17 }, { domain = 8, enabled = true, bias = 3 }, { domain = 9, enabled = true, bias = -12 }, { domain = 11, enabled = true, bias = 5 }, { domain = 13, enabled = true, bias = 8 }, { domain = 17, enabled = true, bias = 1 }, { domain = 18, enabled = true, bias = 1 }, { domain = 19, enabled = true, bias = 1 }, { domain = 20, enabled = true, bias = 2 }, { domain = 21, enabled = true, bias = -16 }, { domain = 22, enabled = true, bias = -26 }]
 
 [[personal_choices]]
 id = 4
@@ -2665,7 +2665,7 @@ preferences = [{ domain = 1, enabled = true, bias = 4 }, { domain = 2, enabled =
 [[personal_choices]]
 id = 6
 idle = 0
-preferences = [{ domain = 1, enabled = true, bias = 4 }, { domain = 2, enabled = true, bias = 2 }, { domain = 3, enabled = true, bias = 4 }, { domain = 4, enabled = true, bias = 8 }, { domain = 6, enabled = true, bias = 2 }, { domain = 7, enabled = true, bias = -19 }, { domain = 8, enabled = true, bias = 3 }, { domain = 9, enabled = true, bias = -13 }, { domain = 11, enabled = true, bias = 5 }, { domain = 17, enabled = true, bias = 1 }, { domain = 18, enabled = true, bias = 1 }, { domain = 19, enabled = true, bias = 1 }, { domain = 20, enabled = true, bias = 2 }, { domain = 21, enabled = true, bias = -14 }, { domain = 22, enabled = true, bias = -24 }]
+preferences = [{ domain = 1, enabled = true, bias = 4 }, { domain = 2, enabled = true, bias = 2 }, { domain = 3, enabled = true, bias = 4 }, { domain = 4, enabled = true, bias = 8 }, { domain = 5, enabled = true, bias = 55, weight = 0 }, { domain = 6, enabled = true, bias = 2 }, { domain = 7, enabled = true, bias = -19 }, { domain = 8, enabled = true, bias = 3 }, { domain = 9, enabled = true, bias = -13 }, { domain = 11, enabled = true, bias = 5 }, { domain = 17, enabled = true, bias = 1 }, { domain = 18, enabled = true, bias = 1 }, { domain = 19, enabled = true, bias = 1 }, { domain = 20, enabled = true, bias = 2 }, { domain = 21, enabled = true, bias = -14 }, { domain = 22, enabled = true, bias = -24 }]
 
 [[personal_choices]]
 id = 7
@@ -2762,7 +2762,7 @@ preferences = [{ domain = 1, enabled = true, bias = 4 }, { domain = 2, enabled =
 [[personal_choices]]
 id = 25
 idle = 0
-preferences = [{ domain = 1, enabled = true, bias = 4 }, { domain = 2, enabled = true, bias = 2 }, { domain = 3, enabled = true, bias = 4 }, { domain = 4, enabled = true, bias = 6 }, { domain = 6, enabled = true, bias = 2 }, { domain = 7, enabled = true, bias = -20 }, { domain = 8, enabled = true, bias = 3 }, { domain = 9, enabled = true, bias = -14 }, { domain = 11, enabled = true, bias = 5 }, { domain = 17, enabled = true, bias = 1 }, { domain = 18, enabled = true, bias = 1 }, { domain = 19, enabled = true, bias = 1 }, { domain = 20, enabled = true, bias = 2 }, { domain = 21, enabled = true, bias = -13 }, { domain = 22, enabled = true, bias = -23 }]
+preferences = [{ domain = 1, enabled = true, bias = 4 }, { domain = 2, enabled = true, bias = 2 }, { domain = 3, enabled = true, bias = 4 }, { domain = 4, enabled = true, bias = 6 }, { domain = 6, enabled = true, bias = 2 }, { domain = 7, enabled = true, bias = -20 }, { domain = 8, enabled = true, bias = 3 }, { domain = 9, enabled = true, bias = -14 }, { domain = 11, enabled = true, bias = 5 }, { domain = 17, enabled = true, bias = 1 }, { domain = 18, enabled = true, bias = 1 }, { domain = 19, enabled = true, bias = 1 }, { domain = 20, enabled = true, bias = 2 }, { domain = 21, enabled = true, bias = -13 }, { domain = 22, enabled = true, bias = -23 }, { domain = 34, enabled = true, bias = 7 }]
 
 [[personal_choices]]
 id = 26
@@ -2837,7 +2837,7 @@ preferences = [{ domain = 1, enabled = true, bias = 4 }, { domain = 2, enabled =
 [[personal_choices]]
 id = 40
 idle = 0
-preferences = [{ domain = 1, enabled = true, bias = 4 }, { domain = 2, enabled = true, bias = 2 }, { domain = 3, enabled = true, bias = 4 }, { domain = 4, enabled = true, bias = 7 }, { domain = 6, enabled = true, bias = 2 }, { domain = 7, enabled = true, bias = -20 }, { domain = 8, enabled = true, bias = 3 }, { domain = 9, enabled = true, bias = -15 }, { domain = 11, enabled = true, bias = 5 }, { domain = 17, enabled = true, bias = 1 }, { domain = 18, enabled = true, bias = 1 }, { domain = 19, enabled = true, bias = 1 }, { domain = 20, enabled = true, bias = 2 }, { domain = 21, enabled = true, bias = -13 }, { domain = 22, enabled = true, bias = -23 }]
+preferences = [{ domain = 1, enabled = true, bias = 4 }, { domain = 2, enabled = true, bias = 2 }, { domain = 3, enabled = true, bias = 4 }, { domain = 4, enabled = true, bias = 7 }, { domain = 6, enabled = true, bias = 2 }, { domain = 7, enabled = true, bias = -20 }, { domain = 8, enabled = true, bias = 3 }, { domain = 9, enabled = true, bias = -15 }, { domain = 11, enabled = true, bias = 5 }, { domain = 17, enabled = true, bias = 1 }, { domain = 18, enabled = true, bias = 1 }, { domain = 19, enabled = true, bias = 1 }, { domain = 20, enabled = true, bias = 2 }, { domain = 21, enabled = true, bias = -13 }, { domain = 22, enabled = true, bias = -23 }, { domain = 34, enabled = true, bias = 18 }]
 
 [[personal_choices]]
 id = 41

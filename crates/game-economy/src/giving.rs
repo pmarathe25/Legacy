@@ -692,6 +692,13 @@ pub struct Plan {
     records: Vec<(u64, u64, u64, u32, u64)>,
     work_gifts: Vec<(u64, u64, u64, u64)>,
 }
+
+pub(crate) struct GiftOpportunity {
+    pub transaction: u64,
+    pub giver: u64,
+    pub recipient: u64,
+    pub quantity: u64,
+}
 pub struct Context<'a> {
     pub owner: Option<&'a Giving>,
     pub missions: Option<&'a game_economy_expeditions::Missions>,
@@ -1267,6 +1274,23 @@ impl Context<'_> {
     }
 }
 impl Plan {
+    pub(crate) fn gift_opportunities(&self) -> impl ParallelIterator<Item = GiftOpportunity> + '_ {
+        self.records.par_iter().map(|&(transaction, giver, recipient, _, quantity)| {
+            GiftOpportunity { transaction, giver, recipient, quantity }
+        })
+    }
+
+    pub(crate) fn retain_gift_transactions(&mut self, allow: impl Fn(u64, u64) -> bool + Sync) {
+        self.records = std::mem::take(&mut self.records)
+            .into_par_iter().filter(|row| allow(row.1, row.0)).collect();
+        let retained: HashSet<_> = self.records.par_iter().map(|row| row.0).collect();
+        self.actions = std::mem::take(&mut self.actions)
+            .into_par_iter().filter(|transaction| retained.contains(&transaction.id)).collect();
+        self.work_gifts = std::mem::take(&mut self.work_gifts)
+            .into_par_iter().filter(|row| retained.contains(&row.0)).collect();
+        self.actors = self.records.par_iter().map(|row| row.1).collect();
+    }
+
     pub(crate) fn completed_work_gifts(&self, events: &Events) -> Vec<(u64, u64, u64)> {
         let accepted: HashSet<_> = events
             .physical_actions

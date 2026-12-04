@@ -36,6 +36,7 @@ pub(super) const AMEND_FIELD: u32 = 30;
 pub(super) const WALK_TO_STOCK: u32 = 31;
 pub(super) const WALK_TO_STORE: u32 = 32;
 pub(super) const SEEK_FOOD: u32 = 33;
+pub(super) const GIVE: u32 = 34;
 
 #[derive(Default)]
 pub(super) struct OrdinaryWorkReview {
