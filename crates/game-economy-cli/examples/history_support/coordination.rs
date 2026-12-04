@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Default)]
 pub(super) struct History {
     people: BTreeMap<u64, Series>,
+    networks: super::networks::Networks,
 }
 
 #[derive(Clone, Copy)]
@@ -78,11 +79,20 @@ impl History {
         evidence: Evidence,
     ) {
         if person != 0 && collaborator != 0 && person != collaborator {
+            self.networks.record(person, collaborator);
             self.people
                 .entry(person)
                 .or_insert_with(|| Series::new(year))
                 .observe(collaborator, year, evidence);
         }
+    }
+
+    pub(super) fn close_year(&mut self, year: u64) {
+        self.networks.close_year(year);
+    }
+
+    pub(super) fn networks(&self) -> Vec<Value> {
+        self.networks.summary()
     }
 
     pub(super) fn summary(&self) -> Vec<Value> {

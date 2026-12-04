@@ -119,6 +119,7 @@ impl Chronicle {
             .pointer("/agreements/contracts")
             .and_then(Value::as_array)
         else {
+            self.coordination.close_year(year);
             return;
         };
         let mut now_active = BTreeMap::new();
@@ -174,6 +175,7 @@ impl Chronicle {
         }
         self.previous_delivered = observed;
         self.active_ties = now_active;
+        self.coordination.close_year(year);
     }
 
     pub(super) fn observe(&mut self, event: &Value, year: u64, focus: Option<u64>) {
@@ -501,6 +503,7 @@ impl Chronicle {
             "crew_turnover": crew_turnover::transitions(&self.crews),
             "counts": self.counts,
             "coordination_patterns": self.coordination.summary(),
+            "cooperation_networks": self.coordination.networks(),
             "recent_mechanical_findings": self.mechanical_findings,
             "lexicon": self.lexicon.summary(),
             "named_inherited_traits": self.inherited_traits.summary(),
@@ -826,6 +829,20 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
 }
 
 pub(super) fn write_world(text: &mut String, chronicle: &Value) {
+    if let Some(rows) = chronicle["cooperation_networks"].as_array().filter(|rows| !rows.is_empty()) {
+        text.push_str("## Networks of recurring cooperation\n\n");
+        for row in rows {
+            let people = row["people"].as_array().into_iter().flatten()
+                .filter_map(Value::as_u64).map(|id| id.to_string()).collect::<Vec<_>>().join(", ");
+            writeln!(text,
+                "- People {people} were connected by recurring crew work, deliveries, or gifts from year {} through year {}. The final observed year had {} recurring links.",
+                row["first_year"], row["last_year"], row["latest_recurring_links"]).unwrap();
+            if row["observed_through_latest_year"] == false {
+                text.push_str("  That group no longer appears in the latest complete year.\n");
+            }
+        }
+        text.push('\n');
+    }
     if let Some(patterns) = chronicle["coordination_patterns"].as_array().filter(|rows| !rows.is_empty()) {
         text.push_str("## Recurring cooperation\n\n");
         for row in patterns {
@@ -1152,6 +1169,28 @@ mod tests {
         let mut narrative = String::new();
         write_person(&mut narrative, &json!(selected), |time| time.to_string());
         assert!(narrative.contains("departures to look for food from region 6 toward region 7"));
+    }
+
+    #[test]
+    fn complete_archive_years_connect_distinct_kinds_of_real_cooperation() {
+        let mut history = Chronicle::default();
+        for year in 1..=2 {
+            history.observe(&json!({
+                "kind": "crew_starts",
+                "events": [{"lead": 1, "helper": 2, "job": year, "recipe": 1}],
+            }), year, None);
+            history.observe(&json!({
+                "kind": "elapsed_direct_giving",
+                "events": [{"kind": "gift", "gift": {"giver": 3, "recipient": 2, "good": 2, "quantity": 10}}],
+            }), year, None);
+            history.snapshot(&json!({}), year, false);
+        }
+        assert_eq!(history.summary()["cooperation_networks"][0]["people"], json!([1, 2, 3]));
+        history.snapshot(&json!({}), 3, false);
+        let mut narrative = String::new();
+        write_world(&mut narrative, &history.summary());
+        assert!(narrative.contains("People 1, 2, 3 were connected by recurring crew work, deliveries, or gifts from year 1 through year 2."));
+        assert!(narrative.contains("That group no longer appears in the latest complete year."));
     }
 
     #[test]

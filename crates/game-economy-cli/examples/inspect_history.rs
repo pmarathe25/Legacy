@@ -8,6 +8,8 @@ use std::path::Path;
 mod chronicle;
 #[path = "history_support/coordination.rs"]
 mod coordination;
+#[path = "history_support/networks.rs"]
+mod networks;
 #[path = "history_support/cultivars.rs"]
 mod cultivars;
 #[path = "history_support/lexicon.rs"]

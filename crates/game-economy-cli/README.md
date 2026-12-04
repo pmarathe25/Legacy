@@ -101,6 +101,11 @@ shorter runs and more frequent checkpoints. The inspector accepts
 `--narrative`, it returns structured JSON. Pass `--through-year YEAR` to
 report through a complete annual snapshot while the archive is still growing.
 
+The summary reports groups linked by accepted crew work, deliveries, or gifts
+repeated in consecutive complete years. It gives each observed membership
+its first and last years and reports whether that group still appears in the
+latest complete year.
+
 ## Content and implementation
 
 Scenario TOML files live in `content/scenarios`. Object and recipe content
