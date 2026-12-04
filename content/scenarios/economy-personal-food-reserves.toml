@@ -1,0 +1,70 @@
+seed = 39
+tick_millis = 37
+decision_period_millis = 83
+stock_capacity = 100
+food_relief_divisor = 1
+
+[rules]
+hunger_rate = { units = 0, per_millis = 1000 }
+meal_threshold = 24
+starvation_threshold = 120
+max_health = 100
+max_work_hunger = 100
+carrying_capacity = 30
+
+[knowledge]
+max_records = 4
+minds = []
+
+[[regions]]
+id = 1
+stock = { barley = 50 }
+
+[[regions]]
+id = 2
+stock = {}
+
+[[routes]]
+source = 1
+destination = 2
+ticks = 1
+
+[[routes]]
+source = 2
+destination = 1
+ticks = 1
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 60
+willing_to_work = false
+seek_meals = true
+goods = { barley = 10 }
+
+[[people]]
+id = 2
+region = 1
+health = 100
+hunger = 60
+willing_to_work = false
+seek_meals = true
+goods = { barley = 10 }
+
+[[personal_choices]]
+id = 1
+idle = 0
+preferences = [{ domain = 7, enabled = true, bias = -18 }, { domain = 9, enabled = true, bias = -12 }]
+
+[[personal_choices]]
+id = 2
+idle = 0
+preferences = [{ domain = 7, enabled = true, bias = -18 }, { domain = 9, enabled = true, bias = -12, weight = 3000 }]
+
+[food_search]
+min_hunger = 10
+min_report_food = 1
+max_report_age_millis = 1000
+retry_millis = 1000
+people = []

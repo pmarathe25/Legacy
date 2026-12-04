@@ -19,6 +19,29 @@ pub struct Opportunity {
     pub quantity: u64,
 }
 
+/// Count whole portions the person can use from their current cargo.
+pub fn carried_portions(
+    view: &View,
+    goods: &[Good],
+    person: u64,
+    accepts: impl Fn(u32) -> bool,
+) -> u64 {
+    view.container(Place::Person(person))
+        .into_iter()
+        .flat_map(|holder| &holder.goods)
+        .filter_map(|stock| {
+            let index = goods
+                .binary_search_by_key(&stock.good, |good| good.id)
+                .ok()?;
+            let food = goods[index].food.as_ref()?;
+            if !accepts(stock.good) {
+                return None;
+            }
+            stock.quantity.checked_div(food.portion)
+        })
+        .fold(0, u64::saturating_add)
+}
+
 /// Enumerate available regional food without deciding that a person wants it.
 /// `consider` applies only that person's own claim-related inclinations.
 pub fn opportunities_now(

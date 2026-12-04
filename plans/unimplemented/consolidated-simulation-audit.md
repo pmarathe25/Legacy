@@ -20,6 +20,10 @@ to track rates, deadlines, and behavior under different advance sizes. The
   carry. A named inherited trait can change physical tolerance. The archive
   dates thermal injuries, and the composed tests cover worker count,
   physical settlement size, saved moisture, and coincident boundaries.
+- Local food pickup weighs the meal portions a person can already eat from
+  their belongings. A composed scenario gives two hungry people identical
+  food and access. One eats and the other chooses to build a reserve. Both
+  choices survive changes to elapsed advances, worker counts, and save/load.
 - Personal meetings, language, signals, written explanations, and recipe
   lessons can share an elapsed encounter opportunity. History records the
   actual times. Irregular advances, save/reload, and different settlement

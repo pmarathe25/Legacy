@@ -1622,22 +1622,39 @@ impl CoreHost {
             if !needs_provision {
                 return Ok(Vec::new());
             }
-            Ok(game_economy_person::provision::opportunities_now(
+            let view = view.as_ref().expect("food pickup view");
+            let goods = self.core.physical.goods();
+            let profiles = self
+                .schedule
+                .as_ref()
+                .and_then(|schedule| schedule.personal_choices.as_deref())
+                .expect("food pickup profiles");
+            let opportunities = game_economy_person::provision::opportunities_now(
                 &self.core.people,
-                self.core.physical.goods(),
-                view.as_ref().expect("food pickup view"),
+                goods,
+                view,
                 regional,
                 |person, region, good| {
                     claims
                         .as_ref()
                         .map_or(Some(0), |index| index.food_access(person, region, good))
                 },
-            )?
-            .into_par_iter()
-            .map(|opportunity| {
-                let person = index_by_person(&self.core.people, opportunity.person, |p| p.id)
+            )?;
+            Ok(opportunities
+            .par_chunk_by(|a, b| a.person == b.person)
+            .flat_map_iter(|options| {
+                let id = options[0].person;
+                let person = index_by_person(&self.core.people, id, |p| p.id)
                     .expect("known person");
-                CoreChoiceIntent {
+                let profile = index_by_person(profiles, id, |p| p.id).map(|index| &profiles[index]);
+                let accepts = |good| {
+                    let key = Key { domain: MEAL, action: u64::from(good) };
+                    profile.is_none_or(|profile| game_personal_choice::score(profile, key, 0).is_some())
+                };
+                let portions = game_economy_person::provision::carried_portions(view, goods, id, accepts);
+                // Another portion is worth less when this person already has usable meals.
+                let value = u64::from(self.core.people[person].hunger) / portions.saturating_add(1);
+                options.iter().map(move |opportunity| CoreChoiceIntent {
                     fatigue_value: None,
                     barrier: None,
                     written_form: None,
@@ -1667,10 +1684,10 @@ impl CoreHost {
                     work: None,
                     experiment: None,
                     experiment_value: None,
-                    meal_value: Some(i64::from(self.core.people[person].hunger)),
+                    meal_value: Some(value as i64),
                     tool_damage: None,
                     health_value: None,
-                }
+                })
             })
             .collect())
         };
