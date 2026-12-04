@@ -336,6 +336,7 @@ impl Chronicle {
                 | "farm_review"
                 | "personal_practices"
                 | "elapsed_work_terms"
+                | "elapsed_direct_giving"
                 | "agreement_expiry"
                 | "promise_transfers"
                 | "promise_declines"
@@ -532,6 +533,15 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
             actor: Some(row["person"].as_u64()?),
             other: None,
         });
+    }
+    if kind == "elapsed_direct_giving" {
+        let (label, actor, other) = match row["kind"].as_str()? {
+            "asked" => ("personal requests for food", &row["request"]["requester"], &row["request"]["target"]),
+            "expired" => ("food requests that expired", &row["request"]["requester"], &row["request"]["target"]),
+            "gift" => ("accepted gifts", &row["gift"]["giver"], &row["gift"]["recipient"]),
+            _ => return None,
+        };
+        return Some(Receipt { label, actor: actor.as_u64(), other: other.as_u64() });
     }
     if kind == "elapsed_work_terms" {
         let (label, actor, other) = match row["kind"].as_str()? {

@@ -71,6 +71,7 @@ pub use host::{CoreFaunaTransitions, CoreTacticalResult, EncounterClock};
 pub use host::FarmReview;
 pub use host::{AidGift, AidGiftObservation, AidTransition};
 pub use host::WorkTermsTransition;
+pub use host::DirectGivingEvent;
 pub use host::{ExpeditionEvent, ExpeditionEventKind, ExpeditionItinerary, ExpeditionStage};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,6 +191,7 @@ pub struct CoreDeadline {
     pub agreement_expiry: bool,
     pub work_request_expiry: bool,
     pub hauling_request_expiry: bool,
+    pub food_request_expiry: bool,
     pub pastime: bool,
 }
 /// Travelers published at a partial-interval offset.
@@ -533,6 +535,7 @@ impl CoreInterval {
             agreement_expiry: false,
             work_request_expiry: false,
             hauling_request_expiry: false,
+            food_request_expiry: false,
             pastime: false,
             food_health: food_health == Some(after),
         })

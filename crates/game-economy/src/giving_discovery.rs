@@ -179,13 +179,9 @@ pub fn prepare(owner: &mut Giving, context: Context<'_>) -> Result<Vec<u64>, Str
             Ok((
                 row.0,
                 row.4,
-                context
-                    .tick
-                    .checked_add(row.5)
+                owner.request_deadline(context.tick, row.5)
                     .ok_or("food request review overflow")?,
-                context
-                    .tick
-                    .checked_add(row.6)
+                owner.request_deadline(context.tick, row.6)
                     .ok_or("food request expiry overflow")?,
             ))
         })
@@ -206,5 +202,8 @@ pub fn prepare(owner: &mut Giving, context: Context<'_>) -> Result<Vec<u64>, Str
             target: row.1,
             expires_at: row.3,
         }));
+    if !updates.is_empty() {
+        owner.normalize_food_requests();
+    }
     Ok(updates.into_par_iter().map(|row| row.0).collect())
 }

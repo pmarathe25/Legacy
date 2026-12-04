@@ -28,6 +28,8 @@ pub struct Policy {
 #[serde(deny_unknown_fields)]
 pub struct Giving {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elapsed_giving_unit_millis: Option<std::num::NonZeroU64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub elapsed_aid_unit_millis: Option<std::num::NonZeroU64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub elapsed_work_unit_millis: Option<std::num::NonZeroU64>,
@@ -178,6 +180,7 @@ impl Giving {
         drop(phase);
         Self {
             practices: None,
+            elapsed_giving_unit_millis: self.elapsed_giving_unit_millis,
             elapsed_aid_unit_millis: self.elapsed_aid_unit_millis,
             elapsed_work_unit_millis: self.elapsed_work_unit_millis,
             inherit_births: self.inherit_births,
@@ -204,6 +207,7 @@ impl Giving {
         elapsed_millis: u128,
     ) -> Result<(), String> {
         crate::giving_discovery::validate(&self.acquaintance_asking, people)?;
+        let giving_now = self.giving_clock(now, elapsed_millis)?;
         let goods: HashSet<_> = catalog.iter().map(|g| g.id).collect();
         let food: HashSet<_> = catalog
             .iter()
@@ -260,7 +264,7 @@ impl Giving {
                     || p.last_helper
                         .is_some_and(|id| id == p.person || !people.contains(&id))
                     || p.last_help_at
-                        .is_some_and(|at| at > now || p.last_helper.is_none())
+                        .is_some_and(|at| at > giving_now || p.last_helper.is_none())
                     || p.ask_helper
                         .as_ref()
                         .is_some_and(|a| a.retry_ticks == 0 || a.request_lifetime == 0)
@@ -317,7 +321,60 @@ impl Giving {
         }
         Ok(())
     }
-    /// Requests are personal communications, not obligations or guaranteed deliveries.
+    pub(crate) fn giving_clock(&self, tick: u64, now: u128) -> Result<u64, String> {
+        if self.elapsed_giving_unit_millis.is_some() {
+            u64::try_from(now).map_err(|_| "giving time exhausted".into())
+        } else {
+            Ok(tick)
+        }
+    }
+
+    pub(crate) fn request_deadline(&self, now: u64, duration: u64) -> Option<u64> {
+        let unit = self.elapsed_giving_unit_millis.map_or(1, std::num::NonZeroU64::get);
+        duration.checked_mul(unit).and_then(|duration| now.checked_add(duration))
+    }
+
+    fn expired(&self, request: &Request, now: u64) -> bool {
+        request.expires_at < now || (self.elapsed_giving_unit_millis.is_some() && request.expires_at == now)
+    }
+
+    pub(crate) fn normalize_food_requests(&mut self) {
+        if self.elapsed_giving_unit_millis.is_some() {
+            self.requests.par_sort_unstable_by_key(|request| (request.expires_at, request.requester));
+        }
+    }
+
+    pub(crate) fn next_elapsed_food_request_expiry(&self) -> Option<u64> {
+        self.elapsed_giving_unit_millis?;
+        self.requests.first().map(|request| request.expires_at)
+    }
+
+    pub(crate) fn expire_requests(&mut self, now: u64) -> Vec<Request> {
+        let expired: Vec<_> = if self.elapsed_giving_unit_millis.is_some() {
+            let due = self.requests.partition_point(|row| row.expires_at <= now);
+            self.requests.drain(..due).collect()
+        } else {
+            if self.requests.par_iter().all(|row| !self.expired(row, now)) {
+                return Vec::new();
+            }
+            let requests = std::mem::take(&mut self.requests);
+            let (active, expired) = requests.into_par_iter().partition(|row| !self.expired(row, now));
+            self.requests = active;
+            expired
+        };
+        if expired.is_empty() {
+            return expired;
+        }
+        let expired_people: HashSet<_> = expired.par_iter().map(|row| row.requester).collect();
+        self.asking.par_iter_mut().for_each(|p| {
+            if expired_people.contains(&p.person) {
+                p.next_target = (p.next_target + 1) % (p.alternatives.len() + 1);
+            }
+        });
+        expired
+    }
+
+    /// Requests describe the speaker's wishes and leave the response to the recipient.
     pub fn ask(
         &mut self,
         people: &[Person],
@@ -334,24 +391,9 @@ impl Giving {
             Option<&game_economy_local_transport::walking::Walking>,
         ),
     ) -> Result<Vec<u64>, String> {
-        let mut expired: Vec<_> = self
-            .requests
-            .par_iter()
-            .filter(|r| r.expires_at < tick)
-            .map(|r| r.requester)
-            .collect();
-        expired.par_sort_unstable();
-        self.asking.par_iter_mut().for_each(|p| {
-            if expired.binary_search(&p.person).is_ok() {
-                p.next_target = (p.next_target + 1) % (p.alternatives.len() + 1);
-            }
-        });
-        self.requests = self
-            .requests
-            .par_iter()
-            .filter(|r| r.expires_at >= tick)
-            .cloned()
-            .collect();
+        if self.elapsed_giving_unit_millis.is_none() {
+            self.expire_requests(tick);
+        }
         let mut pending: Vec<_> = self.requests.par_iter().map(|r| r.requester).collect();
         pending.par_sort_unstable();
         let food: HashSet<_> = goods
@@ -418,9 +460,9 @@ impl Giving {
                 Ok((
                     person,
                     target,
-                    tick.checked_add(retry)
+                    self.request_deadline(tick, retry)
                         .ok_or("food request review overflow")?,
-                    tick.checked_add(lifetime)
+                    self.request_deadline(tick, lifetime)
                         .ok_or("food request expiry overflow")?,
                     target_index,
                 ))
@@ -490,9 +532,9 @@ impl Giving {
                 Ok((
                     person,
                     target,
-                    tick.checked_add(retry)
+                    self.request_deadline(tick, retry)
                         .ok_or("food request review overflow")?,
-                    tick.checked_add(lifetime)
+                    self.request_deadline(tick, lifetime)
                         .ok_or("food request expiry overflow")?,
                 ))
             })
@@ -584,6 +626,9 @@ impl Giving {
             }));
         self.requests
             .par_extend(practice_requests.par_iter().cloned());
+        if !updates.is_empty() || !helper_updates.is_empty() || !practice_requests.is_empty() {
+            self.normalize_food_requests();
+        }
         Ok(updates
             .into_par_iter()
             .map(|r| r.0)
@@ -599,6 +644,7 @@ fn detach<T: Clone + Send + Sync>(rows: &mut Arc<Vec<T>>) -> &mut Vec<T> {
     }
     Arc::get_mut(rows).expect("exclusive giving generation")
 }
+#[derive(Default)]
 pub struct Plan {
     pub actors: Vec<u64>,
     pub actions: Vec<Transaction>,
@@ -680,11 +726,12 @@ impl Context<'_> {
             .collect();
         learners.par_sort_unstable();
         let policies = self.owner.map_or(&[][..], |o| o.policies.as_slice());
+        let live_request = |request: &Request| self.owner.is_some_and(|owner| !owner.expired(request, self.tick));
         let mut requests: Vec<_> = self
             .owner
             .map_or(&[][..], |o| o.requests.as_slice())
             .par_iter()
-            .filter(|r| r.expires_at >= self.tick)
+            .filter(|r| live_request(r))
             .map(|r| (r.requester, r.target))
             .collect();
         if requests.par_windows(2).any(|pair| pair[0] > pair[1]) {
@@ -757,7 +804,7 @@ impl Context<'_> {
             .map_or(&[][..], |o| o.requests.as_slice())
             .par_iter()
             .filter_map(|request| {
-                if request.expires_at < self.tick {
+                if !live_request(request) {
                     return None;
                 }
                 let policy = responses
@@ -854,7 +901,7 @@ impl Context<'_> {
                 .map_or(&[][..], |o| o.requests.as_slice())
                 .par_iter()
                 .filter_map(|request| {
-                    if request.expires_at < self.tick
+                    if !live_request(request)
                         || occupied.binary_search(&request.target).is_ok()
                     {
                         return None;

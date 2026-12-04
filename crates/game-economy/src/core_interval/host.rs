@@ -17,6 +17,7 @@ mod conflict;
 mod construction;
 mod construction_storage;
 mod dependent_care;
+mod direct_giving;
 mod dreams;
 mod expedition_invitations;
 mod expedition_supply;
@@ -85,6 +86,7 @@ pub use game_economy_expeditions::elapsed::{
     Stage as ExpeditionStage,
 };
 pub use giving::CorePracticeWorkEvidence;
+pub use direct_giving::DirectGivingEvent;
 pub use work_practices::WorkTermsTransition;
 pub use hauling::CoreHaulingResults;
 pub use local_transport::{CoreLocalTransportResults, NearbyStore};
@@ -655,7 +657,7 @@ impl CoreHost {
             mut knowledge,
             health,
             medical,
-            giving,
+            mut giving,
             practice_work_asks,
             practice_work_evidence,
             skills,
@@ -948,7 +950,8 @@ impl CoreHost {
         if let Some(owner) = &skills {
             owner.validate(&core)?;
         }
-        if let Some(owner) = &giving {
+        if let Some(owner) = &mut giving {
+            owner.normalize_food_requests();
             let people: HashSet<_> = core.people.par_iter().map(|person| person.id).collect();
             owner.validate(
                 &people,
@@ -1929,6 +1932,7 @@ impl CoreHost {
         let agreement_expiry = self.next_agreement_expiry();
         let work_request_expiry = self.next_work_request_expiry();
         let hauling_request_expiry = self.next_hauling_request_expiry();
+        let food_request_expiry = self.next_elapsed_food_request_expiry();
         let pastime = self.next_pastime_finish();
         let first = [
             recovery,
@@ -1954,6 +1958,7 @@ impl CoreHost {
             agreement_expiry,
             work_request_expiry,
             hauling_request_expiry,
+            food_request_expiry,
             pastime,
         ]
         .into_iter()
@@ -1991,6 +1996,7 @@ impl CoreHost {
                     agreement_expiry: agreement_expiry == Some(after_millis),
                     work_request_expiry: work_request_expiry == Some(after_millis),
                     hauling_request_expiry: hauling_request_expiry == Some(after_millis),
+                    food_request_expiry: food_request_expiry == Some(after_millis),
                     pastime: pastime == Some(after_millis),
                     recovery: recovery == Some(after_millis),
                     exposure: exposure == Some(after_millis),
@@ -2019,6 +2025,7 @@ impl CoreHost {
                 deadline.agreement_expiry = agreement_expiry == Some(after_millis);
                 deadline.work_request_expiry = work_request_expiry == Some(after_millis);
                 deadline.hauling_request_expiry = hauling_request_expiry == Some(after_millis);
+                deadline.food_request_expiry = food_request_expiry == Some(after_millis);
                 deadline.pastime = pastime == Some(after_millis);
             }
         }

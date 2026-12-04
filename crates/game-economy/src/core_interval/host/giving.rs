@@ -84,6 +84,33 @@ impl CoreHost {
         let Some(owner) = &self.giving else {
             return Ok(None);
         };
+        if owner.elapsed_giving_unit_millis.is_some() {
+            let legacy_practices = owner.practices.as_ref().is_some_and(|practices| {
+                owner.elapsed_aid_unit_millis.is_none()
+                    || (owner.elapsed_work_unit_millis.is_none()
+                        && practices.minds.par_iter().any(|mind| mind.work.is_some()))
+            });
+            return Ok(legacy_practices.then(|| GivingFrame {
+                owner: owner.clone(), plan: crate::giving::Plan::default(), actors: Vec::new(), contacts: Vec::new(),
+            }));
+        }
+        let tick = self.core.physical.tick().checked_add(1).ok_or("tick overflow")?;
+        self.plan_giving_at(external, occupied, dependents, medical, base, (tick, tick))
+    }
+
+    pub(super) fn plan_giving_at(
+        &self,
+        external: &[u64],
+        occupied: &[u64],
+        dependents: &[u64],
+        medical: Option<&crate::medical::Plan>,
+        base: u64,
+        (tick, now): (u64, u64),
+    ) -> Result<Option<GivingFrame>, String> {
+        let Some(owner) = &self.giving else {
+            return Ok(None);
+        };
+        let with_elapsed_giving = owner.elapsed_giving_unit_millis.is_some();
         let mut owner = owner.clone();
         let rest = self.blocked_with_rest(occupied);
         let mut busy = rest.as_deref().unwrap_or(occupied).to_vec();
@@ -106,12 +133,6 @@ impl CoreHost {
             })
             .collect();
         let mut asking_busy = game_economy_work::exclude_sorted(&busy, &free_children);
-        let tick = self
-            .core
-            .physical
-            .tick()
-            .checked_add(1)
-            .ok_or("tick overflow")?;
         let view = self.core.physical.view(tick)?;
         let locations = game_economy_person::travel::Colocation::new(self.core.travel.as_ref());
         let communication = game_economy_confinement::Communication {
@@ -135,9 +156,9 @@ impl CoreHost {
                 &self.core.people,
                 self.core.physical.goods(),
                 &view,
-                (&asking_busy, practices.as_ref(), &communication),
-                tick,
-                (&locations, None),
+                (&asking_busy, practices.as_ref().filter(|_| !with_elapsed_giving), &communication),
+                now,
+                (&locations, if with_elapsed_giving { self.walking() } else { None }),
             )?
         };
         owner.practices = practices;
@@ -161,7 +182,7 @@ impl CoreHost {
                 walking: self.walking(),
                 communication: &communication,
                 seed: self.core.seed,
-                tick,
+                tick: now,
             },
         )?;
         actors.par_extend(discovered.into_par_iter());
@@ -197,7 +218,7 @@ impl CoreHost {
             communication: &communication,
             manual: None,
             signal_gifts: &signal_gifts,
-            tick,
+            tick: now,
             seed: self.core.seed,
             locations: &locations,
             walking: self.walking(),
@@ -227,7 +248,8 @@ impl CoreHost {
             return Ok(Vec::new());
         };
         if opening.elapsed_aid_unit_millis.is_some()
-            && practices.minds.par_iter().all(|mind| mind.work.is_none())
+            && (opening.elapsed_work_unit_millis.is_some()
+                || practices.minds.par_iter().all(|mind| mind.work.is_none()))
         {
             return Ok(Vec::new());
         }

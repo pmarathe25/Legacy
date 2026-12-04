@@ -236,7 +236,19 @@ an elapsed review and lifetime. Each asker's `interval` sets how often a
 scheduled personal round can consider making a request. The `lifetime`
 starts when the request is posted and expiry has its own elapsed deadline,
 even without further contact. A person can choose to respond during that
-window. Personalized work practice terms still have their older clock.
+window. `giving.elapsed_work_unit_millis` also puts review, engagement
+retention, and expectations about completed work on elapsed time. The
+remembered request expires on the elapsed work request clock.
+
+`giving.elapsed_giving_unit_millis` uses a fixed duration unit for ordinary
+food requests. Requests expire even in between personal decisions. The
+requester can reconsider whom to ask next, and the prospective giver decides
+with their own preferences and available possessions. Accepted gifts record
+the actual elapsed date for later learning.
+
+Writing retries use `writing.retry_millis` when configured. Hauling can
+use `hauling.elapsed_unit_millis` for a request's review, lifetime, and an
+empty carrier's return delay.
 
 An elapsed environment can set `exposure_period_millis` to schedule personal
 hazard damage and shelter rotation at fixed simulated times. The host uses

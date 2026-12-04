@@ -113,6 +113,10 @@ to track rates, deadlines, and behavior under different advance sizes. The
   completions and transfers. Elapsed requests connect chosen work to the
   relevant terms. The proposer can reconsider giving after the work and
   the worker can interpret what they actually received.
+- Ordinary food requests can expire between personal choices, including
+  when a prospective giver lacks supplies. Requesters can choose another
+  acquaintance at a later review. The direct giving test records requests,
+  expiry, accepted transfers, and the recipient's remembered helper.
 - A worker compares the requests they can respond to at their own location.
   Hunger can increase or decrease the appeal of work for different people.
   The same physical capability requirements apply to requested and

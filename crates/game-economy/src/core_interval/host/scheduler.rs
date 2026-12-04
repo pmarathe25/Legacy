@@ -721,6 +721,10 @@ pub enum CoreRunEvent {
         at_millis: u128,
         events: Vec<super::WorkTermsTransition>,
     },
+    ElapsedDirectGiving {
+        at_millis: u128,
+        events: Vec<super::DirectGivingEvent>,
+    },
     Arrivals(CoreArrivals),
     Deferred(Vec<u64>),
     Work(game_lot_runtime::EarlyWorkEvents),
@@ -1043,7 +1047,9 @@ impl CoreHost {
         }
     }
     fn after_provision(&self, meal_people: Vec<u64>) -> DecisionPhase {
-        if self.social.is_some() || self.health.is_some() || self.tracks_elapsed_aid() || self.elapsed_work_unit().is_some() {
+        if self.social.is_some() || self.health.is_some() || self.tracks_elapsed_aid() || self.elapsed_work_unit().is_some()
+            || self.has_elapsed_direct_giving()
+        {
             DecisionPhase::Social { meal_people }
         } else {
             self.after_food(meal_people)
@@ -1461,6 +1467,13 @@ impl CoreHost {
                     }
                     handled = true;
                 }
+                if deadline.food_request_expiry {
+                    let events = self.expire_elapsed_food_requests();
+                    if !events.is_empty() {
+                        run.events.push(CoreRunEvent::ElapsedDirectGiving { at_millis: self.core.simulated_millis(), events });
+                    }
+                    handled = true;
+                }
                 if deadline.pastime && run.record_pastimes(self.settle_pastimes(external_blocked)) {
                     handled = true;
                     rest_dirty = true;
@@ -1794,7 +1807,10 @@ impl CoreHost {
                         }
                         let (actors, events) = attempt!('run, self.review_elapsed_work_practices(&busy));
                         if !actors.is_empty() {
-                            meal_people.par_extend(actors);
+                            meal_people.par_extend(actors.par_iter().copied());
+                            busy.par_extend(actors);
+                            busy.par_sort_unstable();
+                            busy.dedup();
                             meal_people.par_sort_unstable();
                             meal_people.dedup();
                         }
@@ -1803,6 +1819,15 @@ impl CoreHost {
                                 at_millis: self.core.simulated_millis(),
                                 events,
                             });
+                        }
+                        let (actors, events) = attempt!('run, self.review_elapsed_giving(&busy));
+                        if !actors.is_empty() {
+                            meal_people.par_extend(actors);
+                            meal_people.par_sort_unstable();
+                            meal_people.dedup();
+                        }
+                        if !events.is_empty() {
+                            run.events.push(CoreRunEvent::ElapsedDirectGiving { at_millis: self.core.simulated_millis(), events });
                         }
                         let next = self.after_food(meal_people);
                         self.schedule.as_mut().expect("active schedule").phase = next;
@@ -4281,6 +4306,11 @@ impl CoreHost {
                 run.events.push(CoreRunEvent::HaulingRequestExpiry {
                     at_millis: self.core.simulated_millis(),
                     requests: elapsed.hauling_request_expiries,
+                });
+            }
+            if !elapsed.food_request_expiries.is_empty() {
+                run.events.push(CoreRunEvent::ElapsedDirectGiving {
+                    at_millis: self.core.simulated_millis(), events: elapsed.food_request_expiries,
                 });
             }
             if !elapsed.thermal_injuries.is_empty() {

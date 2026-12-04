@@ -860,6 +860,8 @@ struct ResourceConfig {
 #[serde(deny_unknown_fields)]
 struct GivingConfig {
     #[serde(default)]
+    elapsed_giving_unit_millis: Option<std::num::NonZeroU64>,
+    #[serde(default)]
     practices: Option<toml::Value>,
     #[serde(default)]
     elapsed_aid_unit_millis: Option<std::num::NonZeroU64>,
@@ -2595,6 +2597,7 @@ fn build_scenario(
                 })
                 .collect::<Result<Vec<_>, String>>()?;
             Ok(game_economy::Giving {
+                elapsed_giving_unit_millis: config.elapsed_giving_unit_millis,
                 elapsed_aid_unit_millis: config.elapsed_aid_unit_millis,
                 elapsed_work_unit_millis: config.elapsed_work_unit_millis,
                 practices,
