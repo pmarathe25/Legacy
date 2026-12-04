@@ -1695,13 +1695,16 @@ impl CoreHost {
                         rest_blocked.par_extend(rest_choices.par_iter().copied());
                         rest_blocked.par_sort_unstable();
                         rest_blocked.dedup();
-                        let (stopped, choices) = if let Some(people) = &personal_choices {
+                        let review = if let Some(people) = &personal_choices {
                             attempt!('run, self.reconsider_ordinary_work(people, &rest_blocked))
                         } else {
-                            (Vec::new(), Vec::new())
+                            personal_choice::OrdinaryWorkReview::default()
                         };
-                        if !choices.is_empty() {
-                            self.record_personal_choices(&mut run, choices);
+                        if !review.choices.is_empty() {
+                            self.record_personal_choices(&mut run, review.choices);
+                        }
+                        if !review.meals.is_empty() {
+                            run.events.push(CoreRunEvent::Meals(review.meals));
                         }
                         attempt!('run, self.release_shared_helpers());
                         let deferred_meals: Vec<_> = personal_choices
@@ -1720,18 +1723,18 @@ impl CoreHost {
                                     .collect()
                             });
                         let occupied = (!rest_choices.is_empty()
-                            || !stopped.is_empty()
+                            || !review.actors.is_empty()
                             || !deferred_meals.is_empty())
                         .then(|| {
                             let mut occupied = rest_blocked;
-                            occupied.extend(stopped.iter().copied());
+                            occupied.extend(review.actors.iter().copied());
                             occupied.extend(deferred_meals.iter().copied());
                             occupied.par_sort_unstable();
                             occupied.dedup();
                             occupied
                         });
                         let meals = attempt!('run, self.eat_autonomously(occupied.as_deref().unwrap_or(external_blocked)));
-                        let mut people = stopped;
+                        let mut people = review.actors;
                         people.extend(rest_choices);
                         people.extend(meals.iter().map(|meal| meal.person));
                         people.par_sort_unstable();

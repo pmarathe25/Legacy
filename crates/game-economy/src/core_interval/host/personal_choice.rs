@@ -37,6 +37,13 @@ pub(super) const WALK_TO_STOCK: u32 = 31;
 pub(super) const WALK_TO_STORE: u32 = 32;
 pub(super) const SEEK_FOOD: u32 = 33;
 
+#[derive(Default)]
+pub(super) struct OrdinaryWorkReview {
+    pub actors: Vec<u64>,
+    pub choices: Vec<CoreChoiceEvent>,
+    pub meals: Vec<(u64, u32)>,
+}
+
 fn index_by_person<T>(rows: &[T], id: u64, key: impl Fn(&T) -> u64) -> Option<usize> {
     rows.first()
         .and_then(|first| id.checked_sub(key(first)))
@@ -378,20 +385,20 @@ impl CoreHost {
             outcome: CoreChoiceOutcome::Cancelled,
         }))
     }
-    /// People with an explicit continuation preference may leave an ordinary
-    /// active job. Shared sessions and succession are reviewed by their owners.
+    /// People can keep or leave an ordinary job, or eat from their belongings
+    /// during a brief break. Shared sessions are reviewed by their owners.
     pub(super) fn reconsider_ordinary_work(
         &mut self,
         people: &[Person],
         blocked: &[u64],
-    ) -> Result<(Vec<u64>, Vec<CoreChoiceEvent>), String> {
+    ) -> Result<OrdinaryWorkReview, String> {
         if !people.par_iter().any(|person| {
             person
                 .preferences
                 .binary_search_by_key(&CONTINUE_WORK, |preference| preference.domain)
                 .is_ok()
         }) {
-            return Ok((Vec::new(), Vec::new()));
+            return Ok(OrdinaryWorkReview::default());
         }
         let rest = self.blocked_with_rest(blocked);
         let blocked = rest.as_deref().unwrap_or(blocked);
@@ -441,14 +448,14 @@ impl CoreHost {
             .collect();
         jobs.par_sort_unstable_by_key(|row| row.0);
         if jobs.is_empty() {
-            return Ok((Vec::new(), Vec::new()));
+            return Ok(OrdinaryWorkReview::default());
         }
         let decision_makers: Vec<_> = people
             .par_iter()
             .filter(|person| jobs.binary_search_by_key(&person.id, |row| row.0).is_ok())
             .cloned()
             .collect();
-        let proposals: Vec<_> = jobs
+        let mut proposals: Vec<_> = jobs
             .par_iter()
             .map(|&(actor, job, remaining)| Proposal {
                 actor,
@@ -459,12 +466,64 @@ impl CoreHost {
                 value: remaining.min(i64::MAX as u64) as i64,
             })
             .collect();
+        let diners: Vec<_> = decision_makers
+            .par_iter()
+            .filter_map(|profile| {
+                let index = profile.preferences.binary_search_by_key(&MEAL, |row| row.domain).ok()?;
+                if !profile.preferences[index].enabled {
+                    return None;
+                }
+                let index = index_by_person(&self.core.people, profile.id, |row| row.id)?;
+                Some(self.core.people[index].clone())
+            })
+            .collect();
+        let food = if diners.is_empty() {
+            Vec::new()
+        } else {
+            game_economy_person::meal::opportunities_now(
+                &diners, self.core.physical.goods(), &self.core.physical, &[],
+            )?
+        };
+        proposals.par_extend(food.par_iter().map(|row| {
+            let index = index_by_person(&diners, row.person, |person| person.id).expect("known diner");
+            Proposal {
+                actor: row.person,
+                key: Key { domain: MEAL, action: u64::from(row.good) },
+                value: i64::from(diners[index].hunger),
+            }
+        }));
         let tick = self.core.physical.tick();
         let offset_millis = self.core.elapsed_millis().ok_or("no physical interval")?;
         let round = self.core.decision_time_key();
         let decisions =
             game_personal_choice::select(&decision_makers, &proposals, self.core.seed, round)
                 .map_err(str::to_owned)?;
+        let mut meals: Vec<_> = decisions
+            .par_iter()
+            .filter_map(|decision| {
+                let key = decision.action.filter(|key| key.domain == MEAL)?;
+                let good = u32::try_from(key.action).ok()?;
+                let index = food.binary_search_by_key(&(decision.actor, good), |row| (row.person, row.good)).ok()?;
+                let selected = food[index];
+                Some((
+                    game_lot_diet::Meal {
+                        action: selected.person,
+                        person: selected.person,
+                        good: selected.good,
+                    },
+                    game_lots::Movement {
+                        id: 0,
+                        from: game_lots::Place::Person(selected.person),
+                        to: None,
+                        good: selected.good,
+                        quantity: selected.portion,
+                        batch: None,
+                        item: None,
+                    },
+                ))
+            })
+            .collect();
+        meals.par_sort_unstable_by_key(|(meal, _)| meal.person);
         let mut stops: Vec<_> = decisions
             .par_iter()
             .filter(|decision| decision.action.is_none())
@@ -475,12 +534,17 @@ impl CoreHost {
                 (jobs[i].1, decision.actor)
             })
             .collect();
-        if stops.is_empty() {
-            return Ok((Vec::new(), Vec::new()));
+        let outcomes = if meals.is_empty() { Vec::new() } else { self.eat_selected(&meals)? };
+        let accepted = |id| {
+            outcomes.binary_search_by_key(&id, |row| row.id).ok()
+                .is_some_and(|index| outcomes[index].accepted)
+        };
+        if !stops.is_empty() {
+            stops.par_sort_unstable_by_key(|row| row.0);
+            self.abandon_work(&stops)?;
         }
-        stops.par_sort_unstable_by_key(|row| row.0);
-        self.abandon_work(&stops)?;
         let mut actors: Vec<_> = stops.par_iter().map(|row| row.1).collect();
+        actors.par_extend(meals.par_iter().map(|(meal, _)| meal.person));
         actors.par_sort_unstable();
         let mut events: Vec<_> = stops
             .into_par_iter()
@@ -495,8 +559,18 @@ impl CoreHost {
                 outcome: CoreChoiceOutcome::Stopped,
             })
             .collect();
+        events.par_extend(meals.par_iter().map(|(meal, _)| CoreChoiceEvent {
+            tick,
+            offset_millis,
+            actor: meal.person,
+            key: Some(Key { domain: MEAL, action: u64::from(meal.good) }),
+            outcome: if accepted(meal.action) { CoreChoiceOutcome::Accepted } else { CoreChoiceOutcome::Denied },
+        }));
         events.par_sort_unstable_by_key(|event| event.actor);
-        Ok((actors, events))
+        let meals = meals.par_iter()
+            .filter_map(|(meal, _)| accepted(meal.action).then_some((meal.person, meal.good)))
+            .collect();
+        Ok(OrdinaryWorkReview { actors, choices: events, meals })
     }
 
     /// Admit already chosen work without choosing a replacement policy.

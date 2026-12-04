@@ -1,0 +1,73 @@
+seed = 42
+tick_millis = 37
+decision_period_millis = 83
+work_rate_period_millis = 1000
+stock_capacity = 100
+food_relief_divisor = 1
+
+[rules]
+hunger_rate = { units = 80, per_millis = 100 }
+meal_threshold = 24
+starvation_threshold = 200
+max_health = 100
+carrying_capacity = 40
+max_work_hunger = 100
+
+[[regions]]
+id = 1
+stock = { timber = 30 }
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 10
+willing_to_work = true
+seek_meals = true
+recipe = "fixture-tool"
+goods = { barley = 10 }
+
+[[people]]
+id = 2
+region = 1
+health = 100
+hunger = 10
+willing_to_work = true
+seek_meals = true
+recipe = "fixture-tool"
+goods = { barley = 10 }
+
+[[people]]
+id = 3
+region = 1
+health = 100
+hunger = 10
+willing_to_work = true
+seek_meals = false
+recipe = "fixture-tool"
+
+[[personal_choices]]
+id = 1
+idle = 0
+preferences = [
+    { domain = 4, enabled = true, bias = 100 },
+    { domain = 5, enabled = true, bias = 10, weight = 0 },
+    { domain = 7, enabled = true, bias = -25 },
+]
+
+[[personal_choices]]
+id = 2
+idle = 0
+preferences = [
+    { domain = 4, enabled = true, bias = 100 },
+    { domain = 5, enabled = true, bias = 150, weight = 0 },
+    { domain = 7, enabled = true, bias = -25 },
+]
+
+[[personal_choices]]
+id = 3
+idle = 0
+preferences = [
+    { domain = 4, enabled = true, bias = 100 },
+    { domain = 5, enabled = false, bias = 0 },
+]
