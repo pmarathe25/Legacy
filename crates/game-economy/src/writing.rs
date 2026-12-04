@@ -82,11 +82,37 @@ pub struct Composition {
     pub words: Vec<Vec<u8>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub topics: Vec<game_language::Meaning>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub improvisation: Option<Improvisation>,
     pub value: i64,
     #[serde(default)]
     pub idle: i64,
     #[serde(default)]
     pub completed: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Improvisation {
+    pub length: u8,
+    #[serde(default)]
+    pub refrain: bool,
+    #[serde(default)]
+    pub affinity_weight: i32,
+}
+
+impl Composition {
+    fn valid_form(&self) -> bool {
+        if let Some(style) = self.improvisation {
+            return self.words.is_empty()
+                && self.topics.len() <= MAX_WORK_FORMS
+                && (2..=MAX_WORK_FORMS).contains(&usize::from(style.length))
+                && (!style.refrain || style.length > 2);
+        }
+        self.words.is_empty() != self.topics.is_empty()
+            && (2..=MAX_WORK_FORMS).contains(&self.words.len().max(self.topics.len()))
+            && self.words.iter().all(|word| !word.is_empty() && word.len() <= 16)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -390,10 +416,7 @@ impl Writing {
             })
             || self.compositions.par_windows(2).any(|rows| rows[0].person == rows[1].person)
             || self.compositions.par_iter().any(|row| {
-                !people.contains(&row.person)
-                    || row.words.is_empty() == row.topics.is_empty()
-                    || !(2..=MAX_WORK_FORMS).contains(&row.words.len().max(row.topics.len()))
-                    || row.words.iter().any(|word| word.is_empty() || word.len() > 16)
+                !people.contains(&row.person) || !row.valid_form()
             })
             || self
                 .text_retention

@@ -1,5 +1,7 @@
 //! Compose and interpret a page through personal phonemes and marks.
 use super::*;
+use std::cmp::Reverse;
+use std::collections::HashSet;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CoreWorkInscription {
@@ -14,13 +16,16 @@ pub struct CoreWorkObservation {
     pub forms: Vec<CoreMarkObservation>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct CoreWorkEdition {
     pub person: u64,
     pub item: u64,
     pub at_millis: u128,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub surface: Option<u32>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub improvised: bool,
+    pub glyphs: Vec<Vec<u32>>,
 }
 
 impl CoreHost {
@@ -64,7 +69,11 @@ impl CoreHost {
             .iter()
             .map(|marks| self.interpret_marks(person, marks))
             .collect();
-        Ok(CoreWorkObservation { item, surface: page.surface, forms })
+        Ok(CoreWorkObservation {
+            item,
+            surface: page.surface,
+            forms,
+        })
     }
 
     pub(in crate::core_interval::host) fn compose_autonomously(
@@ -86,6 +95,8 @@ impl CoreHost {
             .expect("writing forms require personal language");
         let busy = self.writing_busy(blocked);
         let now = self.core.simulated_millis();
+        let turn = self.core.decision_time_key();
+        let opinions = self.opinions.as_ref().map(game_opinions::Opinions::index);
         let pages = owner
             .compositions
             .par_iter()
@@ -115,7 +126,25 @@ impl CoreHost {
                 if competing_value.is_some_and(|value| value >= intent.value) {
                     return None;
                 }
-                let glyphs = if intent.topics.is_empty() {
+                let glyphs = if let Some(style) = intent.improvisation {
+                    let index = language
+                        .minds
+                        .binary_search_by_key(&intent.person, |row| row.person)
+                        .ok()?;
+                    improvised_work(
+                        forms,
+                        &language.minds[index].words,
+                        intent,
+                        style,
+                        self.core.seed,
+                        turn,
+                        |other| {
+                            opinions
+                                .as_ref()
+                                .map_or(0, |index| index.affinity(intent.person, other))
+                        },
+                    )?
+                } else if intent.topics.is_empty() {
                     work_marks(forms, intent.person, &intent.words)?
                 } else {
                     let index = language
@@ -146,11 +175,18 @@ impl CoreHost {
             .into_iter()
             .filter_map(|(person, item)| {
                 let item = item?;
+                let page = writing.page(item).expect("accepted edition exists");
                 Some(CoreWorkEdition {
                     person,
                     item,
                     at_millis: now,
-                    surface: writing.page(item).expect("accepted edition exists").surface,
+                    surface: page.surface,
+                    improvised: writing
+                        .compositions
+                        .binary_search_by_key(&person, |row| row.person)
+                        .ok()
+                        .is_some_and(|index| writing.compositions[index].improvisation.is_some()),
+                    glyphs: page.work.as_ref().expect("edition has physical marks").forms.clone(),
                 })
             })
             .collect();
@@ -168,6 +204,53 @@ impl CoreHost {
         }
         Ok(receipts)
     }
+}
+
+fn improvised_work(
+    forms: &game_language::writing::Writing,
+    words: &[game_language::Word],
+    intent: &crate::writing::Composition,
+    style: crate::writing::Improvisation,
+    seed: u64,
+    turn: u64,
+    affinity: impl Fn(u64) -> i32,
+) -> Option<GlyphPage> {
+    let mut candidates: Vec<_> = words
+        .iter()
+        .enumerate()
+        .filter_map(|(index, word)| {
+            let marks = forms.marks(intent.person, &word.sounds)?;
+            let topic = intent
+                .topics
+                .iter()
+                .position(|topic| *topic == word.meaning)
+                .unwrap_or(usize::MAX);
+            let interest = match word.meaning {
+                game_language::Meaning::Person(other) => {
+                    i64::from(affinity(other)) * i64::from(style.affinity_weight)
+                }
+                _ => 0,
+            };
+            let tie = game_genetics::random(seed ^ intent.person, turn, index as u64);
+            Some(((topic, Reverse(interest), tie, index), marks))
+        })
+        .collect();
+    candidates.sort_unstable_by_key(|(rank, _)| *rank);
+    let length = usize::from(style.length);
+    let distinct = length - usize::from(style.refrain);
+    let mut seen = HashSet::new();
+    let mut chosen: Vec<_> = candidates
+        .into_iter()
+        .filter_map(|(_, marks)| seen.insert(marks).then_some(marks.to_vec()))
+        .take(distinct)
+        .collect();
+    if chosen.len() != distinct {
+        return None;
+    }
+    if style.refrain {
+        chosen.push(chosen[0].clone());
+    }
+    Some(GlyphPage::Work(chosen))
 }
 
 fn work_marks(

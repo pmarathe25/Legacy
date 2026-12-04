@@ -2181,7 +2181,10 @@ surfaces = [
 ]
 surface_choices = [{ person = 43, page = "inscribed-clay-tablet" }]
 literacy = [{person=1,script=1,read=true,auto_read=true},{person=2,script=1,read=true,write=true}]
-compositions = [{ person = 43, topics = [{ kind = "place", id = 1 }, { kind = "person", id = 1 }], value = 9 }]
+compositions = [
+    { person = 2, topics = [{ kind = "place", id = 1 }], value = 12, improvisation = { length = 3, refrain = true, affinity_weight = 1 } },
+    { person = 43, topics = [{ kind = "place", id = 1 }, { kind = "person", id = 1 }], value = 9 },
+]
 [[writing.practice]]
 person = 1
 script = 1
