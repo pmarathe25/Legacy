@@ -2208,7 +2208,7 @@ impl CoreHost {
                         busy.dedup();
                         let events = attempt!('run, self.water_at_decision(&busy));
                         if !events.is_empty() {
-                            meal_people.par_extend(events.par_iter().map(|row| row.person));
+                            meal_people.par_extend(events.par_iter().filter(|row| row.accepted).map(|row| row.person));
                             meal_people.par_sort_unstable();
                             meal_people.dedup();
                             run.events.push(CoreRunEvent::ElapsedWatering {
@@ -2247,6 +2247,30 @@ impl CoreHost {
                         let people = schedule.personal_choices.as_ref().expect("choice profile");
                         let (intents, idle) =
                             attempt!('run, self.choose_local_actions(&busy, people));
+                        let watering: Vec<_> = intents.par_iter()
+                            .filter(|intent| intent.key.domain == personal_choice::WATER_FIELD)
+                            .cloned().collect();
+                        if !watering.is_empty() {
+                            let watered = attempt!('run, self.water_chosen_fields(&busy, &watering));
+                            let events: Vec<_> = watering.par_iter().map(|intent| {
+                                let outcome = match watered.binary_search_by_key(&intent.actor, |row| row.person) {
+                                    Ok(index) if watered[index].accepted => CoreChoiceOutcome::Accepted,
+                                    Ok(_) => CoreChoiceOutcome::Denied,
+                                    Err(_) => CoreChoiceOutcome::Stale,
+                                };
+                                CoreChoiceEvent { tick: self.core.physical.tick(), offset_millis: offset,
+                                    actor: intent.actor, key: Some(intent.key), outcome }
+                            }).collect();
+                            meal_people.par_extend(watered.par_iter().map(|row| row.person));
+                            meal_people.par_sort_unstable();
+                            meal_people.dedup();
+                            self.record_personal_choices(&mut run, events);
+                            if !watered.is_empty() {
+                                run.events.push(CoreRunEvent::ElapsedWatering {
+                                    at_millis: self.core.simulated_millis(), events: watered,
+                                });
+                            }
+                        }
                         let rest: Vec<_> = intents
                             .par_iter()
                             .filter(|intent| intent.key.domain == personal_choice::REST)
@@ -2311,7 +2335,7 @@ impl CoreHost {
                                 .filter(|intent| {
                                     !matches!(
                                         intent.key.domain,
-                                        personal_choice::CULTIVATION | personal_choice::REST
+                                        personal_choice::CULTIVATION | personal_choice::REST | personal_choice::WATER_FIELD
                                     ) && (gather_now
                                         || intent.key.domain != personal_choice::GATHERING)
                                 })

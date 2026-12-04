@@ -72,6 +72,20 @@ pub struct Context<'a> {
     pub seed: u64,
     pub tick: u64,
 }
+
+#[derive(Clone, Copy)]
+pub struct Opportunity {
+    pub person: u64,
+    pub field: u64,
+    pub region: u64,
+    pub quantity: u64,
+}
+
+struct Attempt {
+    opportunity: Opportunity,
+    stock: u64,
+    has_room: bool,
+}
 fn priority(seed: u64, tick: u64, field: u64, person: u64) -> u64 {
     let mut value = seed ^ tick.rotate_left(17) ^ field.rotate_left(31) ^ person;
     value = (value ^ (value >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
@@ -173,14 +187,18 @@ impl Irrigation {
         self.prepare_choices(context, 1, &[])
     }
 
-    fn prepare_choices(
-        &self,
-        context: Context<'_>,
-        base: u64,
-        choices: &[Choice],
-    ) -> Result<Plan, String> {
+    pub fn opportunities(&self, context: Context<'_>, choices: &[Choice]) -> Vec<Opportunity> {
+        self.attempts(context, choices)
+            .into_par_iter()
+            .filter_map(|row| {
+                (row.has_room && row.stock >= row.opportunity.quantity).then_some(row.opportunity)
+            })
+            .collect()
+    }
+
+    fn attempts(&self, context: Context<'_>, choices: &[Choice]) -> Vec<Attempt> {
         if choices.is_empty() && context.manual.is_none() {
-            return Ok(Plan { rows: Vec::new() });
+            return Vec::new();
         }
         let Context {
             agriculture,
@@ -191,8 +209,7 @@ impl Irrigation {
             view,
             max_hunger: _,
             manual,
-            seed,
-            tick,
+            ..
         } = context;
         let feelings = opinions
             .filter(|_| {
@@ -205,7 +222,7 @@ impl Irrigation {
         if fields.par_windows(2).any(|pair| pair[0].id > pair[1].id) {
             fields.par_sort_unstable_by_key(|field| field.id);
         }
-        let mut selected: Vec<_> = choices
+        choices
             .par_iter()
             .filter(|choice| manual.is_none_or(|selected| selected.person != choice.person))
             .chain(manual.into_par_iter())
@@ -269,21 +286,52 @@ impl Irrigation {
                 if quantity == 0 && !manually_selected {
                     return None;
                 }
-                Some((
-                    person.id,
-                    field.id,
-                    field.region,
-                    if quantity == 0 {
-                        choice.quantity
-                    } else {
-                        quantity
+                Some(Attempt {
+                    opportunity: Opportunity {
+                        person: person.id,
+                        field: field.id,
+                        region: field.region,
+                        quantity: if quantity == 0 {
+                            choice.quantity
+                        } else {
+                            quantity
+                        },
                     },
-                    quantity > 0 && source.is_some_and(|stock| stock.quantity(self.water) > 0),
-                ))
+                    stock: source.map_or(0, |stock| stock.quantity(self.water)),
+                    has_room: quantity > 0,
+                })
+            })
+            .collect()
+    }
+
+    pub fn prepare_choices(
+        &self,
+        context: Context<'_>,
+        base: u64,
+        choices: &[Choice],
+    ) -> Result<Plan, String> {
+        let (seed, tick, manual) = (context.seed, context.tick, context.manual.is_some());
+        let mut selected: Vec<_> = self
+            .attempts(context, choices)
+            .into_par_iter()
+            .map(|row| {
+                let Opportunity {
+                    person,
+                    field,
+                    region,
+                    quantity,
+                } = row.opportunity;
+                (
+                    person,
+                    field,
+                    region,
+                    quantity,
+                    row.has_room && row.stock > 0,
+                )
             })
             .collect();
         // Each field admits one physically plausible attempt at an instant.
-        if self.elapsed_actions || manual.is_some() {
+        if self.elapsed_actions || manual {
             let mut contenders: Vec<_> = selected
                 .par_iter()
                 .filter(|row| row.4)

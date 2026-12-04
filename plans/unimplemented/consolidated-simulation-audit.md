@@ -29,6 +29,11 @@ to track rates, deadlines, and behavior under different advance sizes. The
   their belongings. A composed scenario gives two hungry people identical
   food and access. One eats and the other chooses to build a reserve. Both
   choices survive changes to elapsed advances, worker counts, and save/load.
+- Watering can compete with meals and other personal choices. A crop needs
+  room for water and a reachable supply before that option is offered.
+  Shared fields and stocks still arbitrate only actual attempts. The composed
+  test shows two people prioritize the same opportunities differently and both
+  can eat after the water is used.
 - Personal meetings, language, signals, written explanations, and recipe
   lessons can share an elapsed encounter opportunity. History records the
   actual times. Irregular advances, save/reload, and different settlement
