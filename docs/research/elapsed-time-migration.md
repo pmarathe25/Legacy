@@ -368,11 +368,10 @@ save/load; changing the denominator of an existing nonzero remainder requires
 an explicit conversion rather than silently reinterpreting it.
 
 The probe accepts a final step duration in milliseconds. For example,
-`cargo run -p game-economy-cli --example history_probe -- content/scenarios/economy-history-integrated-hourly.toml runs/history/minute.ndjson 180 15 1 60000`
-advances in one-minute calls and checkpoints every 15 calls. The configured
-physical quantum is still one hour, so this is a minute-step diagnostic of a
-partially migrated world, not a fully minute-resolution world. A three-hour
-run is recorded under `runs/history/integrated-20261116/minute-steps.ndjson`;
-its first 15-minute checkpoint retains fractional hunger at 900,000 of
-3,600,000 rate units. The probe de-duplicates retained events across steps and
-uses absolute simulated time in checkpoint names for explicit step sizes.
+`cargo run -p game-economy-cli --example history_probe -- content/scenarios/economy-history-integrated-minute.toml runs/history/minute.ndjson 180 15 4 60000`
+advances in one-minute calls and checkpoints every 15 calls. The scenario
+uses a one-minute physical quantum. The probe de-duplicates retained events
+across steps and uses absolute simulated time in checkpoint names for explicit
+step sizes. The older three-hour archive at
+`runs/history/integrated-20261116/minute-steps.ndjson` used one-hour physical
+settlement and one-minute advances.

@@ -82,16 +82,17 @@ read alongside actual work and physical deliveries.
 
 
 ```text
-cargo run -p game-economy-cli --profile simulation --example history -- content/scenarios/economy-history-integrated-hourly.toml runs/history/world.ndjson 300 1 60000
+cargo run -p game-economy-cli --profile simulation --example history -- content/scenarios/economy-history-integrated-minute.toml runs/history/world.ndjson 300 4 60000
 cargo run -p game-economy-cli --example inspect_history -- summary runs/history/world.ndjson --narrative
 cargo run -p game-economy-cli --example inspect_history -- person runs/history/world.ndjson 61 --narrative
 ```
 
 The final history arguments are simulated years, workers, and milliseconds
 per advance. The example writes a fresh archive, selected observations, and
-annual checkpoints. An hour remains the physical settlement quantum for
-the integrated scenario. Independent deadlines and rates retain elapsed
-precision within that quantum. Use `history --resume CHECKPOINT OUTPUT`
+annual checkpoints. The integrated scenario settles physical state each
+minute and gives decision and social reviews their own hourly cadence.
+Independent deadlines and rates retain elapsed precision within a minute.
+Use `history --resume CHECKPOINT OUTPUT`
 with additional years and worker arguments to continue into a fresh file.
 
 Use `history_probe SOURCE OUTPUT STEPS INTERVAL WORKERS STEP_MILLIS` for

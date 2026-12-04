@@ -1,7 +1,7 @@
-# Experimental hourly history: rates are exploratory and are not empirically calibrated.
-# Durations and ages are in hourly ticks; rates are experimental and incompletely calibrated.
+# Experimental minute history. Rates are exploratory.
+# Authored clocks below specify durations and ages for their owners.
 seed = 1701
-tick_millis = 3600000
+tick_millis = 60000
 work_rate_period_millis = 3600000
 travel_unit_millis = 3600000
 fatigue_rate_period_millis = 3600000

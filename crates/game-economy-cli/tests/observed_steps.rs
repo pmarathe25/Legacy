@@ -4,7 +4,7 @@ use game_economy::core_interval::CoreHost;
 fn minute_observations_and_events_match_independent_advances() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut host = game_economy_cli::core_scenario(
-        &root.join("content/scenarios/economy-history-integrated-hourly.toml"),
+        &root.join("content/scenarios/economy-history-integrated-minute.toml"),
         &root.join("content"),
     )
     .unwrap();
@@ -37,7 +37,7 @@ fn projected_vitals_survive_reload_and_still_publish_exact_starvation() {
 
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut opening = game_economy_cli::core_scenario(
-        &root.join("content/scenarios/economy-history-integrated-hourly.toml"),
+        &root.join("content/scenarios/economy-history-integrated-minute.toml"),
         &root.join("content"),
     )
     .unwrap()

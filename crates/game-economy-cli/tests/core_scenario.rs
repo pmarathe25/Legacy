@@ -8135,7 +8135,7 @@ fn authored_elapsed_recovery_restores_physical_capability() {
 }
 
 #[test]
-fn integrated_hourly_world_runs_with_personal_choices_and_borrowed_history() {
+fn integrated_minute_world_runs_with_personal_choices_and_borrowed_history() {
     use game_economy::core_interval::CoreHost;
     fn run(workers: usize) -> serde_json::Value {
         rayon::ThreadPoolBuilder::new()
@@ -8145,11 +8145,12 @@ fn integrated_hourly_world_runs_with_personal_choices_and_borrowed_history() {
             .install(|| {
                 let root = root();
                 let mut host = game_economy_cli::core_scenario(
-                    &root.join("content/scenarios/economy-history-integrated-hourly.toml"),
+                    &root.join("content/scenarios/economy-history-integrated-minute.toml"),
                     &root.join("content"),
                 )
                 .unwrap();
                 let initial = host.snapshot();
+                assert_eq!(initial.core.physical.tick_millis, 60_000);
                 assert_eq!(
                     initial.fatigue.as_ref().unwrap().rate_period_millis,
                     Some(3_600_000)
@@ -8232,7 +8233,7 @@ fn integrated_world_keeps_the_same_state_with_irregular_elapsed_advances() {
     use game_economy::core_interval::CoreHost;
     let root = root();
     let opening = game_economy_cli::core_scenario(
-        &root.join("content/scenarios/economy-history-integrated-hourly.toml"),
+        &root.join("content/scenarios/economy-history-integrated-minute.toml"),
         &root.join("content"),
     )
     .unwrap()

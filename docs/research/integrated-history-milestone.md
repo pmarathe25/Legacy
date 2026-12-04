@@ -23,8 +23,9 @@ resumable 300-year run. An extinction or a shortage is a result to investigate,
 not a reason to suppress scarcity or force reproduction. The current hourly
 scenario and old five-year results have not yet established these chains.
 
-`content/scenarios/economy-history-integrated-hourly.toml` is the candidate
-world for this milestone. It enables personal choice profiles for founders and
+`content/scenarios/economy-history-integrated-minute.toml` is the candidate
+world for this milestone. The physical quantum is one minute. It enables
+personal choice profiles for founders and
 newborns, growth-based work capability, a physical mechanical experiment,
 personal writing, and tracked crop genetics alongside the earlier hourly
 owners. Those settings are exploratory, not a claim of calibration. Newborn

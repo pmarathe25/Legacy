@@ -61,10 +61,8 @@ fn run_steps(
     let initial = host.snapshot();
     let tick_millis = initial.core.physical.tick_millis;
     let step_millis = requested_step_millis.unwrap_or(tick_millis);
-    if step_millis == 0 || step_millis > tick_millis {
-        return Err(
-            "step duration must be positive and no longer than the physical quantum".into(),
-        );
+    if step_millis == 0 {
+        return Err("step duration must be positive".into());
     }
     let file = OpenOptions::new()
         .write(true)
@@ -91,301 +89,339 @@ fn run_steps(
     let mut seen_signal = (!initial_view.signal_events.is_empty()).then_some(initial_view.tick);
     let mut seen_recipe = (!initial_view.recipe_learning.is_empty()).then_some(initial_view.tick);
     for step in 1..=ticks {
-        let result = match host.advance_continuous(step_millis, &[]) {
-            Ok(result) => result,
-            Err(error) => {
+        let mut remaining = step_millis;
+        while remaining > 0 {
+            // Read retained owner events before the next physical settlement can replace them.
+            let to_boundary = tick_millis - host.core().elapsed_millis().unwrap_or(0);
+            let slice = remaining.min(to_boundary);
+            let result = match host.advance_continuous(slice, &[]) {
+                Ok(result) => result,
+                Err(error) => {
+                    write_line(
+                        &mut writer,
+                        &json!({"kind":"failure","step":step,"message":error}),
+                    )?;
+                    return Err(error);
+                }
+            };
+            if let Some(error) = result.failure {
                 write_line(
                     &mut writer,
                     &json!({"kind":"failure","step":step,"message":error}),
                 )?;
                 return Err(error);
             }
-        };
-        if let Some(error) = result.failure {
-            write_line(
-                &mut writer,
-                &json!({"kind":"failure","step":step,"message":error}),
-            )?;
-            return Err(error);
-        }
-        if result.elapsed_millis != step_millis || result.boundaries > 1 {
-            return Err("unexpected elapsed time or boundary count".into());
-        }
-        for event in &result.events {
-            let (kind, count) = match event {
-                CoreRunEvent::Meals(rows) => ("meals", rows.len()),
-                CoreRunEvent::Provisions(rows) => ("provision_attempts", rows.len()),
-                CoreRunEvent::Starts(rows) => {
-                    ("work_started", rows.iter().filter(|row| row.1).count())
-                }
-                CoreRunEvent::Spoilage { at_millis, lots } => {
-                    write_line(
-                        &mut writer,
-                        &json!({"kind":"spoilage","step":step,"at_millis":at_millis,"lots":lots}),
-                    )?;
-                    ("spoilage_events", lots.len())
-                }
-                CoreRunEvent::StorageTemperature { at_millis, celsius } => {
-                    write_line(
-                        &mut writer,
-                        &json!({"kind":"storage_temperature","step":step,"at_millis":at_millis,"celsius":celsius}),
-                    )?;
-                    ("storage_temperature", 1)
-                }
-                CoreRunEvent::Maturation { at_millis, events } => {
-                    write_line(
-                        &mut writer,
-                        &json!({"kind":"maturation","step":step,"at_millis":at_millis,"events":events}),
-                    )?;
-                    ("maturation_events", events.len())
-                }
-                CoreRunEvent::HarvestProducts { at_millis, events } => {
-                    write_line(
-                        &mut writer,
-                        &json!({"kind":"harvest_products","step":step,"at_millis":at_millis,"events":events}),
-                    )?;
-                    ("harvest_products", events.len())
-                }
-                CoreRunEvent::ElapsedAnimalFeeding { at_millis, events } => {
-                    write_line(
-                        &mut writer,
-                        &json!({"kind":"elapsed_animal_feeding","step":step,"at_millis":at_millis,"events":events}),
-                    )?;
-                    ("animal_feeding_events", events.len())
-                }
-                CoreRunEvent::ElapsedAnimalHandling { at_millis, events } => {
-                    write_line(&mut writer, &json!({
-                        "kind":"elapsed_animal_handling", "step":step,
-                        "at_millis":at_millis, "events":events
-                    }))?;
-                    ("animal_handling_events", events.len())
-                }
-                CoreRunEvent::ElapsedHunting { at_millis, events } => {
-                    write_line(
-                        &mut writer,
-                        &json!({"kind":"elapsed_hunting","step":step,"at_millis":at_millis,"events":events}),
-                    )?;
-                    ("successful_hunts", events.len())
-                }
-                CoreRunEvent::ElapsedAnimalProducts { at_millis, events } => {
-                    write_line(
-                        &mut writer,
-                        &json!({"kind":"elapsed_animal_products","step":step,"at_millis":at_millis,"events":events}),
-                    )?;
-                    ("animal_product_events", events.len())
-                }
-                CoreRunEvent::Work(row) => ("work_finished", row.finished.len()),
-                CoreRunEvent::ElapsedDirectGiving { at_millis, events } => {
-                    write_line(&mut writer, &json!({
-                        "kind":"elapsed_direct_giving", "step":step,
-                        "at_millis":at_millis, "events":events
-                    }))?;
-                    ("elapsed_direct_giving", events.len())
-                }
-                CoreRunEvent::ElapsedWorkTerms { at_millis, events } => {
-                    write_line(&mut writer, &json!({
-                        "kind":"elapsed_work_terms", "step":step,
-                        "at_millis":at_millis, "events":events
-                    }))?;
-                    ("elapsed_work_terms", events.len())
-                }
-                CoreRunEvent::ElapsedAid { at_millis, events } => {
-                    write_line(&mut writer, &json!({
-                        "kind":"elapsed_aid", "step":step,
-                        "at_millis":at_millis, "events":events
-                    }))?;
-                    ("elapsed_aid", events.len())
-                }
-                CoreRunEvent::WorkRequestExpiry { at_millis, events } => {
-                    write_line(&mut writer, &json!({
-                        "kind":"work_request_expiry", "step":step,
-                        "at_millis":at_millis, "events":events
-                    }))?;
-                    ("work_request_expiry", events.len())
-                }
-                CoreRunEvent::HaulingRequestExpiry { at_millis, requests } => {
-                    write_line(&mut writer, &json!({
-                        "kind":"hauling_request_expiry", "step":step,
-                        "at_millis":at_millis, "requests":requests
-                    }))?;
-                    ("hauling_request_expiry", requests.len())
-                }
-                CoreRunEvent::ThermalInjuries { at_millis, events } => {
-                    write_line(&mut writer, &json!({
-                        "kind":"thermal_injuries", "step":step,
-                        "at_millis":at_millis, "events":events
-                    }))?;
-                    ("thermal_injuries", events.len())
-                }
-                CoreRunEvent::Meetings(rows) => ("meetings", rows.len()),
-                CoreRunEvent::ElapsedEncounters {
-                    meetings,
-                    words,
-                    signals,
-                    recipes,
-                    ..
-                } => {
-                    *counts.entry("language_events").or_default() += words.len() as u64;
-                    *counts.entry("signal_events").or_default() += signals.len() as u64;
-                    *counts.entry("recipe_learning").or_default() += recipes.len() as u64;
-                    ("meetings", meetings.len())
-                }
-                CoreRunEvent::LocalWalking { at_millis, events } => {
-                    write_line(
-                        &mut writer,
-                        &json!({"kind":"local_walking","step":step,"at_millis":at_millis,"events":events}),
-                    )?;
-                    ("local_walking", events.len())
-                }
-                CoreRunEvent::Care(visit) if !visit.recognized.is_empty() => {
-                    let events = &visit.recognized;
-                    write_line(
-                        &mut writer,
-                        &json!({"kind":"care_recognitions","step":step,"at_millis":visit.at_millis,"events":events}),
-                    )?;
-                    ("care_recognitions", events.len())
-                }
-                CoreRunEvent::Confinement { at_millis, events } => {
-                    write_line(
-                        &mut writer,
-                        &json!({"kind":"confinement","step":step,"at_millis":at_millis,"events":events}),
-                    )?;
-                    ("confinement", events.len())
-                }
-                CoreRunEvent::Expeditions(events) => {
-                    write_line(
-                        &mut writer,
-                        &json!({"kind":"expeditions","step":step,"events":events}),
-                    )?;
-                    ("expeditions", events.len())
-                }
-                CoreRunEvent::LocalGoalSearchExpiry { at_millis, people } => {
-                    write_line(
-                        &mut writer,
-                        &json!({"kind":"local_goal_search_expiry","step":step,"at_millis":at_millis,"people":people}),
-                    )?;
-                    ("local_goal_search_expiry", people.len())
-                }
-                CoreRunEvent::MusicalPhrases(events) => {
-                    write_line(&mut writer, &json!({"kind":"musical_phrases","step":step,"events":events}))?;
-                    ("musical_phrases", events.len())
-                }
-                CoreRunEvent::Disease(rows) => {
-                    write_line(
-                        &mut writer,
-                        &json!({"kind":"disease","step":step,"events":rows}),
-                    )?;
-                    ("disease_events", rows.len())
-                }
-                CoreRunEvent::Incapacitations { at_millis, people } => {
-                    write_line(
-                        &mut writer,
-                        &json!({"kind":"incapacitations","step":step,"at_millis":at_millis,"people":people}),
-                    )?;
-                    ("incapacitations", people.len())
-                }
-                CoreRunEvent::FamilyTransitions { at_millis, events } => {
-                    write_line(
-                        &mut writer,
-                        &json!({"kind":"elapsed_family_events","step":step,"at_millis":at_millis,"events":events}),
-                    )?;
-                    ("family_events", events.len())
-                }
-                CoreRunEvent::Fauna(row) => {
-                    write_line(
-                        &mut writer,
-                        &json!({"kind":"elapsed_fauna_events","step":step,"at_millis":row.at_millis,"births":row.births,"deaths":row.deaths,"migrations":row.migrations}),
-                    )?;
-                    *counts.entry("animal_deaths").or_default() += row.deaths.len() as u64;
-                    *counts.entry("animal_migrations").or_default() += row.migrations.len() as u64;
-                    ("animal_births", row.births.len())
-                }
-                CoreRunEvent::ElapsedGathering { events, .. } => {
-                    ("gathered_resources", events.len())
-                }
-                CoreRunEvent::PersonalChoices(rows) => {
-                    for row in rows {
-                        let domain = row.key.map_or(0, |key| key.domain);
-                        *choice_counts
-                            .entry(format!("{domain}:{:?}", row.outcome))
-                            .or_default() += 1;
+            if result.elapsed_millis != slice
+                || result.boundaries != u64::from(slice == to_boundary)
+            {
+                return Err("unexpected elapsed time or boundary count".into());
+            }
+            for event in &result.events {
+                let (kind, count) = match event {
+                    CoreRunEvent::Meals(rows) => ("meals", rows.len()),
+                    CoreRunEvent::Provisions(rows) => ("provision_attempts", rows.len()),
+                    CoreRunEvent::Starts(rows) => {
+                        ("work_started", rows.iter().filter(|row| row.1).count())
                     }
-                    ("personal_choices", rows.len())
-                }
-                CoreRunEvent::MechanicalAssemblies(rows) => (
-                    "mechanical_assemblies",
-                    rows.iter().filter(|row| row.accepted).count(),
-                ),
-                CoreRunEvent::MechanicalExperiments(rows) => ("experiments", rows.len()),
-                CoreRunEvent::Repairs(rows) => ("site_repairs", rows.len()),
-                CoreRunEvent::ToolRepairs(rows) => ("tool_repairs", rows.len()),
-                CoreRunEvent::Boundary(row) => {
-                    *counts.entry("spoilage_events").or_default() += row.spoiled.len() as u64;
-                    *counts.entry("physical_actions_accepted").or_default() +=
-                        row.physical_actions
-                            .iter()
-                            .filter(|action| action.accepted)
-                            .count() as u64;
-                    *counts.entry("physical_actions_denied").or_default() +=
-                        row.physical_actions
-                            .iter()
-                            .filter(|action| !action.accepted)
-                            .count() as u64;
-                    ("work_finished", row.finished.len())
-                }
-                _ => continue,
-            };
-            *counts.entry(kind).or_default() += count as u64;
+                    CoreRunEvent::Spoilage { at_millis, lots } => {
+                        write_line(
+                            &mut writer,
+                            &json!({"kind":"spoilage","step":step,"at_millis":at_millis,"lots":lots}),
+                        )?;
+                        ("spoilage_events", lots.len())
+                    }
+                    CoreRunEvent::StorageTemperature { at_millis, celsius } => {
+                        write_line(
+                            &mut writer,
+                            &json!({"kind":"storage_temperature","step":step,"at_millis":at_millis,"celsius":celsius}),
+                        )?;
+                        ("storage_temperature", 1)
+                    }
+                    CoreRunEvent::Maturation { at_millis, events } => {
+                        write_line(
+                            &mut writer,
+                            &json!({"kind":"maturation","step":step,"at_millis":at_millis,"events":events}),
+                        )?;
+                        ("maturation_events", events.len())
+                    }
+                    CoreRunEvent::HarvestProducts { at_millis, events } => {
+                        write_line(
+                            &mut writer,
+                            &json!({"kind":"harvest_products","step":step,"at_millis":at_millis,"events":events}),
+                        )?;
+                        ("harvest_products", events.len())
+                    }
+                    CoreRunEvent::ElapsedAnimalFeeding { at_millis, events } => {
+                        write_line(
+                            &mut writer,
+                            &json!({"kind":"elapsed_animal_feeding","step":step,"at_millis":at_millis,"events":events}),
+                        )?;
+                        ("animal_feeding_events", events.len())
+                    }
+                    CoreRunEvent::ElapsedAnimalHandling { at_millis, events } => {
+                        write_line(
+                            &mut writer,
+                            &json!({
+                                "kind":"elapsed_animal_handling", "step":step,
+                                "at_millis":at_millis, "events":events
+                            }),
+                        )?;
+                        ("animal_handling_events", events.len())
+                    }
+                    CoreRunEvent::ElapsedHunting { at_millis, events } => {
+                        write_line(
+                            &mut writer,
+                            &json!({"kind":"elapsed_hunting","step":step,"at_millis":at_millis,"events":events}),
+                        )?;
+                        ("successful_hunts", events.len())
+                    }
+                    CoreRunEvent::ElapsedAnimalProducts { at_millis, events } => {
+                        write_line(
+                            &mut writer,
+                            &json!({"kind":"elapsed_animal_products","step":step,"at_millis":at_millis,"events":events}),
+                        )?;
+                        ("animal_product_events", events.len())
+                    }
+                    CoreRunEvent::Work(row) => ("work_finished", row.finished.len()),
+                    CoreRunEvent::ElapsedDirectGiving { at_millis, events } => {
+                        write_line(
+                            &mut writer,
+                            &json!({
+                                "kind":"elapsed_direct_giving", "step":step,
+                                "at_millis":at_millis, "events":events
+                            }),
+                        )?;
+                        ("elapsed_direct_giving", events.len())
+                    }
+                    CoreRunEvent::ElapsedWorkTerms { at_millis, events } => {
+                        write_line(
+                            &mut writer,
+                            &json!({
+                                "kind":"elapsed_work_terms", "step":step,
+                                "at_millis":at_millis, "events":events
+                            }),
+                        )?;
+                        ("elapsed_work_terms", events.len())
+                    }
+                    CoreRunEvent::ElapsedAid { at_millis, events } => {
+                        write_line(
+                            &mut writer,
+                            &json!({
+                                "kind":"elapsed_aid", "step":step,
+                                "at_millis":at_millis, "events":events
+                            }),
+                        )?;
+                        ("elapsed_aid", events.len())
+                    }
+                    CoreRunEvent::WorkRequestExpiry { at_millis, events } => {
+                        write_line(
+                            &mut writer,
+                            &json!({
+                                "kind":"work_request_expiry", "step":step,
+                                "at_millis":at_millis, "events":events
+                            }),
+                        )?;
+                        ("work_request_expiry", events.len())
+                    }
+                    CoreRunEvent::HaulingRequestExpiry {
+                        at_millis,
+                        requests,
+                    } => {
+                        write_line(
+                            &mut writer,
+                            &json!({
+                                "kind":"hauling_request_expiry", "step":step,
+                                "at_millis":at_millis, "requests":requests
+                            }),
+                        )?;
+                        ("hauling_request_expiry", requests.len())
+                    }
+                    CoreRunEvent::ThermalInjuries { at_millis, events } => {
+                        write_line(
+                            &mut writer,
+                            &json!({
+                                "kind":"thermal_injuries", "step":step,
+                                "at_millis":at_millis, "events":events
+                            }),
+                        )?;
+                        ("thermal_injuries", events.len())
+                    }
+                    CoreRunEvent::Meetings(rows) => ("meetings", rows.len()),
+                    CoreRunEvent::ElapsedEncounters {
+                        meetings,
+                        words,
+                        signals,
+                        recipes,
+                        ..
+                    } => {
+                        *counts.entry("language_events").or_default() += words.len() as u64;
+                        *counts.entry("signal_events").or_default() += signals.len() as u64;
+                        *counts.entry("recipe_learning").or_default() += recipes.len() as u64;
+                        ("meetings", meetings.len())
+                    }
+                    CoreRunEvent::LocalWalking { at_millis, events } => {
+                        write_line(
+                            &mut writer,
+                            &json!({"kind":"local_walking","step":step,"at_millis":at_millis,"events":events}),
+                        )?;
+                        ("local_walking", events.len())
+                    }
+                    CoreRunEvent::Care(visit) if !visit.recognized.is_empty() => {
+                        let events = &visit.recognized;
+                        write_line(
+                            &mut writer,
+                            &json!({"kind":"care_recognitions","step":step,"at_millis":visit.at_millis,"events":events}),
+                        )?;
+                        ("care_recognitions", events.len())
+                    }
+                    CoreRunEvent::Confinement { at_millis, events } => {
+                        write_line(
+                            &mut writer,
+                            &json!({"kind":"confinement","step":step,"at_millis":at_millis,"events":events}),
+                        )?;
+                        ("confinement", events.len())
+                    }
+                    CoreRunEvent::Expeditions(events) => {
+                        write_line(
+                            &mut writer,
+                            &json!({"kind":"expeditions","step":step,"events":events}),
+                        )?;
+                        ("expeditions", events.len())
+                    }
+                    CoreRunEvent::LocalGoalSearchExpiry { at_millis, people } => {
+                        write_line(
+                            &mut writer,
+                            &json!({"kind":"local_goal_search_expiry","step":step,"at_millis":at_millis,"people":people}),
+                        )?;
+                        ("local_goal_search_expiry", people.len())
+                    }
+                    CoreRunEvent::MusicalPhrases(events) => {
+                        write_line(
+                            &mut writer,
+                            &json!({"kind":"musical_phrases","step":step,"events":events}),
+                        )?;
+                        ("musical_phrases", events.len())
+                    }
+                    CoreRunEvent::Disease(rows) => {
+                        write_line(
+                            &mut writer,
+                            &json!({"kind":"disease","step":step,"events":rows}),
+                        )?;
+                        ("disease_events", rows.len())
+                    }
+                    CoreRunEvent::Incapacitations { at_millis, people } => {
+                        write_line(
+                            &mut writer,
+                            &json!({"kind":"incapacitations","step":step,"at_millis":at_millis,"people":people}),
+                        )?;
+                        ("incapacitations", people.len())
+                    }
+                    CoreRunEvent::FamilyTransitions { at_millis, events } => {
+                        write_line(
+                            &mut writer,
+                            &json!({"kind":"elapsed_family_events","step":step,"at_millis":at_millis,"events":events}),
+                        )?;
+                        ("family_events", events.len())
+                    }
+                    CoreRunEvent::Fauna(row) => {
+                        write_line(
+                            &mut writer,
+                            &json!({"kind":"elapsed_fauna_events","step":step,"at_millis":row.at_millis,"births":row.births,"deaths":row.deaths,"migrations":row.migrations}),
+                        )?;
+                        *counts.entry("animal_deaths").or_default() += row.deaths.len() as u64;
+                        *counts.entry("animal_migrations").or_default() +=
+                            row.migrations.len() as u64;
+                        ("animal_births", row.births.len())
+                    }
+                    CoreRunEvent::ElapsedGathering { events, .. } => {
+                        ("gathered_resources", events.len())
+                    }
+                    CoreRunEvent::PersonalChoices(rows) => {
+                        for row in rows {
+                            let domain = row.key.map_or(0, |key| key.domain);
+                            *choice_counts
+                                .entry(format!("{domain}:{:?}", row.outcome))
+                                .or_default() += 1;
+                        }
+                        ("personal_choices", rows.len())
+                    }
+                    CoreRunEvent::MechanicalAssemblies(rows) => (
+                        "mechanical_assemblies",
+                        rows.iter().filter(|row| row.accepted).count(),
+                    ),
+                    CoreRunEvent::MechanicalExperiments(rows) => ("experiments", rows.len()),
+                    CoreRunEvent::Repairs(rows) => ("site_repairs", rows.len()),
+                    CoreRunEvent::ToolRepairs(rows) => ("tool_repairs", rows.len()),
+                    CoreRunEvent::Boundary(row) => {
+                        *counts.entry("spoilage_events").or_default() += row.spoiled.len() as u64;
+                        *counts.entry("physical_actions_accepted").or_default() +=
+                            row.physical_actions
+                                .iter()
+                                .filter(|action| action.accepted)
+                                .count() as u64;
+                        *counts.entry("physical_actions_denied").or_default() +=
+                            row.physical_actions
+                                .iter()
+                                .filter(|action| !action.accepted)
+                                .count() as u64;
+                        ("work_finished", row.finished.len())
+                    }
+                    _ => continue,
+                };
+                *counts.entry(kind).or_default() += count as u64;
+            }
+            let view = host.history_view();
+            if result.boundaries != 0
+                && !view.animal_deaths.is_empty()
+                && seen_animal_deaths != Some(view.tick)
+            {
+                *counts.entry("animal_deaths").or_default() += view.animal_deaths.len() as u64;
+                write_line(
+                    &mut writer,
+                    &json!({"kind":"animal_deaths","step":step,"events":view.animal_deaths}),
+                )?;
+                seen_animal_deaths = Some(view.tick);
+            }
+            let recipe_count = view
+                .recipe_learning
+                .iter()
+                .filter(|event| event.tick == view.tick)
+                .count() as u64;
+            if !view.elapsed_social && recipe_count > 0 && seen_recipe != Some(view.tick) {
+                *counts.entry("recipe_learning").or_default() += recipe_count;
+                seen_recipe = Some(view.tick);
+            }
+            let family_count = view
+                .family_events
+                .iter()
+                .filter(|event| event.tick == view.tick)
+                .count() as u64;
+            if family_count > 0 && seen_family != Some(view.tick) {
+                *counts.entry("family_events").or_default() += family_count;
+                seen_family = Some(view.tick);
+            }
+            let language_count = view
+                .language_events
+                .iter()
+                .filter(|event| event.tick == view.tick)
+                .count() as u64;
+            if !view.elapsed_social && language_count > 0 && seen_language != Some(view.tick) {
+                *counts.entry("language_events").or_default() += language_count;
+                seen_language = Some(view.tick);
+            }
+            let signal_count = view
+                .signal_events
+                .iter()
+                .filter(|event| event.tick == view.tick)
+                .count() as u64;
+            if !view.elapsed_social && signal_count > 0 && seen_signal != Some(view.tick) {
+                *counts.entry("signal_events").or_default() += signal_count;
+                seen_signal = Some(view.tick);
+            }
+            *counts.entry("opinion_changes").or_default() +=
+                host.take_opinion_events().len() as u64;
+            remaining -= slice;
         }
-        let view = host.history_view();
-        if result.boundaries != 0
-            && !view.animal_deaths.is_empty()
-            && seen_animal_deaths != Some(view.tick)
-        {
-            *counts.entry("animal_deaths").or_default() += view.animal_deaths.len() as u64;
-            write_line(
-                &mut writer,
-                &json!({"kind":"animal_deaths","step":step,"events":view.animal_deaths}),
-            )?;
-            seen_animal_deaths = Some(view.tick);
-        }
-        let recipe_count = view
-            .recipe_learning
-            .iter()
-            .filter(|event| event.tick == view.tick)
-            .count() as u64;
-        if !view.elapsed_social && recipe_count > 0 && seen_recipe != Some(view.tick) {
-            *counts.entry("recipe_learning").or_default() += recipe_count;
-            seen_recipe = Some(view.tick);
-        }
-        let family_count = view
-            .family_events
-            .iter()
-            .filter(|event| event.tick == view.tick)
-            .count() as u64;
-        if family_count > 0 && seen_family != Some(view.tick) {
-            *counts.entry("family_events").or_default() += family_count;
-            seen_family = Some(view.tick);
-        }
-        let language_count = view
-            .language_events
-            .iter()
-            .filter(|event| event.tick == view.tick)
-            .count() as u64;
-        if !view.elapsed_social && language_count > 0 && seen_language != Some(view.tick) {
-            *counts.entry("language_events").or_default() += language_count;
-            seen_language = Some(view.tick);
-        }
-        let signal_count = view
-            .signal_events
-            .iter()
-            .filter(|event| event.tick == view.tick)
-            .count() as u64;
-        if !view.elapsed_social && signal_count > 0 && seen_signal != Some(view.tick) {
-            *counts.entry("signal_events").or_default() += signal_count;
-            seen_signal = Some(view.tick);
-        }
-        *counts.entry("opinion_changes").or_default() += host.take_opinion_events().len() as u64;
         if step % interval == 0 || step == ticks {
             let state = host.snapshot();
             let living: Vec<_> = state
@@ -560,7 +596,7 @@ mod tests {
     #[test]
     fn minute_observation_preserves_world_and_counts_across_resume() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let source = root.join("content/scenarios/economy-history-integrated-hourly.toml");
+        let source = root.join("content/scenarios/economy-history-integrated-minute.toml");
         let token = format!(
             "legacy-minute-probe-{}-{}",
             std::process::id(),
@@ -576,7 +612,7 @@ mod tests {
             .num_threads(1)
             .build()
             .unwrap()
-            .install(|| run_steps(&root, &source, &hourly, 2, 2, false, None))
+            .install(|| run_steps(&root, &source, &hourly, 2, 2, false, Some(3_600_000)))
             .unwrap();
         rayon::ThreadPoolBuilder::new()
             .num_threads(4)
@@ -594,7 +630,7 @@ mod tests {
         let read = |path: PathBuf| -> CoreHostSnapshot {
             serde_json::from_reader(File::open(path).unwrap()).unwrap()
         };
-        let expected = read(hourly.with_extension("tick-2.json"));
+        let expected = read(hourly.with_extension("time-7200000.json"));
         assert_eq!(read(minute.with_extension("time-7200000.json")), expected);
         assert_eq!(read(resumed.with_extension("time-7200000.json")), expected);
         let counts = |path: &Path, field: &str| -> u64 {
@@ -620,7 +656,7 @@ mod tests {
             hourly.clone(),
             minute.clone(),
             resumed.clone(),
-            hourly.with_extension("tick-2.json"),
+            hourly.with_extension("time-7200000.json"),
             minute.with_extension("time-1800000.json"),
             minute.with_extension("time-3600000.json"),
             minute.with_extension("time-5400000.json"),
@@ -634,7 +670,7 @@ mod tests {
     #[test]
     fn probe_counts_work_completed_inside_an_hour() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let source = root.join("content/scenarios/economy-history-integrated-hourly.toml");
+        let source = root.join("content/scenarios/economy-history-integrated-minute.toml");
         let token = format!(
             "legacy-work-probe-{}-{}",
             std::process::id(),
@@ -644,7 +680,7 @@ mod tests {
                 .as_nanos()
         );
         let output = std::env::temp_dir().join(format!("{token}.ndjson"));
-        run(&root, &source, &output, 96, 96, false).unwrap();
+        run_steps(&root, &source, &output, 96, 96, false, Some(3_600_000)).unwrap();
         let sample: serde_json::Value = std::fs::read_to_string(&output)
             .unwrap()
             .lines()
@@ -653,7 +689,7 @@ mod tests {
             .unwrap();
         assert!(sample["events"]["work_finished"].as_u64().unwrap() > 3);
         assert!(sample["events"]["recipe_learning"].as_u64().unwrap() > 0);
-        std::fs::remove_file(output.with_extension("tick-96.json")).unwrap();
+        std::fs::remove_file(output.with_extension("time-345600000.json")).unwrap();
         std::fs::remove_file(output).unwrap();
     }
 
