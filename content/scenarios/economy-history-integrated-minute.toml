@@ -153,7 +153,7 @@ hunger = 0
 willing_to_work = true
 seek_meals = true
 items = [{ id = 1001, good = "tool" }]
-goods = { paper = 4, ink = 4, timber = 2, quilted-coat = 1 }
+goods = { bark = 4, paper = 4, ink = 4, timber = 2, quilted-coat = 1 }
 recipe = "fixture-tool"
 
 [[people]]
@@ -2679,7 +2679,7 @@ willing = true
 [[personal_choices]]
 id = 1
 idle = 0
-preferences = [{ domain = 1, enabled = true, bias = 4 }, { domain = 2, enabled = true, bias = 15 }, { domain = 3, enabled = true, bias = 4 }, { domain = 4, enabled = true, bias = 3 }, { domain = 5, enabled = true, bias = 34, weight = 0 }, { domain = 6, enabled = true, bias = 2 }, { domain = 7, enabled = true, bias = -19 }, { domain = 8, enabled = true, bias = 3 }, { domain = 9, enabled = true, bias = -14 }, { domain = 11, enabled = true, bias = 5 }, { domain = 17, enabled = true, bias = 1 }, { domain = 18, enabled = true, bias = 1 }, { domain = 19, enabled = true, bias = 1 }, { domain = 20, enabled = true, bias = 2 }, { domain = 21, enabled = true, bias = -14 }, { domain = 22, enabled = true, bias = -24 }, { domain = 25, enabled = true, bias = 6 }]
+preferences = [{ domain = 1, enabled = true, bias = 4 }, { domain = 2, enabled = true, bias = 15 }, { domain = 3, enabled = true, bias = 4 }, { domain = 4, enabled = true, bias = 3 }, { domain = 5, enabled = true, bias = 34, weight = 0 }, { domain = 6, enabled = true, bias = 2 }, { domain = 7, enabled = true, bias = -19 }, { domain = 8, enabled = true, bias = 3 }, { domain = 9, enabled = true, bias = -14 }, { domain = 11, enabled = true, bias = 5 }, { domain = 12, enabled = true, bias = 8 }, { domain = 17, enabled = true, bias = 1 }, { domain = 18, enabled = true, bias = 1 }, { domain = 19, enabled = true, bias = 1 }, { domain = 20, enabled = true, bias = 2 }, { domain = 21, enabled = true, bias = -14 }, { domain = 22, enabled = true, bias = -24 }, { domain = 25, enabled = true, bias = 6 }]
 
 [[personal_choices]]
 id = 2
@@ -2992,6 +2992,32 @@ missing_strength = 50
 
 [mechanics]
 catalog = "mechanics/basic.toml"
+
+[[mechanics.processes]]
+id = 1
+input = "bark"
+input_quantity = 4
+output = "paper"
+output_quantity = 4
+required_force = 100
+required_travel = 20
+
+[[mechanics.load_policies]]
+id = 1
+person = 1
+process = 1
+apparatus = 1
+output_part = 1001
+input_force = 80
+input_distance = 80
+required_travel = 20
+region = 1
+good = "bark"
+quantity = 4
+source = { kind = "person" }
+destination = { kind = "person" }
+willing = true
+value = 30
 
 [[mechanics.apparatus]]
 id = 1
