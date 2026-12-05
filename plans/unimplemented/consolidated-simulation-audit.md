@@ -705,6 +705,8 @@ for construction. Profiled demolition and salvage compete with other personal
 opportunities. Narrative reports attribute completed construction and recovered
 material.
 
+Construction now publishes accepted sites and their maintenance and storage rows without copying existing facilities. On the shared machine, the 20,000-person construction benchmark kept its checkpoint fingerprint and moved from 356 to 347 ms on one worker and from 121 to 127 ms on six. One builder among 50,000 existing sites took 4.5 ms on one worker and 2.6 ms on six, with equal checkpoints.
+
 Local searches for a personal crafting goal can use exact elapsed retry
 and expiry times. An expiry ends only the search and a walking leg still
 motivated by it. A standing visit preference can continue the same leg.

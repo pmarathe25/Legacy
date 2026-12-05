@@ -56,7 +56,7 @@ impl CoreHost {
         &self,
         physical: IntervalConsumptionDraft,
         owner: &Construction,
-        sites: &crate::WorkSites,
+        sites: &[crate::WorkSite],
         events: &[Event],
     ) -> Result<(IntervalConsumptionDraft, Option<LocalTransport>), String> {
         let mut constructed: Vec<_> = events
@@ -68,8 +68,7 @@ impl CoreHost {
                     .binary_search_by_key(&event.blueprint, |row| row.id)
                     .ok()?];
                 let design = definition.storage?;
-                let site =
-                    &sites.sites[sites.sites.binary_search_by_key(&id, |row| row.id).ok()?];
+                let site = &sites[sites.binary_search_by_key(&id, |row| row.id).ok()?];
                 Some((site, definition.name.as_str(), design, event.person))
             })
             .collect();

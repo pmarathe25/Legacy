@@ -281,6 +281,13 @@ pub struct Plan {
     rows: Vec<Row>,
     next_id: u64,
 }
+
+pub struct CompletedConstruction {
+    pub sites: Vec<Site>,
+    pub events: Vec<Event>,
+    materials: Vec<Material>,
+    next_id: u64,
+}
 #[derive(Clone, Copy)]
 pub struct Context<'a> {
     pub owner: &'a Construction,
@@ -580,15 +587,12 @@ impl Context<'_> {
     }
 
     pub fn prepare(&self, base: u64) -> Result<Plan, String> {
-        if self.manual.is_none()
-            && !self
-                .owner
-                .policies
-                .par_iter()
-                .any(|p| p.willing || p.pressure_threshold.is_some())
-            && (self.goal_needs.is_empty()
-                || !self.owner.goal_builders.par_iter().any(|p| p.enabled))
-        {
+        let autonomous = self.owner.policies.par_iter().any(|policy| {
+            (policy.willing || policy.pressure_threshold.is_some())
+                && self.busy.binary_search(&policy.person).is_err()
+        }) || (!self.goal_needs.is_empty()
+            && self.owner.goal_builders.par_iter().any(|p| p.enabled));
+        if self.manual.is_none() && !autonomous {
             return Ok(Plan {
                 actions: Vec::new(),
                 custody: Vec::new(),
@@ -598,7 +602,11 @@ impl Context<'_> {
                 next_id: self.sites.next_id,
             });
         }
-        let mut choices = self.autonomous_choices(&|_| true);
+        let mut choices = if autonomous {
+            self.autonomous_choices(&|_| true)
+        } else {
+            Vec::new()
+        };
         if let Some(manual) = self.manual {
             let person = self
                 .people
@@ -734,18 +742,26 @@ impl Context<'_> {
 impl Plan {
     /// Publish sites only after their physical kit consumptions have succeeded.
     pub fn publish(self, owner: &mut Construction, sites: &mut Facilities, events: &Events) {
+        self.complete(events).publish(owner, sites);
+    }
+
+    /// Resolve just the sites and materials created by this set of accepted actions.
+    pub fn complete(self, events: &Events) -> CompletedConstruction {
         let accepted: HashSet<_> = events
             .physical_actions
             .par_iter()
             .filter(|r| r.accepted)
             .map(|r| r.id)
             .collect();
-        let built: Vec<_> = self
+        let mut built: Vec<_> = self
             .rows
             .par_iter()
             .filter(|r| accepted.contains(&r.action))
             .map(|r| r.site.clone())
             .collect();
+        if built.par_windows(2).any(|pair| pair[0].id > pair[1].id) {
+            built.par_sort_unstable_by_key(|site| site.id);
+        }
         let retained: HashSet<_> = self
             .custody
             .par_iter()
@@ -755,18 +771,16 @@ impl Plan {
                 _ => None,
             })
             .collect();
-        owner.materials.par_extend(
-            self.rows
-                .par_iter()
-                .filter(|row| retained.contains(&row.site.id))
-                .map(|row| Material {
-                    site: row.site.id,
-                    region: row.site.region,
-                    debris: false,
-                }),
-        );
-        owner.materials.par_sort_unstable_by_key(|row| row.site);
-        owner.events = self
+        let materials = built
+            .par_iter()
+            .filter(|site| retained.contains(&site.id))
+            .map(|site| Material {
+                site: site.id,
+                region: site.region,
+                debris: false,
+            })
+            .collect();
+        let events = self
             .rows
             .par_iter()
             .map(|r| Event {
@@ -776,10 +790,27 @@ impl Plan {
                 site: accepted.contains(&r.action).then_some(r.site.id),
             })
             .collect();
-        sites.sites.par_extend(built);
-        if sites.sites.par_windows(2).any(|w| w[0].id > w[1].id) {
-            sites.sites.par_sort_unstable_by_key(|s| s.id);
+        CompletedConstruction {
+            sites: built,
+            events,
+            materials,
+            next_id: self.next_id,
         }
+    }
+}
+
+impl CompletedConstruction {
+    pub fn publish(self, owner: &mut Construction, sites: &mut Facilities) {
+        owner.materials.extend(self.materials);
+        owner.events = self.events;
+        debug_assert!(
+            sites
+                .sites
+                .last()
+                .zip(self.sites.first())
+                .is_none_or(|(last, first)| last.id < first.id)
+        );
+        sites.sites.extend(self.sites);
         sites.next_id = self.next_id;
     }
 }

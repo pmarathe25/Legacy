@@ -4,7 +4,7 @@ use game_economy_person::Person;
 use game_lot_runtime::Events;
 use game_lots::{Movement, Place, Transaction};
 use game_opinions::Opinions;
-use game_work_sites::Facilities;
+use game_work_sites::{Facilities, Site};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -134,8 +134,11 @@ impl Maintenance {
         self.enroll(sites);
     }
     pub fn enroll(&mut self, sites: &Facilities) {
+        self.enroll_sites(&sites.sites);
+    }
+
+    pub fn enroll_sites(&mut self, sites: &[Site]) {
         let mut added: Vec<_> = sites
-            .sites
             .par_iter()
             .filter(|site| {
                 self.rules
@@ -152,8 +155,14 @@ impl Maintenance {
             })
             .collect();
         if !added.is_empty() {
+            let fills_gap = self
+                .conditions
+                .last()
+                .is_some_and(|last| last.site >= added[0].site);
             self.conditions.append(&mut added);
-            self.conditions.par_sort_unstable_by_key(|r| r.site);
+            if fills_gap {
+                self.conditions.par_sort_unstable_by_key(|r| r.site);
+            }
         }
     }
     pub fn valid(
@@ -366,7 +375,10 @@ impl Context<'_> {
         self.direct_opportunities_for(|_| true)
     }
 
-    pub fn direct_opportunities_for(&self, selected: impl Fn(u64) -> bool + Sync) -> Vec<Opportunity> {
+    pub fn direct_opportunities_for(
+        &self,
+        selected: impl Fn(u64) -> bool + Sync,
+    ) -> Vec<Opportunity> {
         self.choices(&selected)
             .0
             .into_par_iter()

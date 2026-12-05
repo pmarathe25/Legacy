@@ -22,7 +22,11 @@ impl CoreHost {
         {
             return Vec::new();
         }
-        let planned = goals.policies_at(work, self.core.physical.tick(), Some(self.core.simulated_millis()));
+        let planned = goals.policies_at(
+            work,
+            self.core.physical.tick(),
+            Some(self.core.simulated_millis()),
+        );
         planned.policies[work.policies.len()..]
             .par_iter()
             .filter(|policy| policy.enabled)
@@ -104,9 +108,7 @@ impl CoreHost {
             .ok_or("construction requires work sites")?;
         let tick = self.core.physical.tick();
         let offset = self.core.elapsed_millis().ok_or("no physical interval")?;
-        if offset >= self.core.physical.tick_millis()
-            || self.core.has_due_event()?
-        {
+        if offset >= self.core.physical.tick_millis() || self.core.has_due_event()? {
             return Err("publish pending interval events before construction".into());
         }
         let off_stock = self.block_away_from_stock(blocked);
@@ -186,32 +188,17 @@ impl CoreHost {
                 .par_sort_unstable_by_key(|e| (e.tick, e.claimant, e.person, e.region, e.good));
         }
         let actors: Vec<_> = plan.actors.par_iter().copied().collect();
-        let mut next = owner.clone();
-        let old: Vec<_> = next
-            .events
-            .par_iter()
-            .filter(|event| event.tick == tick)
-            .cloned()
-            .collect();
-        let mut sites = sites.clone();
-        plan.publish(&mut next, &mut sites.facilities, &events);
-        if let Some(maintenance) = &mut sites.maintenance {
-            maintenance.enroll(&sites.facilities);
-        }
-        let published: Vec<_> = next.events.par_iter().cloned().collect();
-        let (physical, storage) = self.stage_constructed_stores(
-            physical, owner, &sites.facilities, &published,
-        )?;
+        let completed = plan.complete(&events);
+        let (physical, storage) =
+            self.stage_constructed_stores(physical, owner, &completed.sites, &completed.events)?;
         if let Some(claims) = &mut claims {
-            let built: Vec<_> = published
+            let built: Vec<_> = completed
+                .events
                 .par_iter()
                 .filter_map(|event| event.site.map(|site| (event.person, site)))
                 .collect();
             game_economy_claims::publish_built_site_claims(claims, &built, &self.core.people);
         }
-        next.events.par_extend(old);
-        next.events
-            .par_sort_unstable_by_key(|event| (event.tick, event.person));
         let tools = self.stage_tools(&[], None, physical.item_updates())?;
         let writing = self.stage_written_page_removals(physical.item_updates());
         self.core
@@ -228,12 +215,24 @@ impl CoreHost {
             self.opinions = opinions;
         }
         self.claims = claims;
-        self.sites = Some(sites);
         if let Some(storage) = storage {
             self.local_transport = Some(storage);
         }
+        let sites = self.sites.as_mut().expect("construction has work sites");
+        if let Some(maintenance) = &mut sites.maintenance {
+            maintenance.enroll_sites(&completed.sites);
+        }
+        let published = completed.events.clone();
+        let owner = self.construction.as_mut().expect("construction checked");
+        let old = std::mem::take(&mut owner.events);
+        completed.publish(owner, &mut sites.facilities);
+        owner
+            .events
+            .par_extend(old.into_par_iter().filter(|event| event.tick == tick));
+        owner
+            .events
+            .par_sort_unstable_by_key(|event| (event.tick, event.person));
         self.enroll_built_barriers(&published);
-        self.construction = Some(next);
         self.work_checked_revision = None;
         Ok(CoreConstructionResults {
             actors,

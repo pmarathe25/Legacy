@@ -662,7 +662,8 @@ fn inherited_mate_desire_controls_conception_on_an_elapsed_opportunity() {
 fn partnership_choices_and_separation_use_elapsed_opportunities_even_without_conception() {
     use game_economy::core_interval::CoreRunEvent;
 
-    let run = |quantum, workers| rayon::ThreadPoolBuilder::new()
+    let run = |quantum, workers| {
+        rayon::ThreadPoolBuilder::new()
         .num_threads(workers).build().unwrap().install(|| {
             let mut core = fixture();
             core.physical.tick_millis = quantum;
@@ -715,7 +716,8 @@ fn partnership_choices_and_separation_use_elapsed_opportunities_even_without_con
             let separated = observations(host.advance_continuous(1, &[]).unwrap());
             assert!(host.snapshot().family.unwrap().members[0].partner.is_none());
             (formed, separated)
-        });
+        })
+    };
     let exact = run(1000, 1);
     assert_eq!(exact, run(37, 6));
     assert_eq!(exact.0, [(200, "partnership".into())]);
@@ -2117,7 +2119,14 @@ fn personally_chosen_rest_pauses_and_resumes_work_without_binding_the_person() {
     }))
     .unwrap();
     let mut host = CoreHost::begin(snapshot, &[(1, 1)]).unwrap();
-    host.choose_personal_rest(&[RestChoice { person: 2, resting: true }], &[]).unwrap();
+    host.choose_personal_rest(
+        &[RestChoice {
+            person: 2,
+            resting: true,
+        }],
+        &[],
+    )
+    .unwrap();
     assert!(host.snapshot().core.travel.as_ref().unwrap().journeys[0].paused);
     let events = host
         .choose_personal_rest(
@@ -2338,7 +2347,8 @@ fn timed_fatigue_tracks_early_completion_across_save_and_workers() {
             .build()
             .unwrap()
             .install(|| {
-                let snapshot = CoreHostSnapshot { pastimes: None,
+                let snapshot = CoreHostSnapshot {
+                    pastimes: None,
                     work_capabilities: None,
                     personal_conflict: None,
                     expeditions: None,
@@ -2348,7 +2358,8 @@ fn timed_fatigue_tracks_early_completion_across_save_and_workers() {
                     autowork: None,
                     tool_wear: None,
                     tool_requirements: vec![],
-                    paused_work_rates: vec![], voluntarily_paused_work: vec![],
+                    paused_work_rates: vec![],
+                    voluntarily_paused_work: vec![],
                     pending_vital_deaths: vec![],
                     fatigue: Some(timed_fatigue()),
                     activity: vec![],
@@ -2581,7 +2592,8 @@ fn timed_fatigue_rest_pauses_and_resumes_unfinished_work() {
     let mut initial = fixture();
     initial.physical.recipes[0].ticks = 2;
     initial.physical.work[0].job.remaining = 2;
-    let snapshot = CoreHostSnapshot { pastimes: None,
+    let snapshot = CoreHostSnapshot {
+        pastimes: None,
         work_capabilities: None,
         personal_conflict: None,
         expeditions: None,
@@ -2591,7 +2603,8 @@ fn timed_fatigue_rest_pauses_and_resumes_unfinished_work() {
         autowork: None,
         tool_wear: None,
         tool_requirements: vec![],
-        paused_work_rates: vec![], voluntarily_paused_work: vec![],
+        paused_work_rates: vec![],
+        voluntarily_paused_work: vec![],
         pending_vital_deaths: vec![],
         fatigue: Some(timed_fatigue()),
         activity: vec![],
@@ -2698,7 +2711,8 @@ fn external_occupation_does_not_count_as_rest() {
     initial.people[1].hunger = 0;
     initial.travel = None;
     initial.pending_food.clear();
-    let snapshot = CoreHostSnapshot { pastimes: None,
+    let snapshot = CoreHostSnapshot {
+        pastimes: None,
         work_capabilities: None,
         personal_conflict: None,
         expeditions: None,
@@ -2708,7 +2722,8 @@ fn external_occupation_does_not_count_as_rest() {
         autowork: None,
         tool_wear: None,
         tool_requirements: vec![],
-        paused_work_rates: vec![], voluntarily_paused_work: vec![],
+        paused_work_rates: vec![],
+        voluntarily_paused_work: vec![],
         pending_vital_deaths: vec![],
         fatigue: Some(timed_fatigue()),
         activity: vec![],
@@ -2808,7 +2823,8 @@ fn chosen_departure_progresses_from_its_offset_and_survives_reload() {
                     .custody
                     .containers
                     .sort_by_key(|row| row.place);
-                let snapshot = CoreHostSnapshot { pastimes: None,
+                let snapshot = CoreHostSnapshot {
+                    pastimes: None,
                     work_capabilities: None,
                     personal_conflict: None,
                     expeditions: None,
@@ -2818,7 +2834,8 @@ fn chosen_departure_progresses_from_its_offset_and_survives_reload() {
                     autowork: None,
                     tool_wear: None,
                     tool_requirements: vec![],
-                    paused_work_rates: vec![], voluntarily_paused_work: vec![],
+                    paused_work_rates: vec![],
+                    voluntarily_paused_work: vec![],
                     pending_vital_deaths: vec![],
                     fatigue: Some(timed_fatigue()),
                     activity: vec![],
@@ -3038,7 +3055,8 @@ fn core_host_departure_benchmark() {
                         people_reporting: None,
                         people_reports: vec![],
                         reporting: None,
-                        stock_survey: None, misreport: None,
+                        stock_survey: None,
+                        misreport: None,
                         records: vec![game_economy_knowledge::Record {
                             region: 2,
                             food: 10,
@@ -3053,7 +3071,8 @@ fn core_host_departure_benchmark() {
             }),
         }
     });
-    let snapshot = CoreHostSnapshot { pastimes: None,
+    let snapshot = CoreHostSnapshot {
+        pastimes: None,
         work_capabilities: None,
         personal_conflict: None,
         expeditions: None,
@@ -3063,7 +3082,8 @@ fn core_host_departure_benchmark() {
         autowork: None,
         tool_wear: None,
         tool_requirements: vec![],
-        paused_work_rates: vec![], voluntarily_paused_work: vec![],
+        paused_work_rates: vec![],
+        voluntarily_paused_work: vec![],
         pending_vital_deaths: vec![],
         fatigue: Some(timed_fatigue()),
         activity: vec![],
@@ -3309,7 +3329,10 @@ fn personal_route_backoff_uses_the_time_of_the_blocked_attempt() {
                     blocked.core.travel.unwrap().observations[0].observed_at_millis,
                     Some(100)
                 );
-                assert_eq!(host.advance_continuous(delay - 1, &[2]).unwrap().failure, None);
+                assert_eq!(
+                    host.advance_continuous(delay - 1, &[2]).unwrap().failure,
+                    None
+                );
                 assert!(host.seek_food_autonomously(&[]).unwrap().is_empty());
                 let saved = serde_json::to_string(&host.snapshot()).unwrap();
                 let mut host = CoreHost::resume(serde_json::from_str(&saved).unwrap()).unwrap();
@@ -3322,7 +3345,10 @@ fn personal_route_backoff_uses_the_time_of_the_blocked_attempt() {
                     }]
                 );
                 let travel = host.snapshot().core.travel.unwrap();
-                assert_eq!(travel.observations[0].observed_at_millis, Some(100 + u128::from(delay)));
+                assert_eq!(
+                    travel.observations[0].observed_at_millis,
+                    Some(100 + u128::from(delay))
+                );
                 assert_eq!(travel.journeys[0].destination, 2);
                 let mut player = host.snapshot();
                 player.core.people[1].controlled = true;
@@ -3353,7 +3379,8 @@ fn closed_route_is_observed_without_moving_or_consuming_time() {
         end: 1,
         unit_millis: None,
     });
-    let snapshot = CoreHostSnapshot { pastimes: None,
+    let snapshot = CoreHostSnapshot {
+        pastimes: None,
         work_capabilities: None,
         personal_conflict: None,
         expeditions: None,
@@ -3363,7 +3390,8 @@ fn closed_route_is_observed_without_moving_or_consuming_time() {
         autowork: None,
         tool_wear: None,
         tool_requirements: vec![],
-        paused_work_rates: vec![], voluntarily_paused_work: vec![],
+        paused_work_rates: vec![],
+        voluntarily_paused_work: vec![],
         pending_vital_deaths: vec![],
         fatigue: None,
         activity: vec![],
@@ -3676,7 +3704,8 @@ fn autonomous_work_respects_individual_claim_choices_but_explicit_work_can_take_
                         },
                     ],
                 };
-                let snapshot = CoreHostSnapshot { pastimes: None,
+                let snapshot = CoreHostSnapshot {
+                    pastimes: None,
                     work_capabilities: None,
                     personal_conflict: None,
                     expeditions: None,
@@ -3686,7 +3715,8 @@ fn autonomous_work_respects_individual_claim_choices_but_explicit_work_can_take_
                     autowork: Some(auto),
                     tool_wear: None,
                     tool_requirements: vec![],
-                    paused_work_rates: vec![], voluntarily_paused_work: vec![],
+                    paused_work_rates: vec![],
+                    voluntarily_paused_work: vec![],
                     pending_vital_deaths: vec![],
                     fatigue: None,
                     activity: vec![],
@@ -4419,7 +4449,8 @@ fn core_host_work_requests_benchmark() {
             .collect(),
         events: vec![],
     };
-    let snapshot = CoreHostSnapshot { pastimes: None,
+    let snapshot = CoreHostSnapshot {
+        pastimes: None,
         work_capabilities: None,
         personal_conflict: None,
         expeditions: None,
@@ -4464,7 +4495,8 @@ fn core_host_work_requests_benchmark() {
         }),
         sites: None,
         tool_requirements: vec![],
-        paused_work_rates: vec![], voluntarily_paused_work: vec![],
+        paused_work_rates: vec![],
+        voluntarily_paused_work: vec![],
         pending_vital_deaths: vec![],
         fatigue: None,
         activity: vec![],
@@ -5667,7 +5699,8 @@ fn saved_core_host_coordinates_personal_work_meals_and_tool_ownership() {
                     .custody
                     .containers
                     .sort_by_key(|row| row.place);
-                let snapshot = CoreHostSnapshot { pastimes: None,
+                let snapshot = CoreHostSnapshot {
+                    pastimes: None,
                     work_capabilities: None,
                     personal_conflict: None,
                     expeditions: None,
@@ -5686,7 +5719,8 @@ fn saved_core_host_coordinates_personal_work_meals_and_tool_ownership() {
                     agreements: None,
                     sites: None,
                     tool_requirements: vec![],
-                    paused_work_rates: vec![], voluntarily_paused_work: vec![],
+                    paused_work_rates: vec![],
+                    voluntarily_paused_work: vec![],
                     pending_vital_deaths: vec![],
                     fatigue: None,
                     activity: vec![],
@@ -5835,7 +5869,8 @@ fn externally_chosen_work_does_not_require_willingness_and_can_be_abandoned() {
         requests: None,
     };
     let mut host = CoreHost::begin(
-        CoreHostSnapshot { pastimes: None,
+        CoreHostSnapshot {
+            pastimes: None,
             work_capabilities: None,
             personal_conflict: None,
             expeditions: None,
@@ -5856,7 +5891,8 @@ fn externally_chosen_work_does_not_require_willingness_and_can_be_abandoned() {
             agreements: None,
             sites: None,
             tool_requirements: vec![],
-            paused_work_rates: vec![], voluntarily_paused_work: vec![],
+            paused_work_rates: vec![],
+            voluntarily_paused_work: vec![],
             pending_vital_deaths: vec![],
             fatigue: None,
             activity: vec![],
@@ -5930,8 +5966,9 @@ fn externally_chosen_work_does_not_require_willingness_and_can_be_abandoned() {
 
 #[test]
 fn scheduled_requests_use_directed_fear_and_obligation_without_binding_work() {
-    let run = |workers| {
-        rayon::ThreadPoolBuilder::new()
+    let run =
+        |workers| {
+            rayon::ThreadPoolBuilder::new()
             .num_threads(workers)
             .build()
             .unwrap()
@@ -6149,7 +6186,7 @@ fn scheduled_requests_use_directed_fear_and_obligation_without_binding_work() {
                 assert_eq!(snapshot.opinions.as_ref(), Some(&opinions));
                 snapshot
             })
-    };
+        };
     assert_eq!(run(1), run(6));
 }
 
@@ -6197,7 +6234,8 @@ fn willing_request_response_with_missing_stock_remains_pending() {
         requests: Some(requests),
     };
     let mut host = CoreHost::begin(
-        CoreHostSnapshot { pastimes: None,
+        CoreHostSnapshot {
+            pastimes: None,
             work_capabilities: None,
             personal_conflict: None,
             expeditions: None,
@@ -6218,7 +6256,8 @@ fn willing_request_response_with_missing_stock_remains_pending() {
             agreements: None,
             sites: None,
             tool_requirements: vec![],
-            paused_work_rates: vec![], voluntarily_paused_work: vec![],
+            paused_work_rates: vec![],
+            voluntarily_paused_work: vec![],
             pending_vital_deaths: vec![],
             fatigue: None,
             activity: vec![],
@@ -6345,7 +6384,8 @@ fn contested_request_reservations_do_not_turn_shortage_into_refusal() {
                     requests: Some(requests),
                 };
                 let mut host = CoreHost::begin(
-                    CoreHostSnapshot { pastimes: None,
+                    CoreHostSnapshot {
+                        pastimes: None,
                         work_capabilities: None,
                         personal_conflict: None,
                         expeditions: None,
@@ -6366,7 +6406,8 @@ fn contested_request_reservations_do_not_turn_shortage_into_refusal() {
                         agreements: None,
                         sites: None,
                         tool_requirements: vec![],
-                        paused_work_rates: vec![], voluntarily_paused_work: vec![],
+                        paused_work_rates: vec![],
+                        voluntarily_paused_work: vec![],
                         pending_vital_deaths: vec![],
                         fatigue: None,
                         activity: vec![],
@@ -6484,7 +6525,8 @@ fn future_request_does_not_hide_an_existing_local_request() {
         requests: Some(requests),
     };
     let mut host = CoreHost::begin(
-        CoreHostSnapshot { pastimes: None,
+        CoreHostSnapshot {
+            pastimes: None,
             work_capabilities: None,
             personal_conflict: None,
             expeditions: None,
@@ -6505,7 +6547,8 @@ fn future_request_does_not_hide_an_existing_local_request() {
             agreements: None,
             sites: None,
             tool_requirements: vec![],
-            paused_work_rates: vec![], voluntarily_paused_work: vec![],
+            paused_work_rates: vec![],
+            voluntarily_paused_work: vec![],
             pending_vital_deaths: vec![],
             fatigue: None,
             activity: vec![],
@@ -6618,7 +6661,8 @@ fn requested_work_follows_the_workers_own_claim_preference() {
                     }],
                     events: vec![],
                 };
-                let snapshot = CoreHostSnapshot { pastimes: None,
+                let snapshot = CoreHostSnapshot {
+                    pastimes: None,
                     work_capabilities: None,
                     personal_conflict: None,
                     expeditions: None,
@@ -6632,7 +6676,8 @@ fn requested_work_follows_the_workers_own_claim_preference() {
                     }),
                     tool_wear: None,
                     tool_requirements: vec![],
-                    paused_work_rates: vec![], voluntarily_paused_work: vec![],
+                    paused_work_rates: vec![],
+                    voluntarily_paused_work: vec![],
                     pending_vital_deaths: vec![],
                     fatigue: None,
                     activity: vec![],
@@ -7261,7 +7306,8 @@ fn personal_treatment_consumes_medicine_and_only_clears_matching_episodes() {
                     ],
                     last_tick: None,
                 };
-                let snapshot = CoreHostSnapshot { pastimes: None,
+                let snapshot = CoreHostSnapshot {
+                    pastimes: None,
                     work_capabilities: None,
                     personal_conflict: None,
                     expeditions: None,
@@ -7271,7 +7317,8 @@ fn personal_treatment_consumes_medicine_and_only_clears_matching_episodes() {
                     autowork: None,
                     tool_wear: None,
                     tool_requirements: vec![],
-                    paused_work_rates: vec![], voluntarily_paused_work: vec![],
+                    paused_work_rates: vec![],
+                    voluntarily_paused_work: vec![],
                     pending_vital_deaths: vec![],
                     fatigue: None,
                     activity: vec![],
@@ -7489,7 +7536,8 @@ fn boundary_cultivation_uses_real_seeds_grows_and_harvests_after_reload() {
                         .collect(),
                     max_hunger: 10,
                 };
-                let snapshot = CoreHostSnapshot { pastimes: None,
+                let snapshot = CoreHostSnapshot {
+                    pastimes: None,
                     work_capabilities: None,
                     personal_conflict: None,
                     expeditions: None,
@@ -7499,7 +7547,8 @@ fn boundary_cultivation_uses_real_seeds_grows_and_harvests_after_reload() {
                     autowork: None,
                     tool_wear: None,
                     tool_requirements: vec![],
-                    paused_work_rates: vec![], voluntarily_paused_work: vec![],
+                    paused_work_rates: vec![],
+                    voluntarily_paused_work: vec![],
                     pending_vital_deaths: vec![],
                     fatigue: None,
                     activity: vec![],
@@ -7906,7 +7955,8 @@ fn gathering_depletes_resources_into_real_personal_custody() {
                         })
                         .collect(),
                 };
-                let snapshot = CoreHostSnapshot { pastimes: None,
+                let snapshot = CoreHostSnapshot {
+                    pastimes: None,
                     work_capabilities: None,
                     personal_conflict: None,
                     expeditions: None,
@@ -7916,7 +7966,8 @@ fn gathering_depletes_resources_into_real_personal_custody() {
                     autowork: None,
                     tool_wear: None,
                     tool_requirements: vec![],
-                    paused_work_rates: vec![], voluntarily_paused_work: vec![],
+                    paused_work_rates: vec![],
+                    voluntarily_paused_work: vec![],
                     pending_vital_deaths: vec![],
                     fatigue: None,
                     activity: vec![],
@@ -9627,7 +9678,8 @@ fn core_host_social_benchmark() {
                     willing: true,
                     pressure_threshold: None,
                 }),
-                stock_survey: None, misreport: None,
+                stock_survey: None,
+                misreport: None,
                 records: vec![game_economy_knowledge::Record {
                     region: 2,
                     food: 10,
@@ -9640,7 +9692,8 @@ fn core_host_social_benchmark() {
             })
             .collect(),
     };
-    let snapshot = CoreHostSnapshot { pastimes: None,
+    let snapshot = CoreHostSnapshot {
+        pastimes: None,
         work_capabilities: None,
         personal_conflict: None,
         expeditions: None,
@@ -9650,7 +9703,8 @@ fn core_host_social_benchmark() {
         autowork: None,
         tool_wear: None,
         tool_requirements: vec![],
-        paused_work_rates: vec![], voluntarily_paused_work: vec![],
+        paused_work_rates: vec![],
+        voluntarily_paused_work: vec![],
         pending_vital_deaths: vec![],
         fatigue: None,
         activity: vec![],
@@ -10032,7 +10086,8 @@ fn core_host_clears_old_request_events_at_the_boundary() {
         requests: Some(requests),
     };
     let mut host = CoreHost::begin(
-        CoreHostSnapshot { pastimes: None,
+        CoreHostSnapshot {
+            pastimes: None,
             work_capabilities: None,
             personal_conflict: None,
             expeditions: None,
@@ -10053,7 +10108,8 @@ fn core_host_clears_old_request_events_at_the_boundary() {
             agreements: None,
             sites: None,
             tool_requirements: vec![],
-            paused_work_rates: vec![], voluntarily_paused_work: vec![],
+            paused_work_rates: vec![],
+            voluntarily_paused_work: vec![],
             pending_vital_deaths: vec![],
             fatigue: None,
             activity: vec![],
@@ -10749,7 +10805,8 @@ fn core_host_goal_asking_benchmark() {
         pending: vec![],
         events: vec![],
     };
-    let snapshot = CoreHostSnapshot { pastimes: None,
+    let snapshot = CoreHostSnapshot {
+        pastimes: None,
         work_capabilities: None,
         personal_conflict: None,
         expeditions: None,
@@ -10774,7 +10831,8 @@ fn core_host_goal_asking_benchmark() {
         agreements: None,
         sites: None,
         tool_requirements: vec![],
-        paused_work_rates: vec![], voluntarily_paused_work: vec![],
+        paused_work_rates: vec![],
+        voluntarily_paused_work: vec![],
         pending_vital_deaths: vec![],
         fatigue: None,
         activity: vec![],
@@ -10878,7 +10936,8 @@ fn personal_goal_selects_work_and_advances_only_after_completion() {
         }],
         events: vec![],
     };
-    let snapshot = CoreHostSnapshot { pastimes: None,
+    let snapshot = CoreHostSnapshot {
+        pastimes: None,
         work_capabilities: None,
         personal_conflict: None,
         expeditions: None,
@@ -10903,7 +10962,8 @@ fn personal_goal_selects_work_and_advances_only_after_completion() {
         agreements: None,
         sites: None,
         tool_requirements: vec![],
-        paused_work_rates: vec![], voluntarily_paused_work: vec![],
+        paused_work_rates: vec![],
+        voluntarily_paused_work: vec![],
         pending_vital_deaths: vec![],
         fatigue: None,
         activity: vec![],
@@ -11020,7 +11080,8 @@ fn an_unfunded_offer_can_motivate_work_without_forcing_delivery() {
         contracts: vec![],
         events: vec![],
     };
-    let snapshot = CoreHostSnapshot { pastimes: None,
+    let snapshot = CoreHostSnapshot {
+        pastimes: None,
         work_capabilities: None,
         personal_conflict: None,
         expeditions: None,
@@ -11045,7 +11106,8 @@ fn an_unfunded_offer_can_motivate_work_without_forcing_delivery() {
         agreements: Some(agreements),
         sites: None,
         tool_requirements: vec![],
-        paused_work_rates: vec![], voluntarily_paused_work: vec![],
+        paused_work_rates: vec![],
+        voluntarily_paused_work: vec![],
         pending_vital_deaths: vec![],
         fatigue: None,
         activity: vec![],
@@ -11178,7 +11240,8 @@ fn voluntary_deliveries_record_only_successful_physical_transfers() {
                     events: vec![],
                 };
                 let mut host = CoreHost::begin(
-                    CoreHostSnapshot { pastimes: None,
+                    CoreHostSnapshot {
+                        pastimes: None,
                         work_capabilities: None,
                         personal_conflict: None,
                         expeditions: None,
@@ -11199,7 +11262,8 @@ fn voluntary_deliveries_record_only_successful_physical_transfers() {
                         agreements: Some(agreements),
                         sites: None,
                         tool_requirements: vec![],
-                        paused_work_rates: vec![], voluntarily_paused_work: vec![],
+                        paused_work_rates: vec![],
+                        voluntarily_paused_work: vec![],
                         pending_vital_deaths: vec![],
                         fatigue: None,
                         activity: vec![],
@@ -11426,7 +11490,8 @@ fn manually_making_a_promise_uses_the_makers_own_obligation_disposition() {
         contracts: vec![],
         events: vec![],
     };
-    let snapshot = CoreHostSnapshot { pastimes: None,
+    let snapshot = CoreHostSnapshot {
+        pastimes: None,
         work_capabilities: None,
         personal_conflict: None,
         expeditions: None,
@@ -11447,7 +11512,8 @@ fn manually_making_a_promise_uses_the_makers_own_obligation_disposition() {
         agreements: Some(agreements),
         sites: None,
         tool_requirements: vec![],
-        paused_work_rates: vec![], voluntarily_paused_work: vec![],
+        paused_work_rates: vec![],
+        voluntarily_paused_work: vec![],
         pending_vital_deaths: vec![],
         fatigue: None,
         activity: vec![],
@@ -11795,7 +11861,8 @@ fn work_requires_carried_tools_and_wears_only_physically_started_jobs() {
                     good: 2,
                     quantity: 1,
                 }];
-                let mut snapshot = CoreHostSnapshot { pastimes: None,
+                let mut snapshot = CoreHostSnapshot {
+                    pastimes: None,
                     work_capabilities: None,
                     personal_conflict: None,
                     expeditions: None,
@@ -11816,7 +11883,8 @@ fn work_requires_carried_tools_and_wears_only_physically_started_jobs() {
                     hauling: None,
                     agreements: None,
                     sites: None,
-                    paused_work_rates: vec![], voluntarily_paused_work: vec![],
+                    paused_work_rates: vec![],
+                    voluntarily_paused_work: vec![],
                     pending_vital_deaths: vec![],
                     fatigue: None,
                     activity: vec![],
@@ -12045,7 +12113,8 @@ fn work_pauses_when_a_required_tool_moves_and_resumes_after_its_return() {
                     repairs: vec![],
                     events: vec![],
                 };
-                let snapshot = CoreHostSnapshot { pastimes: None,
+                let snapshot = CoreHostSnapshot {
+                    pastimes: None,
                     work_capabilities: None,
                     personal_conflict: None,
                     expeditions: None,
@@ -12059,7 +12128,8 @@ fn work_pauses_when_a_required_tool_moves_and_resumes_after_its_return() {
                         good: 2,
                         quantity: 1,
                     }],
-                    paused_work_rates: vec![], voluntarily_paused_work: vec![],
+                    paused_work_rates: vec![],
+                    voluntarily_paused_work: vec![],
                     pending_vital_deaths: vec![],
                     opinions: None,
                     goals: None,
@@ -12348,7 +12418,8 @@ fn core_host_tool_repair_benchmark() {
             .collect(),
         events: vec![],
     };
-    let snapshot = CoreHostSnapshot { pastimes: None,
+    let snapshot = CoreHostSnapshot {
+        pastimes: None,
         work_capabilities: None,
         personal_conflict: None,
         expeditions: None,
@@ -12369,7 +12440,8 @@ fn core_host_tool_repair_benchmark() {
         agreements: None,
         sites: None,
         tool_requirements: vec![],
-        paused_work_rates: vec![], voluntarily_paused_work: vec![],
+        paused_work_rates: vec![],
+        voluntarily_paused_work: vec![],
         pending_vital_deaths: vec![],
         fatigue: None,
         activity: vec![],
@@ -12569,7 +12641,8 @@ fn core_host_site_admission_benchmark() {
             .collect(),
         requests: None,
     };
-    let snapshot = CoreHostSnapshot { pastimes: None,
+    let snapshot = CoreHostSnapshot {
+        pastimes: None,
         work_capabilities: None,
         personal_conflict: None,
         expeditions: None,
@@ -12619,7 +12692,8 @@ fn core_host_site_admission_benchmark() {
         } else {
             vec![]
         },
-        paused_work_rates: vec![], voluntarily_paused_work: vec![],
+        paused_work_rates: vec![],
+        voluntarily_paused_work: vec![],
         pending_vital_deaths: vec![],
         fatigue: fatigue.then(timed_fatigue),
         activity: vec![],
@@ -12852,7 +12926,8 @@ fn core_host_site_repair_benchmark() {
             .collect(),
         events: vec![],
     };
-    let snapshot = CoreHostSnapshot { pastimes: None,
+    let snapshot = CoreHostSnapshot {
+        pastimes: None,
         work_capabilities: None,
         personal_conflict: None,
         expeditions: None,
@@ -12876,7 +12951,8 @@ fn core_host_site_repair_benchmark() {
             maintenance: Some(maintenance),
         }),
         tool_requirements: vec![],
-        paused_work_rates: vec![], voluntarily_paused_work: vec![],
+        paused_work_rates: vec![],
+        voluntarily_paused_work: vec![],
         pending_vital_deaths: vec![],
         fatigue: None,
         activity: vec![],
@@ -13002,7 +13078,8 @@ fn core_host_offer_choices_benchmark() {
         contracts: vec![],
         events: vec![],
     };
-    let snapshot = CoreHostSnapshot { pastimes: None,
+    let snapshot = CoreHostSnapshot {
+        pastimes: None,
         work_capabilities: None,
         personal_conflict: None,
         expeditions: None,
@@ -13023,7 +13100,8 @@ fn core_host_offer_choices_benchmark() {
         agreements: Some(agreements),
         sites: None,
         tool_requirements: vec![],
-        paused_work_rates: vec![], voluntarily_paused_work: vec![],
+        paused_work_rates: vec![],
+        voluntarily_paused_work: vec![],
         pending_vital_deaths: vec![],
         fatigue: None,
         activity: vec![],
@@ -13181,7 +13259,8 @@ fn core_host_agreement_delivery_benchmark() {
             quantity: 1,
         })
         .collect();
-    let snapshot = CoreHostSnapshot { pastimes: None,
+    let snapshot = CoreHostSnapshot {
+        pastimes: None,
         work_capabilities: None,
         personal_conflict: None,
         expeditions: None,
@@ -13202,7 +13281,8 @@ fn core_host_agreement_delivery_benchmark() {
         agreements: Some(agreements),
         sites: None,
         tool_requirements: vec![],
-        paused_work_rates: vec![], voluntarily_paused_work: vec![],
+        paused_work_rates: vec![],
+        voluntarily_paused_work: vec![],
         pending_vital_deaths: vec![],
         fatigue: None,
         activity: vec![],
@@ -13312,7 +13392,8 @@ fn core_host_physical_taking_preserves_item_identity_without_implied_permission(
         events: vec![],
     };
     let mut host = CoreHost::begin(
-        CoreHostSnapshot { pastimes: None,
+        CoreHostSnapshot {
+            pastimes: None,
             work_capabilities: None,
             personal_conflict: None,
             expeditions: None,
@@ -13333,7 +13414,8 @@ fn core_host_physical_taking_preserves_item_identity_without_implied_permission(
             agreements: None,
             sites: None,
             tool_requirements: vec![],
-            paused_work_rates: vec![], voluntarily_paused_work: vec![],
+            paused_work_rates: vec![],
+            voluntarily_paused_work: vec![],
             pending_vital_deaths: vec![],
             fatigue: None,
             activity: vec![],
@@ -13434,7 +13516,8 @@ fn core_host_rejects_unowned_identified_consumption_without_mutation() {
     )
     .unwrap();
     let mut host = CoreHost::begin(
-        CoreHostSnapshot { pastimes: None,
+        CoreHostSnapshot {
+            pastimes: None,
             work_capabilities: None,
             personal_conflict: None,
             expeditions: None,
@@ -13455,7 +13538,8 @@ fn core_host_rejects_unowned_identified_consumption_without_mutation() {
             agreements: None,
             sites: None,
             tool_requirements: vec![],
-            paused_work_rates: vec![], voluntarily_paused_work: vec![],
+            paused_work_rates: vec![],
+            voluntarily_paused_work: vec![],
             pending_vital_deaths: vec![],
             fatigue: None,
             activity: vec![],
@@ -13604,7 +13688,8 @@ fn scheduled_decision_resumes_after_work_failure_without_repeating_meal() {
         .custody
         .containers
         .sort_by_key(|row| row.place);
-    let snapshot = CoreHostSnapshot { pastimes: None,
+    let snapshot = CoreHostSnapshot {
+        pastimes: None,
         work_capabilities: None,
         personal_conflict: None,
         expeditions: None,
@@ -13624,7 +13709,8 @@ fn scheduled_decision_resumes_after_work_failure_without_repeating_meal() {
         agreements: None,
         sites: None,
         tool_requirements: vec![],
-        paused_work_rates: vec![], voluntarily_paused_work: vec![],
+        paused_work_rates: vec![],
+        voluntarily_paused_work: vec![],
         pending_vital_deaths: vec![],
         fatigue: None,
         activity: vec![],
@@ -13776,7 +13862,8 @@ fn scheduled_runner_defers_perishable_work_and_publishes_other_completion() {
         .unwrap();
     initial.physical = physical.snapshot();
     let mut host = CoreHost::begin(
-        CoreHostSnapshot { pastimes: None,
+        CoreHostSnapshot {
+            pastimes: None,
             work_capabilities: None,
             personal_conflict: None,
             expeditions: None,
@@ -13797,7 +13884,8 @@ fn scheduled_runner_defers_perishable_work_and_publishes_other_completion() {
             agreements: None,
             sites: None,
             tool_requirements: vec![],
-            paused_work_rates: vec![], voluntarily_paused_work: vec![],
+            paused_work_rates: vec![],
+            voluntarily_paused_work: vec![],
             pending_vital_deaths: vec![],
             fatigue: None,
             activity: vec![],
@@ -13904,7 +13992,8 @@ fn continuous_core_host_crosses_boundaries_without_partition_or_reload_drift() {
 
 #[test]
 fn long_decision_period_survives_save_and_crosses_a_boundary() {
-    let snapshot = CoreHostSnapshot { pastimes: None,
+    let snapshot = CoreHostSnapshot {
+        pastimes: None,
         work_capabilities: None,
         personal_conflict: None,
         expeditions: None,
@@ -13925,7 +14014,8 @@ fn long_decision_period_survives_save_and_crosses_a_boundary() {
         agreements: None,
         sites: None,
         tool_requirements: vec![],
-        paused_work_rates: vec![], voluntarily_paused_work: vec![],
+        paused_work_rates: vec![],
+        voluntarily_paused_work: vec![],
         pending_vital_deaths: vec![],
         fatigue: None,
         activity: vec![],
@@ -13989,7 +14079,8 @@ fn continuous_host_carries_long_work_rate_and_fractional_progress() {
         initial.physical.recipes[0].ticks = 3;
         initial.physical.work[0].job.remaining = 3;
         let mut host = CoreHost::begin(
-            CoreHostSnapshot { pastimes: None,
+            CoreHostSnapshot {
+                pastimes: None,
                 work_capabilities: None,
                 personal_conflict: None,
                 expeditions: None,
@@ -14010,7 +14101,8 @@ fn continuous_host_carries_long_work_rate_and_fractional_progress() {
                 agreements: None,
                 sites: None,
                 tool_requirements: vec![],
-                paused_work_rates: vec![], voluntarily_paused_work: vec![],
+                paused_work_rates: vec![],
+                voluntarily_paused_work: vec![],
                 pending_vital_deaths: vec![],
                 fatigue: None,
                 activity: vec![],
@@ -14082,7 +14174,8 @@ fn continuous_host_retains_rate_for_work_paused_at_a_boundary() {
     initial.physical.recipes[0].ticks = 3;
     initial.physical.work[0].job.remaining = 3;
     let mut host = CoreHost::begin(
-        CoreHostSnapshot { pastimes: None,
+        CoreHostSnapshot {
+            pastimes: None,
             work_capabilities: None,
             personal_conflict: None,
             expeditions: None,
@@ -14103,7 +14196,8 @@ fn continuous_host_retains_rate_for_work_paused_at_a_boundary() {
             agreements: None,
             sites: None,
             tool_requirements: vec![],
-            paused_work_rates: vec![], voluntarily_paused_work: vec![],
+            paused_work_rates: vec![],
+            voluntarily_paused_work: vec![],
             pending_vital_deaths: vec![],
             fatigue: None,
             activity: vec![],
@@ -14178,7 +14272,8 @@ fn continuous_host_keeps_completed_interval_after_boundary_failure() {
     initial.nutrition = None;
     initial.pending_food.clear();
     let mut host = CoreHost::begin(
-        CoreHostSnapshot { pastimes: None,
+        CoreHostSnapshot {
+            pastimes: None,
             work_capabilities: None,
             personal_conflict: None,
             expeditions: None,
@@ -14199,7 +14294,8 @@ fn continuous_host_keeps_completed_interval_after_boundary_failure() {
             agreements: None,
             sites: None,
             tool_requirements: vec![],
-            paused_work_rates: vec![], voluntarily_paused_work: vec![],
+            paused_work_rates: vec![],
+            voluntarily_paused_work: vec![],
             pending_vital_deaths: vec![],
             fatigue: None,
             activity: vec![],
@@ -15487,7 +15583,12 @@ fn core_deadline_reports_earliest_and_tied_causes_without_publishing() {
     let pending = core.next_deadline(Some(3)).unwrap();
     assert_eq!(pending.after_millis, 0);
     assert!(core.has_due_event().unwrap());
-    assert!(CoreInterval::resume(core.snapshot()).unwrap().has_due_event().unwrap());
+    assert!(
+        CoreInterval::resume(core.snapshot())
+            .unwrap()
+            .has_due_event()
+            .unwrap()
+    );
     assert!(pending.work);
     assert!(core.settle().is_err());
 
@@ -19027,6 +19128,9 @@ fn core_host_site_construction_benchmark() {
         .and_then(|v| v.parse().ok())
         .unwrap_or(1);
     let concentrated = std::env::var_os("LEGACY_CONSTRUCTION_CONTEST").is_some();
+    let existing = std::env::var("LEGACY_CONSTRUCTION_EXISTING")
+        .ok()
+        .map_or(0, |value| value.parse::<u64>().unwrap());
     assert!(count > 1);
     let mut core = fixture();
     let template = core.people[0].clone();
@@ -19089,13 +19193,17 @@ fn core_host_site_construction_benchmark() {
         .containers
         .sort_by_key(|row| row.place);
     let policies:Vec<_>=(2..=count).map(|person|serde_json::json!({"person":person,"blueprint":1,"target_sites":1,"willing":true})).collect();
-    let snapshot:CoreHostSnapshot=serde_json::from_value(serde_json::json!({"core":core,"sites":{"facilities":{"next_id":1,"sites":[],"requirements":[],"bindings":[]}},"construction":{"blueprints":[{"id":1,"name":"Mill","kind":"mill","capacity":2,"kit":1,"quantity":2,"salvage":1}],"policies":policies}})).unwrap();
+    let sites: Vec<_> = (1..=existing)
+        .map(|id| serde_json::json!({"id":id,"region":1,"kind":"house","capacity":1}))
+        .collect();
+    let snapshot:CoreHostSnapshot=serde_json::from_value(serde_json::json!({"core":core,"sites":{"facilities":{"next_id":existing + 1,"sites":sites,"requirements":[],"bindings":[]}},"construction":{"blueprints":[{"id":1,"name":"Mill","kind":"mill","capacity":2,"kit":1,"quantity":2,"salvage":1}],"policies":policies}})).unwrap();
     rayon::ThreadPoolBuilder::new().num_threads(workers).build().unwrap().install(||{
         let mut host=CoreHost::begin(snapshot,&[(1,1)]).unwrap();let start=std::time::Instant::now();let result=host.build_sites_autonomously(&[]).unwrap();let elapsed=start.elapsed();
         assert_eq!(result.events.len(),(count-1) as usize);assert!(result.events.iter().all(|event|event.site.is_some()));
         let state=host.snapshot();assert_eq!(state.construction.as_ref().unwrap().materials.len(),(count-1) as usize);
         let mut hash=std::collections::hash_map::DefaultHasher::new();serde_json::to_vec(&state).unwrap().hash(&mut hash);
-        println!("workers={workers} builders={} concentrated={concentrated} elapsed={:.6} fingerprint={:016x}",count-1,elapsed.as_secs_f64(),hash.finish());
+        assert_eq!(state.sites.as_ref().unwrap().facilities.sites.len() as u64, existing + count - 1);
+        println!("workers={workers} builders={} existing={existing} concentrated={concentrated} elapsed={:.6} fingerprint={:016x}",count-1,elapsed.as_secs_f64(),hash.finish());
     });
 }
 
