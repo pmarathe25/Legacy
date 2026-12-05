@@ -45,6 +45,13 @@ to track rates, deadlines, and behavior under different advance sizes. The
   the composed test. Physical temperature governs whether the person leaves
   their food when they reach the store.
 
+- A failed physical sowing can change the planter's own value for that exact
+  seed batch. The test gives two planters opposed interpretations of the
+  same failure. One switches to a reachable batch and plants at the next
+  decision. The other tries the preferred batch again. This uses observed
+  transaction outcomes and never looks up hidden genetic traits for the
+  decision.
+
 - Selected meals recheck the exact actor, remembered hunger, intended
   source, and physical portion. The physical owner still arbitrates
   contenders for shared food. A saved meal becomes stale if the actor's
@@ -352,12 +359,25 @@ to track rates, deadlines, and behavior under different advance sizes. The
   A separate two-day run of the integrated language and writing revision
   produced identical saves and 62 identical retained events using one-minute
   advances with six workers and ten-minute advances with one worker.
+  The later revision 9c73083b reached 2.03 times at six workers for the
+  5,100-person two-region case and 2.06 times at six for the shared-stock
+  case. A 20,000-person mixed run reached 3.09 times at eight workers.
+  Each workload produced identical state and ordered event hashes across
+  all five worker counts.
 
 - The 300-year integrated history on revision d783554c is running with
   one-minute physical settlement and retains annual checkpoints. It reported
   five starvation deaths in year one. An earlier integrated revision reported
   ten. An isolated 60-day comparison from a shared day-36 checkpoint recorded
   56 survivors with acquaintance food sharing and 52 without it.
+  The same 300-year run reached 60 living people and 14 living animals by
+  year four. The year-four report followed a 20-person cooperation network
+  through year four and counted 59 links recurring across the final two years.
+
+- The workspace library suite and focused minute-engine integration tests on
+  revision 7d8683c9 recorded 392 passes and no failures. The individual
+  technique tests cover explicit recipe requirements, lessons, and borrowed
+  instructions during an invocation.
 
 ## Working constraints
 
