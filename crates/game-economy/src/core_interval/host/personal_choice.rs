@@ -561,7 +561,7 @@ impl CoreHost {
                     domain: MEAL,
                     action: u64::from(row.good),
                 },
-                value: i64::from(diners[index].hunger),
+                value: self.core.meal_value(&diners[index], row.portion),
             }
         }));
         let tick = self.core.physical.tick();
@@ -1824,7 +1824,8 @@ impl CoreHost {
                     .map(|(id, good, portion, from)| {
                         let person =
                             index_by_person(&self.core.people, id, |p| p.id).expect("known person");
-                        CoreChoiceIntent::meal(id, good, portion, from, self.core.people[person].hunger)
+                        let value = self.core.meal_value(&self.core.people[person], portion);
+                        CoreChoiceIntent::meal(id, good, portion, from, value)
                     })
                     .collect())
             } else {

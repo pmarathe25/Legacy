@@ -98,6 +98,9 @@ fn command(host: &mut CoreHost, person: u64, words: &[&str]) -> Result<bool, Str
                 view.person.health,
                 view.person.hunger
             );
+            if let Some(fullness) = view.stomach_fullness_per_mille {
+                println!("stomach_fullness_per_mille={fullness}");
+            }
             for other in &view.nearby {
                 println!("nearby={} health={}", other.id, other.health);
             }

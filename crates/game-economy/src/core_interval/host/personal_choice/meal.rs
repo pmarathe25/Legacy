@@ -9,7 +9,7 @@ pub(in crate::core_interval::host) struct SelectedMeals {
 }
 
 impl CoreChoiceIntent {
-    pub(super) fn meal(person: u64, good: u32, portion: u64, from: Place, hunger: u32) -> Self {
+    pub(super) fn meal(person: u64, good: u32, portion: u64, from: Place, value: i64) -> Self {
         Self {
             actor: person,
             key: Key {
@@ -25,7 +25,7 @@ impl CoreChoiceIntent {
                 item: None,
                 batch: None,
             }),
-            meal_value: Some(i64::from(hunger)),
+            meal_value: Some(value),
             food_trip: None,
             local_trip: None,
             fatigue_value: None,
@@ -95,7 +95,8 @@ impl CoreHost {
                 .food
                 .as_ref()?
                 .portion;
-            if &CoreChoiceIntent::meal(person.id, good, portion, movement.from, person.hunger)
+            let value = self.core.meal_value(person, portion);
+            if &CoreChoiceIntent::meal(person.id, good, portion, movement.from, value)
                 != intent
             {
                 return None;

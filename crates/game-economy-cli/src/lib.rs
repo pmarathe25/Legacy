@@ -92,6 +92,8 @@ struct Scenario {
     rules: Rules,
     #[serde(default)]
     nutrition: Option<game_economy::Nutrition>,
+    #[serde(default)]
+    digestion: Option<game_economy::core_interval::Digestion>,
     regions: Vec<Region>,
     #[serde(default)]
     people: Vec<Resident>,
@@ -1298,6 +1300,7 @@ pub fn core_scenario_with_options(
     let fatigue_rate_period_millis = authored.fatigue_rate_period_millis;
     let elapsed_fatigue = authored.elapsed_fatigue;
     let work_capabilities = authored.work_capabilities.take();
+    let digestion = authored.digestion.take();
     let regions: HashSet<_> = authored.regions.iter().map(|region| region.id).collect();
     let mechanics = authored.mechanics.take();
     let personal_conflict = authored.personal_conflict.take();
@@ -1308,6 +1311,7 @@ pub fn core_scenario_with_options(
     let mut snapshot = game_economy::core_interval::CoreHostSnapshot::from_scenario_with_expedition_visit_unit(
         scenario, expedition_visit_unit_millis,
     )?;
+    snapshot.core.digestion = digestion;
     if let Some(period) = skill_practice_period_millis {
         snapshot.skills.as_mut().ok_or("skill practice clock requires skills")?
             .practice_period_millis = Some(period);

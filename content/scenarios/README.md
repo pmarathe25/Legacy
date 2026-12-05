@@ -114,6 +114,8 @@ A person can assemble identified parts together in their cargo or a reachable lo
 
 An optional `mechanics.memories.design.disassemble_broken_value` lets a person consider taking apart an apparatus after experiencing or witnessing a break. The person weighs this value against designs, other activities, and idleness. A controlled person can choose `disassemble APPARATUS` when all parts are within reach. Disassembly keeps the parts in place and releases sound parts for use in different apparatus.
 
+An optional `[digestion]` section sets `capacity` in food portion units, `clearing_units`, `clearing_millis`, and the `discomfort` applied per capacity of excess food. `individual_capacity = { "2" = 8 }` gives person 2 a different capacity. Elapsed digestion reduces stomach contents between meals, and anticipated discomfort can lower a meal's value. An eaten portion fills the stomach only after custody confirms consumption.
+
 `economy-core-exchange.toml` describes personal exchange policies and offers using named goods. Each `[[market.policies]]` entry has a person, `enabled`, `propose`, and `request_help` choices, optional minimum gain and help value, a `values` table keyed by good name, and optional personal influences. `[[market.offers]]` entries name a proposer and recipient and use `give` and `receive` tables keyed by good name. Offers do not reserve the stated goods.
 
 `economy-core-writing.toml` demonstrates a personal text author, a reader, script knowledge, text retention preferences, and physical paper and ink. Writing creates an identified page in the author's custody; reading depends on a person's own script knowledge and possession. Another person independently practices the known script using their own supplies.

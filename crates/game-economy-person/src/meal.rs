@@ -41,7 +41,11 @@ pub fn carried_portion_available(
         .is_some_and(|holder| {
             let start = holder.lots.partition_point(|lot| lot.good < good);
             let end = holder.lots.partition_point(|lot| lot.good <= good);
-            has_portion(&holder.lots[start..end], physical.tick(), portion)
+            has_portion(
+                &holder.lots[start..end],
+                physical.lot_instant(physical.tick()),
+                portion,
+            )
         })
 }
 
@@ -62,6 +66,7 @@ pub fn opportunities_now(
         .iter()
         .filter_map(|good| good.food.as_ref().map(|food| (good.id, food.portion)))
         .collect();
+    let now = physical.lot_instant(physical.tick());
     Ok(people
         .par_iter()
         .flat_map_iter(|person| {
@@ -77,7 +82,7 @@ pub fn opportunities_now(
                     .chunk_by(|a, b| a.good == b.good)
                     .filter_map(|lots| {
                         let portion = *edible.get(&lots[0].good)?;
-                        has_portion(lots, physical.tick(), portion).then_some(Opportunity {
+                        has_portion(lots, now, portion).then_some(Opportunity {
                             person: person.id,
                             good: lots[0].good,
                             portion,
@@ -97,6 +102,25 @@ pub fn choose_now(
     physical: &game_lot_runtime::Runtime,
     blocked: &[u64],
 ) -> Result<Vec<Meal>, String> {
+    choose_now_with(
+        people,
+        rules,
+        goods,
+        physical,
+        blocked,
+        None::<fn(&Person, u64) -> i64>,
+    )
+}
+
+/// An optional personal score accounts for discomfort and can favor a smaller portion.
+pub fn choose_now_with(
+    people: &[Person],
+    rules: &Rules,
+    goods: &[Good],
+    physical: &game_lot_runtime::Runtime,
+    blocked: &[u64],
+    meal_score: Option<impl Fn(&Person, u64) -> i64 + Sync>,
+) -> Result<Vec<Meal>, String> {
     if people.par_windows(2).any(|rows| rows[0].id >= rows[1].id)
         || blocked.par_windows(2).any(|rows| rows[0] >= rows[1])
     {
@@ -106,6 +130,7 @@ pub fn choose_now(
         .iter()
         .filter_map(|good| good.food.as_ref().map(|food| (good.id, food.portion)))
         .collect();
+    let now = physical.lot_instant(physical.tick());
     Ok(people
         .par_iter()
         .filter_map(|person| {
@@ -118,13 +143,22 @@ pub fn choose_now(
                 return None;
             }
             let holder = physical.custody(Place::Person(person.id))?;
-            let good = holder
+            let mut available = holder
                 .lots
                 .chunk_by(|a, b| a.good == b.good)
-                .find_map(|lots| {
-                    let portion = edible.get(&lots[0].good)?;
-                    has_portion(lots, physical.tick(), *portion).then_some(lots[0].good)
-                })?;
+                .filter_map(|lots| {
+                    let portion = *edible.get(&lots[0].good)?;
+                    has_portion(lots, now, portion).then_some((lots[0].good, portion))
+                });
+            let good = if let Some(score) = meal_score.as_ref() {
+                let (_, std::cmp::Reverse(good)) = available
+                    .map(|(good, portion)| (score(person, portion), std::cmp::Reverse(good)))
+                    .filter(|&(value, _)| value >= i64::from(rules.meal_threshold))
+                    .max()?;
+                good
+            } else {
+                available.next()?.0
+            };
             Some(Meal {
                 action: person.id,
                 person: person.id,

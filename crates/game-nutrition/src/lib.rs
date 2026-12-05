@@ -64,6 +64,8 @@ pub struct Nutrition {
     pub people: Vec<Person>,
 }
 
+pub struct Intake(Vec<Person>);
+
 impl Nutrition {
     pub fn validate(&self, people: &HashSet<u64>) -> Result<(), &'static str> {
         let invalid_cadence = match self.rules.interval_millis {
@@ -176,8 +178,15 @@ impl Nutrition {
     /// Add the nutrients carried by already validated consumption receipts.
     /// Contributions from separate meals accumulate up to physical capacity.
     pub fn ingest(&self, intake: &[FoodEffect], goods: &[Good]) -> Self {
-        let mut old: Vec<_> = self.people.par_iter().collect();
-        old.par_sort_unstable_by_key(|row| row.person);
+        let mut next = self.clone();
+        next.people.par_sort_unstable_by_key(|row| row.person);
+        let draft = next.prepare_intake(intake, goods);
+        next.commit_intake(draft);
+        next
+    }
+
+    /// Calculate new reserves from an opening state ordered by person.
+    pub fn prepare_intake(&self, intake: &[FoodEffect], goods: &[Good]) -> Intake {
         let mut intake: Vec<_> = intake
             .par_iter()
             .filter(|row| {
@@ -186,11 +195,12 @@ impl Nutrition {
             })
             .collect();
         intake.par_sort_unstable_by_key(|row| row.person);
-        let mut updated: Vec<_> = intake
+        let updated = intake
             .par_chunk_by(|a, b| a.person == b.person)
             .map(|meals| {
                 let person = meals[0].person;
-                let mut reserves = self.reserves_for(&old, person);
+                let mut reserves = self.people.binary_search_by_key(&person, |row| row.person)
+                    .map_or_else(|_| self.initial_reserves(person), |slot| self.people[slot].clone());
                 for meal in meals {
                     for (index, reserve) in reserves.reserves.iter_mut().enumerate() {
                         *reserve = reserve
@@ -214,20 +224,36 @@ impl Nutrition {
                 reserves
             })
             .collect();
-        let mut people: Vec<_> = old
-            .into_par_iter()
-            .filter(|row| {
-                updated
-                    .binary_search_by_key(&row.person, |updated| updated.person)
-                    .is_err()
-            })
-            .cloned()
-            .collect();
-        people.append(&mut updated);
-        people.par_sort_unstable_by_key(|row| row.person);
-        Self {
-            rules: self.rules.clone(),
-            people,
+        Intake(updated)
+    }
+
+    /// Publish only the people who received nutrients.
+    pub fn commit_intake(&mut self, Intake(mut updated): Intake) {
+        if updated.len() <= 32 {
+            for row in updated {
+                match self.people.binary_search_by_key(&row.person, |prior| prior.person) {
+                    Ok(slot) => self.people[slot] = row,
+                    Err(slot) => self.people.insert(slot, row),
+                }
+            }
+        } else {
+            let mut replacements = updated.iter().peekable();
+            self.people.retain(|row| {
+                while replacements.peek().is_some_and(|new| new.person < row.person) {
+                    replacements.next();
+                }
+                replacements.next_if(|new| new.person == row.person).is_none()
+            });
+            self.people.append(&mut updated);
+            self.people.par_sort_unstable_by_key(|row| row.person);
+        }
+    }
+
+    fn initial_reserves(&self, person: u64) -> Person {
+        Person {
+            person,
+            reserves: self.rules.initial,
+            named: Vec::new(),
         }
     }
 
@@ -235,11 +261,7 @@ impl Nutrition {
         old.binary_search_by_key(&person, |row| row.person)
             .ok()
             .map_or_else(
-                || Person {
-                    person,
-                    reserves: self.rules.initial,
-                    named: Vec::new(),
-                },
+                || self.initial_reserves(person),
                 |index| old[index].clone(),
             )
     }

@@ -14,6 +14,15 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- Stomach contents clear in elapsed time without a scheduled system pass.
+  People with the same hunger can choose differently when they anticipate
+  different discomfort. Only accepted meals add contents. Meal drafts update
+  the people who ate, and nutrient intake updates those who gained reserves.
+  The minute scenario with digestion enabled produced byte-identical
+  48-hour checkpoints and 62 ordered observed event batches when comparing
+  minute advances on four workers with ten-minute advances on one worker.
+  Sixty people had recorded intake in the final state.
+
 - People can choose to disassemble a reachable apparatus. The whole design
   and earlier observations survive save and resume. The sound components are
   available for later assemblies, while broken components stay in custody

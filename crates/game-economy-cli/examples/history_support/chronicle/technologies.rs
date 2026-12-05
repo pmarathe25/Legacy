@@ -10,6 +10,7 @@ pub(super) struct Technologies(BTreeMap<u64, ApparatusHistory>);
 #[derive(Default)]
 struct ApparatusHistory {
     assembly: Option<AssemblyHistory>,
+    disassembly: Option<DisassemblyHistory>,
     users: BTreeSet<u64>,
     first_test: Option<u64>,
     last_test: Option<u64>,
@@ -23,6 +24,13 @@ struct AssemblyHistory {
     person: u64,
     year: u64,
     copied_from: Option<u64>,
+}
+
+struct DisassemblyHistory {
+    person: u64,
+    year: u64,
+    reusable_parts: Vec<u64>,
+    broken_parts: Vec<u64>,
 }
 
 impl Technologies {
@@ -41,6 +49,20 @@ impl Technologies {
                         year,
                         copied_from: row["copied_from"].as_u64(),
                     });
+            }
+            return;
+        }
+        if kind == "mechanical_disassemblies" {
+            if row["accepted"].as_bool() == Some(true)
+                && let (Some(apparatus), Some(person)) = (row["apparatus"].as_u64(), row["actor"].as_u64())
+            {
+                let parts = |field: &str| row[field].as_array().into_iter().flatten().filter_map(Value::as_u64).collect();
+                self.0.entry(apparatus).or_default().disassembly.get_or_insert(DisassemblyHistory {
+                    person,
+                    year,
+                    reusable_parts: parts("reusable_parts"),
+                    broken_parts: parts("broken_parts"),
+                });
             }
             return;
         }
@@ -105,13 +127,22 @@ impl Technologies {
                         "copied_from": assembly.copied_from,
                     })
                 });
-                json!({
+                let mut summary = json!({
                     "apparatus": id, "assembly": assembly, "experimenters": history.users,
                     "first_test_year": history.first_test, "last_test_year": history.last_test,
                     "trials": history.trials, "actual_transfers": history.transfers,
                     "processed_batches": history.processed_batches,
                     "largest_moved_load_force": history.largest_moved_load,
-                })
+                });
+                if let Some(disassembly) = &history.disassembly {
+                    summary["disassembly"] = json!({
+                        "person": disassembly.person,
+                        "year": disassembly.year,
+                        "reusable_parts": disassembly.reusable_parts,
+                        "broken_parts": disassembly.broken_parts,
+                    });
+                }
+                summary
             })
             .collect()
     }
@@ -121,7 +152,7 @@ pub(super) fn write_world(text: &mut String, rows: &Value) {
     let Some(rows) = rows.as_array().filter(|rows| !rows.is_empty()) else {
         return;
     };
-    text.push_str("## Mechanical apparatus in use\n\n");
+    text.push_str("## Mechanical apparatus histories\n\n");
     for row in rows {
         write!(text, "- Apparatus {}", row["apparatus"]).unwrap();
         if let Some(person) = row["assembly"]["person"].as_u64() {
@@ -173,6 +204,13 @@ pub(super) fn write_world(text: &mut String, rows: &Value) {
         if let Some(count) = row["processed_batches"].as_u64().filter(|&count| count > 0) {
             let noun = if count == 1 { "batch" } else { "batches" };
             write!(text, " People used it to process {count} {noun} of material.").unwrap();
+        }
+        if let Some(person) = row["disassembly"]["person"].as_u64() {
+            let disassembly = &row["disassembly"];
+            let sound = disassembly["reusable_parts"].as_array().map_or(0, Vec::len);
+            let broken = disassembly["broken_parts"].as_array().map_or(0, Vec::len);
+            let noun = |count| if count == 1 { "part" } else { "parts" };
+            write!(text, " Person {person} disassembled it in year {}, leaving {sound} reusable {} and {broken} broken {}.", disassembly["year"], noun(sound), noun(broken)).unwrap();
         }
         text.push('\n');
     }
@@ -236,5 +274,15 @@ mod tests {
         assert!(narrative.contains("Apparatus 7 was assembled by person 1 in year 2 as a copy of apparatus 6."));
         assert!(narrative.contains("People 1, 3, 4 made 3 recorded trials"));
         assert!(narrative.contains("1 successful transfer of physical goods"));
+        technology.observe(
+            "mechanical_disassemblies",
+            &json!({"accepted":true,"actor":4,"apparatus":7,"reusable_parts":[63,64],"broken_parts":[62]}),
+            5,
+        );
+        let summary = technology.summary();
+        assert_eq!(summary[0]["disassembly"]["reusable_parts"], json!([63,64]));
+        let mut narrative = String::new();
+        write_world(&mut narrative, &json!(summary));
+        assert!(narrative.contains("Person 4 disassembled it in year 5, leaving 2 reusable parts and 1 broken part."));
     }
 }

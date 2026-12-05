@@ -118,6 +118,12 @@ max_health = 100
 carrying_capacity = 100
 max_work_hunger = 120
 
+[digestion]
+capacity = 14
+clearing_units = 14
+clearing_millis = 18000000
+discomfort = 16
+
 [nutrition.rules]
 interval_millis = 86400000
 health_effect_delay_millis = 3600000
@@ -3078,7 +3084,7 @@ max_distance = 100
 person = 3
 capacity = 8
 retain = true
-design = { inputs = [{ component = 1, value = 9 }], extra_part_value = 5, chain_value = 3 }
+design = { inputs = [{ component = 1, value = 9 }], extra_part_value = 5, chain_value = 3, disassemble_broken_value = 4 }
 reactions = { moved = 4, stalled = -11, broken = -6 }
 exploration = { moved = { load = 2 }, stalled = { load = -2, distance = 1 }, revisit_stall = { after_millis = 2592000000, change = { distance = -20, load = -100 }, value = 24 } }
 inquiry = { activity = 4, trial_limit = 8, capacity = 4, assessment = { likely_moved = 8, likely_stalled = -3, uncertain = 1 } }
@@ -3087,7 +3093,7 @@ inquiry = { activity = 4, trial_limit = 8, capacity = 4, assessment = { likely_m
 person = 4
 capacity = 8
 retain = true
-design = { inputs = [{ component = 2, value = 9 }], extra_part_value = -4 }
+design = { inputs = [{ component = 2, value = 9 }], extra_part_value = -4, disassemble_broken_value = -6 }
 reactions = { moved = 1, stalled = 3, broken = -5 }
 exploration = { moved = { load = 1 }, stalled = { force = 2, load = -1 } }
 

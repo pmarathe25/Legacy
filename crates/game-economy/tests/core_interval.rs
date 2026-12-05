@@ -998,6 +998,7 @@ fn fixture() -> CoreSnapshot {
     };
     CoreSnapshot {
         seed: 7,
+        digestion: None,
         boundary_millis: None,
         physical: runtime.snapshot(),
         people: vec![person(1, Some(1)), person(2, None)],
@@ -3950,7 +3951,11 @@ fn interval_identified_meals_benchmark() {
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(1);
-    assert!(count > 0);
+    let diners = std::env::var("LEGACY_MEALS")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(count);
+    assert!((1..=count).contains(&diners));
     let mut initial = fixture();
     initial.physical.goods[1].food = Some(game_production_model::FoodProfile {
         portion: 1,
@@ -3974,7 +3979,7 @@ fn interval_identified_meals_benchmark() {
         .physical
         .custody
         .containers
-        .extend((1..=count).map(|id| {
+        .extend((1..=diners).map(|id| {
             Container::new(
                 Place::Person(id),
                 1,
@@ -3995,7 +4000,7 @@ fn interval_identified_meals_benchmark() {
         .containers
         .sort_by_key(|row| row.place);
     let owner = game_economy_work::tool_wear::ToolWear {
-        next_item: count + 1,
+        next_item: diners + 1,
         rules: vec![game_economy_work::tool_wear::Rule {
             good: 2,
             durability: 10,
@@ -4003,7 +4008,7 @@ fn interval_identified_meals_benchmark() {
             repair_good: 1,
             repair_quantity: 1,
         }],
-        conditions: (1..=count)
+        conditions: (1..=diners)
             .map(|item| game_economy_work::tool_wear::Condition {
                 item,
                 good: 2,
@@ -4013,7 +4018,7 @@ fn interval_identified_meals_benchmark() {
         repairs: vec![],
         events: vec![],
     };
-    let meals: Vec<_> = (1..=count)
+    let meals: Vec<_> = (1..=diners)
         .map(|id| game_lot_diet::Meal {
             action: id,
             person: id,
@@ -4050,7 +4055,7 @@ fn interval_identified_meals_benchmark() {
             }
             samples.sort_by(f64::total_cmp);
             println!(
-                "workers={workers} identified_meals={count} elapsed={:.6}",
+                "workers={workers} people={count} identified_meals={diners} elapsed={:.6}",
                 samples[1]
             );
         });

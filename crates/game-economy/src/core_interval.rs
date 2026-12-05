@@ -19,8 +19,10 @@ use game_production_model::FoodEffect;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
+mod digestion;
 mod host;
 mod vitals;
+pub use digestion::{Digestion, Stomach};
 use vitals::DeferredVitals;
 pub use game_economy_agriculture::{
     Phase as CoreCropPhase, irrigation::Event as CoreWateringEvent,
@@ -92,6 +94,8 @@ pub struct CoreSnapshot {
     pub travel: Option<Travel>,
     #[serde(default)]
     pub nutrition: Option<Nutrition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub digestion: Option<Digestion>,
     #[serde(default)]
     pub pending_food: Vec<FoodEffect>,
 }
@@ -106,6 +110,7 @@ pub struct CoreInterval {
     rules: Rules,
     travel: Option<Travel>,
     nutrition: Option<Nutrition>,
+    digestion: Option<Digestion>,
     pending_food: Vec<FoodEffect>,
 }
 /// Detached boundary state; an item owner may stage metadata from its physical
@@ -120,8 +125,9 @@ pub struct CoreSettlementDraft {
 pub struct CoreMealDraft {
     generation: u64,
     physical: game_lot_runtime::IntervalConsumptionDraft,
-    people: Vec<Person>,
-    nutrition_after_intake: Option<Nutrition>,
+    relief: Vec<(usize, u32)>,
+    intake: Vec<(u64, Stomach)>,
+    nutrition_intake: Option<game_nutrition::Intake>,
     pending_food: Vec<FoodEffect>,
 }
 
@@ -274,7 +280,8 @@ impl CoreInterval {
             people,
             rules,
             travel,
-            nutrition,
+            mut nutrition,
+            digestion,
             pending_food,
         } = snapshot;
         let physical = Runtime::compile(physical)?;
@@ -364,8 +371,9 @@ impl CoreInterval {
                 return Err("interval person has no valid region".into());
             }
         }
-        if let Some(nutrition) = &nutrition {
+        if let Some(nutrition) = &mut nutrition {
             nutrition.validate(&ids).map_err(str::to_owned)?;
+            nutrition.people.par_sort_unstable_by_key(|row| row.person);
         }
         let now = boundary_millis
             + u128::from(
@@ -380,6 +388,9 @@ impl CoreInterval {
                 .any(|row| row.observed_at_millis.is_some_and(|at| at > now))
         }) {
             return Err("route report is dated after the current simulated time".into());
+        }
+        if let Some(owner) = &digestion {
+            owner.validate(&ids, now)?;
         }
         game_lot_diet::validate_pending_at(&pending_food, &ids, physical.tick(), Some(now))?;
         if pending_food.par_iter().any(|row| row.nutrient_source.is_some_and(|good| {
@@ -399,6 +410,7 @@ impl CoreInterval {
             rules,
             travel,
             nutrition,
+            digestion,
             pending_food,
         })
     }
@@ -411,6 +423,7 @@ impl CoreInterval {
             rules: self.rules.clone(),
             travel: self.travel.clone(),
             nutrition: self.nutrition.clone(),
+            digestion: self.digestion.clone(),
             pending_food: self.pending_food.par_iter().copied().collect(),
         }
     }
@@ -421,6 +434,17 @@ impl CoreInterval {
             .binary_search_by_key(&id, |person| person.id)
             .ok()
             .map(|index| &self.people[index])
+    }
+
+    pub fn stomach_fullness_per_mille(&self, person: u64) -> Option<u64> {
+        self.person(person)?;
+        Some(self.digestion.as_ref()?.fullness_per_mille(person, self.simulated_millis()))
+    }
+
+    fn meal_value(&self, person: &Person, portion: u64) -> i64 {
+        self.digestion.as_ref().map_or(i64::from(person.hunger), |owner| {
+            owner.meal_value(person.id, person.hunger, portion, self.simulated_millis())
+        })
     }
     pub fn elapsed_millis(&self) -> Option<u64> {
         self.physical
@@ -1017,20 +1041,20 @@ impl CoreInterval {
             drop(phase);
             phase = game_diagnostics::span("core.meal.people");
         }
-        let mut people: Vec<_> = self.people.par_iter().cloned().collect();
-        people.par_iter_mut().for_each(|person| {
-            if let Ok(index) = effects
-                .hunger_relief
-                .binary_search_by_key(&person.id, |row| row.0)
-            {
-                let relief = effects.hunger_relief[index].1;
-                if relief > person.hunger {
-                    person.hunger_remainder = 0;
-                }
-                person.hunger = person.hunger.saturating_sub(relief);
-            }
+        let relief = effects.hunger_relief.par_iter().map(|&(person, amount)| {
+            let slot = self.people.binary_search_by_key(&person, |row| row.id)
+                .expect("validated meal recipient");
+            (slot, amount)
+        }).collect();
+        let intake = self.digestion.as_ref().map_or_else(Vec::new, |owner| {
+            let now = self.simulated_millis();
+            meals.par_iter().filter(|meal| {
+                effects.hunger_relief.binary_search_by_key(&meal.person, |row| row.0).is_ok()
+            }).map(|meal| {
+                (meal.person, owner.swallow(meal.person, meal.good, self.physical.goods(), now))
+            }).collect()
         });
-        let nutrition_after_intake = self
+        let nutrition_intake = self
             .nutrition
             .as_ref()
             .filter(|owner| owner.rules.interval_millis.is_some())
@@ -1041,7 +1065,7 @@ impl CoreInterval {
                     .any(FoodEffect::has_nutrients)
             })
             .map(|owner| {
-                let next = owner.ingest(&effects.pending, self.physical.goods());
+                let next = owner.prepare_intake(&effects.pending, self.physical.goods());
                 effects.pending.retain(|row| row.health != 0);
                 effects
                     .pending
@@ -1068,16 +1092,15 @@ impl CoreInterval {
                 }
             });
         }
-        let mut pending_food = self.pending_food.clone();
-        pending_food.extend(effects.pending);
         #[cfg(feature = "profile")]
         drop(phase);
         Ok(Some(CoreMealDraft {
             generation: self.generation,
             physical: draft,
-            people,
-            nutrition_after_intake,
-            pending_food,
+            relief,
+            intake,
+            nutrition_intake,
+            pending_food: effects.pending,
         }))
     }
     /// Stage meals independently chosen by hungry people from their own food.
@@ -1087,12 +1110,14 @@ impl CoreInterval {
         blocked: &[u64],
     ) -> Result<Option<(Vec<game_lot_diet::Meal>, CoreMealDraft)>, String> {
         let offset = self.elapsed_millis().ok_or("no physical interval")?;
-        let meals = game_economy_person::meal::choose_now(
+        let score = |person: &Person, portion| self.meal_value(person, portion);
+        let meals = game_economy_person::meal::choose_now_with(
             &self.people,
             &self.rules,
             self.physical.goods(),
             &self.physical,
             blocked,
+            self.digestion.as_ref().map(|_| score),
         )?;
         let Some(draft) = self.prepare_meals(self.physical.tick(), offset, &meals)? else {
             return Ok(None);
@@ -1118,11 +1143,20 @@ impl CoreInterval {
             .checked_add(1)
             .ok_or("core revision overflow")?;
         let result = self.physical.commit_interval_consumption(draft.physical)?;
-        self.people = draft.people;
-        if let Some(nutrition) = draft.nutrition_after_intake {
-            self.nutrition = Some(nutrition);
+        for (slot, relief) in draft.relief {
+            let person = &mut self.people[slot];
+            if relief > person.hunger {
+                person.hunger_remainder = 0;
+            }
+            person.hunger = person.hunger.saturating_sub(relief);
         }
-        self.pending_food = draft.pending_food;
+        if let (Some(owner), Some(intake)) = (&mut self.nutrition, draft.nutrition_intake) {
+            owner.commit_intake(intake);
+        }
+        if let Some(owner) = &mut self.digestion {
+            owner.stomachs.extend(draft.intake);
+        }
+        self.pending_food.extend(draft.pending_food);
         self.generation = generation;
         Ok(result)
     }

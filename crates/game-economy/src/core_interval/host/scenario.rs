@@ -149,6 +149,7 @@ impl CoreHostSnapshot {
                 rules: state.rules,
                 travel: state.travel,
                 nutrition: state.nutrition,
+                digestion: None,
                 pending_food: state.pending_food,
             },
             autowork: state.autowork,

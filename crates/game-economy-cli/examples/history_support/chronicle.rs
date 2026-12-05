@@ -407,7 +407,7 @@ impl Chronicle {
             {
                 self.coordination.observe(recipient, giver, year, super::coordination::Evidence::Gift);
             }
-            if focus.is_none() && matches!(kind, "mechanical_assemblies" | "mechanical_experiments" | "mechanical_loads") {
+            if focus.is_none() && matches!(kind, "mechanical_assemblies" | "mechanical_disassemblies" | "mechanical_experiments" | "mechanical_loads") {
                 self.technologies.observe(kind, row, year);
             }
             if kind == "mechanical_conclusions"
@@ -888,7 +888,7 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
         ("mechanical_experiments", _) => match row["outcome"].as_str()? {
             "moved" => "mechanical tests that moved a load",
             "stalled" => "mechanical tests that stalled",
-            "broke" => "mechanical tests that broke a part",
+            "broken" | "broke" => "mechanical tests that broke a part",
             _ => return None,
         },
         ("harvest_products", _) => "harvests with several physical products",
