@@ -39,6 +39,8 @@ pub(super) const WALK_TO_STOCK: u32 = 31;
 pub(super) const WALK_TO_STORE: u32 = 32;
 pub(super) const SEEK_FOOD: u32 = 33;
 pub(super) const GIVE: u32 = 34;
+pub(super) const DEMOLITION: u32 = 37;
+pub(super) const SALVAGE: u32 = 38;
 
 #[derive(Default)]
 pub(super) struct OrdinaryWorkReview {
@@ -125,11 +127,36 @@ pub struct CoreChoiceIntent {
 }
 
 impl CoreChoiceIntent {
+    pub(super) fn site_action(actor: u64, key: Key, movement: Option<game_lots::Movement>) -> Self {
+        Self {
+            actor,
+            key,
+            movement,
+            food_trip: None,
+            local_trip: None,
+            barrier: None,
+            written_form: None,
+            strike: None,
+            watch: None,
+            assembly: None,
+            cultivation: None,
+            mechanical_load: None,
+            second_movement: None,
+            work: None,
+            experiment: None,
+            experiment_value: None,
+            meal_value: None,
+            tool_damage: None,
+            health_value: None,
+            fatigue_value: None,
+        }
+    }
+
     pub(super) fn magnitude(&self) -> i64 {
         if let Some(trip) = &self.food_trip {
             return trip.expected_food();
         }
-        if self.key.domain == GATHERING || self.local_trip.is_some() {
+        if matches!(self.key.domain, GATHERING | DEMOLITION) || self.local_trip.is_some() {
             return 1;
         }
         if self.cultivation.is_some() || self.barrier.is_some() {
@@ -909,12 +936,16 @@ impl CoreHost {
         let profiled_walks = (includes(WALK_TO_STOCK) || includes(WALK_TO_STORE))
             && self.has_ranked_local_walks();
         let profiled_food_trips = includes(SEEK_FOOD) && self.has_ranked_food_trips();
+        let site_salvage = includes(SALVAGE) && self.construction.as_ref().is_some_and(|owner| {
+            !owner.salvaging.is_empty() && owner.materials.par_iter().any(|row| row.debris)
+        });
         let needs_view = needs_provision
             || on_site_meals
             || profiled_watering
             || profiled_amendment
             || profiled_walks
             || profiled_food_trips
+            || site_salvage
             || (includes(CONSTRUCTION)
                 && self.construction.as_ref().is_some_and(|owner| {
                     !owner.policies.is_empty() || !owner.goal_builders.is_empty()
@@ -934,6 +965,11 @@ impl CoreHost {
         let busy = self.choice_busy(blocked);
         let stock_busy = self.block_away_from_stock(&busy);
         let regional = stock_busy.as_deref().unwrap_or(&busy);
+        let site_changes = self.site_change_candidates(
+            regional,
+            includes(DEMOLITION),
+            view.as_ref().filter(|_| site_salvage),
+        )?;
         let gathering: Vec<_> = if includes(GATHERING) {
             self.gathering
                 .as_ref()
@@ -2544,6 +2580,7 @@ impl CoreHost {
                 }
             }));
         }
+        intents.par_extend(site_changes);
         if intents
             .par_windows(2)
             .any(|rows| (rows[0].actor, rows[0].key) > (rows[1].actor, rows[1].key))

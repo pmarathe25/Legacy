@@ -85,6 +85,10 @@ fn priority(mut value: u64) -> u64 {
 
 impl Context<'_> {
     pub fn prepare(&self) -> Plan {
+        self.prepare_for(self.tick, |_| true)
+    }
+
+    pub fn prepare_for(&self, decision_time: u64, allowed: impl Fn(u64) -> bool + Sync) -> Plan {
         if self.policies.is_empty() {
             return Plan {
                 choices: Vec::new(),
@@ -96,7 +100,8 @@ impl Context<'_> {
             .policies
             .par_iter()
             .filter_map(|policy| {
-                if self.busy.binary_search(&policy.person).is_ok()
+                if !allowed(policy.person)
+                    || self.busy.binary_search(&policy.person).is_ok()
                     || self.manual_site == Some(policy.site)
                     || self.repair_sites.binary_search(&policy.site).is_ok()
                 {
@@ -136,7 +141,7 @@ impl Context<'_> {
                 (policy.willing || pressured).then_some(Choice {
                     person: person.id,
                     site: site.id,
-                    priority: priority(self.seed ^ self.tick.rotate_left(17) ^ person.id),
+                    priority: priority(self.seed ^ decision_time.rotate_left(17) ^ person.id),
                 })
             })
             .collect();
@@ -147,6 +152,10 @@ impl Context<'_> {
 }
 
 impl Plan {
+    pub fn opportunities(&self) -> impl IndexedParallelIterator<Item = (u64, u64)> + '_ {
+        self.choices.par_iter().map(|choice| (choice.person, choice.site))
+    }
+
     /// Competing people make independent attempts; each physical site is removed at most once.
     pub fn publish(
         self,

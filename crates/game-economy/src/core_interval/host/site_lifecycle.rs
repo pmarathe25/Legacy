@@ -2,6 +2,8 @@
 use super::*;
 use game_economy_building::{demolition, salvage};
 use game_lots::Place;
+use game_personal_choice::{Key, Person as ChoiceProfile};
+use personal_choice::{DEMOLITION, SALVAGE};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CoreSiteChanges {
@@ -13,6 +15,24 @@ pub struct CoreSiteChanges {
 impl CoreSiteChanges {
     pub(super) fn is_empty(&self) -> bool {
         self.demolished.is_empty() && self.salvaged.is_empty() && self.released.is_empty()
+    }
+
+    pub(super) fn attempts(&self, domain: u32) -> Vec<((u64, u64), bool)> {
+        let mut attempts: Vec<_> = if domain == DEMOLITION {
+            self.demolished
+                .par_iter()
+                .map(|event| ((event.person, event.site), event.destroyed))
+                .collect()
+        } else {
+            self.salvaged
+                .par_iter()
+                .map(|event| ((event.person, event.site), event.recovered))
+                .collect()
+        };
+        if attempts.par_windows(2).any(|rows| rows[0].0 > rows[1].0) {
+            attempts.par_sort_unstable_by_key(|row| row.0);
+        }
+        attempts
     }
 }
 
@@ -31,6 +51,7 @@ impl CoreHost {
     pub(super) fn change_sites_autonomously(
         &mut self,
         blocked: &[u64],
+        profiles: &[ChoiceProfile],
     ) -> Result<(Vec<u64>, CoreSiteChanges), String> {
         let Some(owner) = &self.construction else {
             return Ok((Vec::new(), CoreSiteChanges::default()));
@@ -39,60 +60,168 @@ impl CoreHost {
             return Ok((Vec::new(), CoreSiteChanges::default()));
         }
         let mut busy = self.site_action_busy(blocked)?;
-        let salvaged = self.recover_site_material(&busy, None)?;
+        let fallback = |person, domain| {
+            profiles
+                .binary_search_by_key(&person, |profile| profile.id)
+                .ok()
+                .is_none_or(|index| {
+                    profiles[index]
+                        .preferences
+                        .binary_search_by_key(&domain, |row| row.domain)
+                        .is_err()
+                })
+        };
+        let salvaged =
+            self.recover_site_material(&busy, None, |person| fallback(person, SALVAGE))?;
         let mut actors: Vec<_> = salvaged.par_iter().map(|event| event.person).collect();
         busy.par_extend(actors.par_iter().copied());
         busy.par_sort_unstable();
         busy.dedup();
+        let plan = self.demolition_plan(&busy, |person| fallback(person, DEMOLITION))?;
+        let mut changes = self.commit_demolition(plan)?;
+        actors.par_extend(changes.demolished.par_iter().map(|row| row.person));
+        actors.par_sort_unstable();
+        changes.salvaged = salvaged;
+        Ok((actors, changes))
+    }
+
+    fn demolition_plan(
+        &self,
+        busy: &[u64],
+        allowed: impl Fn(u64) -> bool + Sync,
+    ) -> Result<demolition::Plan, String> {
         let sites = self
             .sites
             .as_ref()
             .ok_or("construction requires physical sites")?;
-        let owner = self.construction.as_ref().expect("construction checked");
-        let tick = self.core.physical.tick();
+        let owner = self
+            .construction
+            .as_ref()
+            .ok_or("construction is disabled")?;
         let claims = self.claims.as_ref().map(game_economy_claims::Claims::index);
-        let plan = demolition::Context {
+        Ok(demolition::Context {
             policies: &owner.demolition,
             sites: &sites.facilities,
             people: &self.core.people,
             opinions: self.opinions.as_ref(),
             claims: claims.as_ref(),
-            busy: &busy,
+            busy,
             manual_site: None,
             repair_sites: &[],
             max_hunger: u32::MAX,
-            seed: self.core.seed ^ self.core.decision_time_key(),
-            tick,
+            seed: self.core.seed,
+            tick: self.core.physical.tick(),
         }
-        .prepare();
+        .prepare_for(self.core.decision_time_key(), allowed))
+    }
+
+    fn commit_demolition(&mut self, plan: demolition::Plan) -> Result<CoreSiteChanges, String> {
         if plan.actors.is_empty() {
-            return Ok((
-                actors,
-                CoreSiteChanges {
-                    salvaged,
-                    ..Default::default()
-                },
-            ));
+            return Ok(CoreSiteChanges::default());
         }
-        let mut facilities = sites.facilities.clone();
-        let demolished = plan.publish(tick, &sites.facilities, None, &mut facilities);
-        actors.par_extend(demolished.par_iter().map(|row| row.person));
-        actors.par_sort_unstable();
+        let sites = &self
+            .sites
+            .as_ref()
+            .ok_or("construction requires physical sites")?
+            .facilities;
+        let mut facilities = sites.clone();
+        let demolished = plan.publish(self.core.physical.tick(), sites, None, &mut facilities);
         let released = self.publish_site_demolition(facilities, &demolished)?;
-        Ok((
-            actors,
-            CoreSiteChanges {
-                demolished,
+        Ok(CoreSiteChanges {
+            demolished,
+            released,
+            ..Default::default()
+        })
+    }
+
+    pub(super) fn change_selected_sites(
+        &mut self,
+        busy: &[u64],
+        selected: &[u64],
+        domain: u32,
+    ) -> Result<CoreSiteChanges, String> {
+        if selected.is_empty() {
+            return Ok(CoreSiteChanges::default());
+        }
+        let busy = self.site_action_busy(busy)?;
+        let allowed = |person| selected.binary_search(&person).is_ok();
+        if domain == DEMOLITION {
+            let plan = self.demolition_plan(&busy, allowed)?;
+            self.commit_demolition(plan)
+        } else {
+            let salvaged = self.recover_site_material(&busy, None, allowed)?;
+            Ok(CoreSiteChanges {
                 salvaged,
-                released,
-            },
-        ))
+                ..Default::default()
+            })
+        }
+    }
+
+    pub(super) fn site_change_candidates(
+        &self,
+        busy: &[u64],
+        include_demolition: bool,
+        view_for_salvage: Option<&game_lots::View>,
+    ) -> Result<Vec<CoreChoiceIntent>, String> {
+        let Some(owner) = &self.construction else {
+            return Ok(Vec::new());
+        };
+        let mut choices = Vec::new();
+        if include_demolition && !owner.demolition.is_empty() {
+            let plan = self.demolition_plan(busy, |_| true)?;
+            let facilities = &self
+                .sites
+                .as_ref()
+                .expect("demolition sites checked")
+                .facilities;
+            if !plan.actors.is_empty() {
+                let bound: HashSet<_> =
+                    facilities.bindings.par_iter().map(|row| row.site).collect();
+                choices.par_extend(
+                    plan.opportunities()
+                        .filter(|(_, site)| !bound.contains(site))
+                        .map(|(actor, site)| {
+                            CoreChoiceIntent::site_action(
+                                actor,
+                                Key {
+                                    domain: DEMOLITION,
+                                    action: site,
+                                },
+                                None,
+                            )
+                        }),
+                );
+            }
+        }
+        if let Some(view) = view_for_salvage
+            && !owner.salvaging.is_empty()
+        {
+            let plan = self.salvage_plan(busy, view, None, |_| true)?;
+            choices.par_extend(plan.actions.into_par_iter().filter_map(|transaction| {
+                let mut movement = transaction.movements.into_iter().next()?;
+                let (Place::Site(site), Some(Place::Person(actor))) = (movement.from, movement.to)
+                else {
+                    return None;
+                };
+                movement.id = 0;
+                Some(CoreChoiceIntent::site_action(
+                    actor,
+                    Key {
+                        domain: SALVAGE,
+                        action: site,
+                    },
+                    Some(movement),
+                ))
+            }));
+        }
+        Ok(choices)
     }
 
     fn recover_site_material(
         &mut self,
         busy: &[u64],
         manual: Option<salvage::Manual>,
+        allowed: impl Fn(u64) -> bool + Sync,
     ) -> Result<Vec<salvage::Event>, String> {
         let owner = self
             .construction
@@ -103,23 +232,7 @@ impl CoreHost {
         }
         let tick = self.core.physical.tick();
         let view = self.core.physical.view(tick)?;
-        let claims = self.claims.as_ref().map(game_economy_claims::Claims::index);
-        let plan = salvage::Context {
-            policies: if manual.is_some() {
-                &[]
-            } else {
-                &owner.salvaging
-            },
-            materials: &owner.materials,
-            people: &self.core.people,
-            view: &view,
-            opinions: self.opinions.as_ref(),
-            claims: claims.as_ref(),
-            busy,
-            max_hunger: u32::MAX,
-            manual,
-        }
-        .prepare(1)?;
+        let plan = self.salvage_plan(busy, &view, manual, allowed)?;
         let mut draft = self
             .core
             .physical
@@ -142,6 +255,36 @@ impl CoreHost {
         owner.salvage_events = recovered.clone();
         self.work_checked_revision = None;
         Ok(recovered)
+    }
+
+    fn salvage_plan(
+        &self,
+        busy: &[u64],
+        view: &game_lots::View,
+        manual: Option<salvage::Manual>,
+        allowed: impl Fn(u64) -> bool + Sync,
+    ) -> Result<salvage::Plan, String> {
+        let owner = self
+            .construction
+            .as_ref()
+            .ok_or("construction is disabled")?;
+        let claims = self.claims.as_ref().map(game_economy_claims::Claims::index);
+        salvage::Context {
+            policies: if manual.is_some() {
+                &[]
+            } else {
+                &owner.salvaging
+            },
+            materials: &owner.materials,
+            people: &self.core.people,
+            view,
+            opinions: self.opinions.as_ref(),
+            claims: claims.as_ref(),
+            busy,
+            max_hunger: u32::MAX,
+            manual,
+        }
+        .prepare_for(1, allowed)
     }
 
     fn publish_site_demolition(
@@ -254,6 +397,7 @@ impl CoreHost {
                 good,
                 quantity,
             }),
+            |_| true,
         )?;
         Ok(recovered[0].recovered)
     }

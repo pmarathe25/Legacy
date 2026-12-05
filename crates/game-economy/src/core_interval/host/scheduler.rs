@@ -22,7 +22,9 @@ const SELECTED_DOMAINS: u64 = BASE_DOMAINS
     | (1 << personal_choice::CONFINEMENT)
     | (1 << personal_choice::READ_TEXT)
     | (1 << personal_choice::GATHERING)
-    | (1 << personal_choice::ASSIST);
+    | (1 << personal_choice::ASSIST)
+    | (1 << personal_choice::DEMOLITION)
+    | (1 << personal_choice::SALVAGE);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "phase", rename_all = "snake_case")]
@@ -623,10 +625,19 @@ impl CoreSchedule {
                                     || form.sounds.is_empty() || form.sounds.len() > 16
                                     || form.marks.is_empty() || form.marks.len() > 16 || form.marks.contains(&0)
                             }
-                            (personal_choice::GATHERING, None, None, None) => {
+                            (personal_choice::GATHERING | personal_choice::DEMOLITION, None, None, None) => {
                                 intent.health_value.is_some() || intent.tool_damage.is_some()
                                     || intent.meal_value.is_some() || intent.experiment_value.is_some()
                                     || intent.second_movement.is_some()
+                            }
+                            (personal_choice::SALVAGE, Some(movement), None, None) => {
+                                intent.health_value.is_some() || intent.tool_damage.is_some()
+                                    || intent.meal_value.is_some() || intent.experiment_value.is_some()
+                                    || intent.second_movement.is_some()
+                                    || movement.id != 0 || movement.good == 0 || movement.quantity == 0
+                                    || movement.item.is_some() || movement.batch.is_some()
+                                    || movement.from != game_lots::Place::Site(intent.key.action)
+                                    || movement.to != Some(game_lots::Place::Person(intent.actor))
                             }
                             (personal_choice::READ_TEXT, None, None, None) => {
                                 intent.health_value.is_some() || intent.tool_damage.is_some()
@@ -2685,6 +2696,8 @@ impl CoreHost {
                             personal_choice::READ_TEXT,
                             personal_choice::GATHERING,
                             personal_choice::ASSIST,
+                            personal_choice::DEMOLITION,
+                            personal_choice::SALVAGE,
                         ]
                         .into_iter()
                         .filter(|domain| remaining & (1u64 << domain) != 0)
@@ -2697,6 +2710,59 @@ impl CoreHost {
                         })
                         .expect("validated nonempty batch");
                         let remaining = remaining & !(1u64 << domain);
+                        if matches!(domain, personal_choice::DEMOLITION | personal_choice::SALVAGE) {
+                            let mut meal_people = meal_people;
+                            let mut busy = blocked.to_vec();
+                            busy.extend(meal_people.iter().copied());
+                            busy.par_sort_unstable();
+                            busy.dedup();
+                            let profiles = personal_choices.as_ref().expect("choice profile");
+                            let (unavailable, mut choices) = attempt!('run,
+                                self.choice_blocked(&busy, profiles, &intents, domain)
+                            );
+                            let eligible = |intent: &&CoreChoiceIntent| {
+                                intent.key.domain == domain
+                                    && unavailable.binary_search(&intent.actor).is_err()
+                            };
+                            let selections: Vec<_> = intents
+                                .par_iter()
+                                .filter(eligible)
+                                .map(|intent| intent.actor)
+                                .collect();
+                            let changes = attempt!('run, self.change_selected_sites(&busy, &selections, domain));
+                            let attempts = changes.attempts(domain);
+                            choices.par_extend(intents.par_iter().filter(eligible).map(|intent| {
+                                let key = (intent.actor, intent.key.action);
+                                let attempt = attempts.binary_search_by_key(&key, |row| row.0)
+                                    .ok().map(|i| attempts[i].1);
+                                let outcome = match attempt {
+                                    Some(true) => CoreChoiceOutcome::Accepted,
+                                    Some(false) => CoreChoiceOutcome::Denied,
+                                    None => CoreChoiceOutcome::Stale,
+                                };
+                                CoreChoiceEvent {
+                                    tick: self.core.physical.tick(),
+                                    offset_millis: offset,
+                                    actor: intent.actor,
+                                    key: Some(intent.key),
+                                    outcome,
+                                }
+                            }));
+                            choices.par_sort_unstable_by_key(|row| row.actor);
+                            self.record_personal_choices(&mut run, choices);
+                            if !changes.is_empty() {
+                                meal_people.par_extend(attempts.par_iter().map(|&((actor, _), _)| actor));
+                                meal_people.par_sort_unstable();
+                                meal_people.dedup();
+                                run.events.push(CoreRunEvent::SiteChanges {
+                                    at_millis: self.core.simulated_millis(),
+                                    changes,
+                                });
+                            }
+                            self.schedule.as_mut().expect("active schedule").phase =
+                                self.after_selected_batch(meal_people, intents, remaining);
+                            continue;
+                        }
                         if domain == personal_choice::GATHERING {
                             let mut meal_people = meal_people;
                             let mut busy = blocked.to_vec();
@@ -4171,8 +4237,9 @@ impl CoreHost {
                         busy.extend(meal_people);
                         busy.par_sort_unstable();
                         busy.dedup();
+                        let profiles = personal_choices.as_deref().map_or(&[][..], Vec::as_slice);
                         let (actors, changes) =
-                            attempt!('run, self.change_sites_autonomously(&busy));
+                            attempt!('run, self.change_sites_autonomously(&busy, profiles));
                         if !changes.is_empty() {
                             busy.extend(actors);
                             busy.par_sort_unstable();

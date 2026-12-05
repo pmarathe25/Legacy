@@ -89,6 +89,10 @@ pub struct Context<'a> {
 }
 impl Context<'_> {
     pub fn prepare(&self, base: u64) -> Result<Plan, String> {
+        self.prepare_for(base, |_| true)
+    }
+
+    pub fn prepare_for(&self, base: u64, allowed: impl Fn(u64) -> bool + Sync) -> Result<Plan, String> {
         if (self.policies.is_empty() || self.materials.is_empty()) && self.manual.is_none() {
             return Ok(Plan {
                 actions: Vec::new(),
@@ -101,7 +105,7 @@ impl Context<'_> {
             .policies
             .par_iter()
             .filter_map(|policy| {
-                if self.busy.binary_search(&policy.person).is_ok() {
+                if !allowed(policy.person) || self.busy.binary_search(&policy.person).is_ok() {
                     return None;
                 }
                 let person = self
