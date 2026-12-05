@@ -1,6 +1,9 @@
 use game_economy::core_interval::{CoreHost, CoreRunEvent};
 use game_production::Start;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static SCENARIO_FILES: AtomicU64 = AtomicU64::new(0);
 
 fn opening(quantum: u64, willing: bool) -> CoreHost {
     let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
@@ -8,8 +11,9 @@ fn opening(quantum: u64, willing: bool) -> CoreHost {
         .unwrap()
         .replace("retention = 3", "retention_millis = 401");
     let path = std::env::temp_dir().join(format!(
-        "legacy-elapsed-succession-{}-{quantum}-{willing}.toml",
-        std::process::id()
+        "legacy-elapsed-succession-{}-{}.toml",
+        std::process::id(),
+        SCENARIO_FILES.fetch_add(1, Ordering::Relaxed)
     ));
     std::fs::write(&path, source).unwrap();
     let loaded = game_economy_cli::core_scenario(&path, &content);
@@ -124,4 +128,38 @@ fn a_personal_takeover_clears_the_open_vacancy_before_expiry() {
             .is_empty()
     );
     assert_eq!(state.core.physical.work[0].job.worker, 1);
+}
+
+#[test]
+fn a_successor_uses_their_own_capability_even_when_younger_and_hungry() {
+    let mut state = opening(1001, true).snapshot();
+    state.work_capabilities = Some(game_work_capability::Capabilities {
+        growth: vec![
+            game_work_capability::GrowthPoint {
+                age: 0,
+                strength: 0,
+            },
+            game_work_capability::GrowthPoint {
+                age: 10,
+                strength: 100,
+            },
+        ],
+        vigor_locus: None,
+        vigor_base: 0,
+        vigor_weight: 1000,
+        default_strength: 30,
+        missing_strength: None,
+        requirements: Vec::new(),
+    });
+    state.core.people[0].hunger = 100;
+    let run = |age, vigor| {
+        let mut state = state.clone();
+        let worker = &mut state.family.as_mut().unwrap().members[0];
+        worker.age = age;
+        worker.genome.alleles[1] = [vigor, vigor];
+        let mut host = CoreHost::resume(state).unwrap();
+        host.take_over_work_autonomously(&[], 1).unwrap()
+    };
+    assert_eq!(run(5, 1000)[0].worker, 1);
+    assert!(run(18, 0).is_empty());
 }

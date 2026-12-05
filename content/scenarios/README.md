@@ -88,7 +88,7 @@ policies = [{ person = 2, blueprint = 1, target_sites = 1, willing = true }]
 
 `economy-core-aspirations.toml` adds a named personal aspiration and an inheritable inclination to learn from witnessed work.
 
-`economy-core-work-capabilities.toml` shows physical requirements by recipe and strength based on age and inherited vigor. When this owner is enabled, ordinary work and work assistance use actual capability and personal willingness. A resident or population cohort can supply `carrying_capacity` in occupied capacity units. Omitted values use the scenario default. Custody applies each person's own limit to actual transfers.
+`economy-core-work-capabilities.toml` shows physical requirements by recipe and strength based on age and inherited vigor. When this owner is enabled, ordinary work, assistance, and taking over an unfinished job use actual capability and personal willingness. A resident or population cohort can supply `carrying_capacity` in occupied capacity units. Omitted values use the scenario default. Custody applies each person's own limit to actual transfers.
 
 `economy-core-shared-work.toml` demonstrates individually chosen assistance on a job with physically reserved workshop capacity.
 

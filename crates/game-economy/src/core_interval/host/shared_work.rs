@@ -1029,6 +1029,27 @@ impl CoreHost {
             .as_ref()
             .map_or_else(Vec::new, |index| index.site_classes());
         let view = self.core.physical.view(tick)?;
+        let capable = self.work_capabilities.as_ref().map(|_| {
+            let work = self.core.physical.work();
+            let attempts: Vec<_> = owner
+                .preferences
+                .par_iter()
+                .filter_map(|row| {
+                    let index = work
+                        .binary_search_by_key(&row.job, |work| work.job.id)
+                        .ok()?;
+                    let job = &work[index];
+                    matches!(job.phase, game_lot_runtime::Phase::Suspended { .. })
+                        .then_some((row.person, job.job.recipe))
+                })
+                .collect();
+            let permitted = self.work_capability_checks(&attempts);
+            attempts
+                .into_par_iter()
+                .zip(permitted)
+                .filter_map(|((person, _), allowed)| allowed.then_some(person))
+                .collect::<HashSet<_>>()
+        });
         let adoptions = game_economy_work::succession::Context {
             owner,
             people: &self.core.people,
@@ -1041,17 +1062,24 @@ impl CoreHost {
             site_classes: &classes,
             claims: claims.as_ref(),
             injuries: None,
-            family: self.family.as_ref(),
+            family: self
+                .family
+                .as_ref()
+                .filter(|_| self.work_capabilities.is_none()),
             tools: &self.tool_requirements,
             tool_wear: self.tool_wear.as_ref(),
             physical: &self.core.physical,
             view: &view,
             opinions: self.opinions.as_ref(),
-            max_hunger: self.core.rules.max_work_hunger,
+            max_hunger: self.ordinary_work_hunger_limit(),
             seed: self.core.seed,
             tick,
         }
-        .prepare();
+        .prepare_for(|person, _| {
+            capable
+                .as_ref()
+                .is_none_or(|people| people.contains(&person))
+        });
         if adoptions.is_empty() {
             return Ok(adoptions);
         }

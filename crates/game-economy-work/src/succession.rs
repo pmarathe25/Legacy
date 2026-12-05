@@ -244,6 +244,10 @@ fn priority(seed: u64, tick: u64, job: u64, person: u64) -> u64 {
 
 impl Context<'_> {
     pub fn prepare(&self) -> Vec<Adoption> {
+        self.prepare_for(|_, _| true)
+    }
+
+    pub fn prepare_for(&self, capable: impl Fn(u64, u32) -> bool + Sync) -> Vec<Adoption> {
         if (self.owner.preferences.is_empty() && self.manual.is_none())
             || !self
                 .work
@@ -290,6 +294,7 @@ impl Context<'_> {
                     if !matches!(row.phase, Phase::Suspended { until } if until > self.tick)
                         || row.job.worker == p.person
                         || person.region != Some(row.job.region)
+                        || !capable(person.id, row.job.recipe)
                     {
                         return None;
                     }
