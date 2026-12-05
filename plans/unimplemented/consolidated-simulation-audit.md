@@ -14,6 +14,12 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- Experiments can occupy elapsed setup time before applying force. The
+  operator can stop before the deadline, including by choosing to rest during
+  a personal review. The parts have to be reachable when the trial ends, and
+  a saved setup has the same completion time on reload. Actual trials on the
+  same machine use the mechanical contest rules. A 20,000-person benchmark
+  with independent trials reached 2.83× at six workers with identical state.
 - Social encounters read the original population and publish health changes
   only for affected people. In a 50,000-person replay with the same state
   fingerprints, median encounter time without disease fell from 162 to 131 ms

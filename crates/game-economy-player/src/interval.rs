@@ -2,7 +2,8 @@
 use game_economy::core_interval::{
     CoreHost, CoreMarkInscription, CoreMarkObservation, CorePlayerView, CorePromiseReply,
     CoreWorkInscription, CoreWorkObservation, EpisodeCue, MechanicalApparatus, MechanicalComparison,
-    MechanicalDisassemblyOutcome, MechanicalExperiment, MechanicalObservation, NearbyStore,
+    MechanicalDisassemblyOutcome, MechanicalExperiment, MechanicalObservation,
+    MechanicalPreparation, MechanicalPreparationEvent, NearbyStore,
     PastimePractice, RecalledEpisode, WoundTreatment,
 };
 
@@ -180,6 +181,21 @@ impl<'a> Player<'a> {
             return Err("experiment actor is outside your control".into());
         }
         self.host.experiment_controlled_apparatus(request)
+    }
+
+    pub fn prepare_trial(&mut self, request: MechanicalExperiment) -> Result<MechanicalPreparationEvent, String> {
+        if request.actor != self.person {
+            return Err("experiment actor is outside your control".into());
+        }
+        self.host.begin_controlled_mechanical_trial(request)
+    }
+
+    pub fn cancel_trial(&mut self) -> Result<MechanicalPreparationEvent, String> {
+        self.host.cancel_controlled_mechanical_trial(self.person)
+    }
+
+    pub fn pending_trial(&self) -> Result<Option<&MechanicalPreparation>, String> {
+        self.host.controlled_mechanical_trial(self.person)
     }
 
     pub fn walk(

@@ -3019,6 +3019,7 @@ missing_strength = 50
 
 [mechanics]
 catalog = "mechanics/basic.toml"
+trial_setup_millis = 1200000
 
 [[mechanics.processes]]
 id = 1

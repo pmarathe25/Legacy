@@ -60,7 +60,7 @@ fn command(host: &mut CoreHost, person: u64, words: &[&str]) -> Result<bool, Str
     match words {
         [] => {}
         ["help"] => println!(
-            "look | wait MILLISECONDS | move REGION | pause-travel | resume-travel | walk stock|store ID | stores | deposit STORE GOOD QUANTITY | take-from-store STORE GOOD QUANTITY | pause-walk | resume-walk | trip REGION VISIT_MILLISECONDS [food] | trip go|survey|back|cancel | trip leave-in MILLISECONDS | trip meet GROUP MINIMUM WAIT_MILLISECONDS | trip meet off | fight PERSON | join-fight BENEFICIARY OPPONENT | tactic wait|defend|retreat | tactic attack PERSON | tactic attack-site SITE | tactic move X Y | confine PERSON SITE | guard SITE | release PERSON | escape | build BLUEPRINT | demolish SITE | salvage SITE GOOD QUANTITY | hunt ANIMAL | gather NODE | cultivate FIELD [CARRIED_SEED_BATCH] | amend FIELD | water FIELD QUANTITY | pastime ACTIVITY | pastime stop | report-food on|off | misreport-food DELTA [PERSON] | survey-food exact|STEP [GOOD...] | food-reports | listen-for ACTIVITY VALUE | present ACTIVITY on|off | performances | attend PERFORMER MINIMUM_MILLISECONDS | attend leave | repertoire | memories [PERSON] | reflect-memory PERSON | reflect-memory activity ACTIVITY | findings | assemble APPARATUS PART... | disassemble APPARATUS | mount APPARATUS STORE | unmount APPARATUS STORE | experiment APPARATUS OUTPUT FORCE DISTANCE LOAD | operations | operate OPERATION | promise PERSON GOOD QUANTITY DUE_IN_MILLISECONDS | respond PROMISE accept|decline|withdraw | deliver PROMISE QUANTITY | eat GOOD | treat GOOD | wear GOOD | unwear | work RECIPE UNITS | pause-work JOB | resume-work JOB | stop JOB | stop-assist | rest on|off | word place|person|object|stance REFERENT SOUNDS | word stocking STORE GOOD support|oppose SOUNDS | form SOUNDS MARKS | writing-surfaces | writing-surface GOOD|default | inscribe SOUNDS | compose SOUNDS SOUNDS ... | read-work PAGE | read PAGE | recall PAGE | save PATH | load PATH | catalog-additions CONTENT_ROOT | quit (SOUNDS and MARKS are comma-separated numbers)"
+            "look | wait MILLISECONDS | move REGION | pause-travel | resume-travel | walk stock|store ID | stores | deposit STORE GOOD QUANTITY | take-from-store STORE GOOD QUANTITY | pause-walk | resume-walk | trip REGION VISIT_MILLISECONDS [food] | trip go|survey|back|cancel | trip leave-in MILLISECONDS | trip meet GROUP MINIMUM WAIT_MILLISECONDS | trip meet off | fight PERSON | join-fight BENEFICIARY OPPONENT | tactic wait|defend|retreat | tactic attack PERSON | tactic attack-site SITE | tactic move X Y | confine PERSON SITE | guard SITE | release PERSON | escape | build BLUEPRINT | demolish SITE | salvage SITE GOOD QUANTITY | hunt ANIMAL | gather NODE | cultivate FIELD [CARRIED_SEED_BATCH] | amend FIELD | water FIELD QUANTITY | pastime ACTIVITY | pastime stop | report-food on|off | misreport-food DELTA [PERSON] | survey-food exact|STEP [GOOD...] | food-reports | listen-for ACTIVITY VALUE | present ACTIVITY on|off | performances | attend PERFORMER MINIMUM_MILLISECONDS | attend leave | repertoire | memories [PERSON] | reflect-memory PERSON | reflect-memory activity ACTIVITY | findings | assemble APPARATUS PART... | disassemble APPARATUS | mount APPARATUS STORE | unmount APPARATUS STORE | experiment APPARATUS OUTPUT FORCE DISTANCE LOAD | prepare-trial APPARATUS OUTPUT FORCE DISTANCE LOAD | cancel-trial | operations | operate OPERATION | promise PERSON GOOD QUANTITY DUE_IN_MILLISECONDS | respond PROMISE accept|decline|withdraw | deliver PROMISE QUANTITY | eat GOOD | treat GOOD | wear GOOD | unwear | work RECIPE UNITS | pause-work JOB | resume-work JOB | stop JOB | stop-assist | rest on|off | word place|person|object|stance REFERENT SOUNDS | word stocking STORE GOOD support|oppose SOUNDS | form SOUNDS MARKS | writing-surfaces | writing-surface GOOD|default | inscribe SOUNDS | compose SOUNDS SOUNDS ... | read-work PAGE | read PAGE | recall PAGE | save PATH | load PATH | catalog-additions CONTENT_ROOT | quit (SOUNDS and MARKS are comma-separated numbers)"
         ),
         ["quit"] | ["exit"] => return Ok(false),
         ["operations"] => {
@@ -100,6 +100,9 @@ fn command(host: &mut CoreHost, person: u64, words: &[&str]) -> Result<bool, Str
             );
             if let Some(fullness) = view.stomach_fullness_per_mille {
                 println!("stomach_fullness_per_mille={fullness}");
+            }
+            if let Some(trial) = player.pending_trial()? {
+                println!("apparatus={} trial due at {} ms", trial.request.apparatus, trial.finishes_at_millis);
             }
             for other in &view.nearby {
                 println!("nearby={} health={}", other.id, other.health);
@@ -515,6 +518,21 @@ fn command(host: &mut CoreHost, person: u64, words: &[&str]) -> Result<bool, Str
                 result.delivered_work,
                 result.broken_parts
             );
+        }
+        ["prepare-trial", id, output, force, distance, load] => {
+            let event = Player::new(host, person)?.prepare_trial(game_mechanics::Experiment {
+                actor: person,
+                apparatus: number(id)?,
+                output_part: number(output)?,
+                input_force: number(force)?,
+                input_distance: number(distance)?,
+                load_force: number(load)?,
+            })?;
+            println!("apparatus={} trial due at {} ms", event.apparatus, event.finishes_at_millis);
+        }
+        ["cancel-trial"] => {
+            let event = Player::new(host, person)?.cancel_trial()?;
+            println!("apparatus={} trial cancelled at {} ms", event.apparatus, event.at_millis);
         }
         ["promise", recipient, good, quantity, until] => {
             let id = Player::new(host, person)?.promise(

@@ -110,6 +110,8 @@ Continuing can also draw on the helper's own fear (domain `44`) or felt obligati
 
 A `[[mechanics.memories]]` entry can set `exploration.revisit_stall` with `after_millis`, signed `change` values for force, distance or load, and a signed `value`. Once a personally observed stall is old enough, the character can weigh a changed trial against their usual approach and other activities. Trying it still requires reachable apparatus and the character's physical ability.
 
+With `[mechanics].trial_setup_millis`, a chosen experiment takes time. Setup occupies the operator and uses the work exertion rate when elapsed fatigue is enabled. The parts and the person's ability are checked again when setup ends. `prepare-trial APPARATUS OUTPUT FORCE DISTANCE LOAD` starts this activity for a controlled person, and `cancel-trial` ends it. A save made during setup preserves its absolute completion time.
+
 A person can assemble identified parts together in their cargo or a reachable local store. With local walking enabled, people at a store can consider designs from its unassigned parts through personal choice domain `13`. The parts stay in that store. A design cannot mix parts from separate holders.
 
 An optional `mechanics.memories.design.disassemble_broken_value` lets a person consider taking apart an apparatus after experiencing or witnessing a break. The person weighs this value against designs, other activities, and idleness. A controlled person can choose `disassemble APPARATUS` when all parts are within reach. Disassembly keeps the parts in place and releases sound parts for use in different apparatus.

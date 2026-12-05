@@ -1289,6 +1289,8 @@ fn mechanical_experiments_require_real_carried_parts_and_survive_reload() {
                     }],
                     policies: vec![],
                     memories: vec![],
+                    trial_setup_millis: None,
+                    preparations: vec![],
                     observations: vec![],
                 })
                 .unwrap();
@@ -1505,6 +1507,8 @@ fn independent_physical_mechanics_benchmark() {
         } else {
             vec![]
         },
+        trial_setup_millis: None,
+        preparations: vec![],
         observations: vec![],
     })
     .unwrap();

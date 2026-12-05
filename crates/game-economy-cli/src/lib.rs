@@ -238,6 +238,8 @@ struct Scenario {
 struct MechanicsConfig {
     catalog: String,
     #[serde(default)]
+    trial_setup_millis: Option<u64>,
+    #[serde(default)]
     apparatus: Vec<game_mechanics::Apparatus>,
     #[serde(default)]
     materials: Vec<MechanicsMaterialConfig>,
@@ -1887,6 +1889,8 @@ pub fn core_scenario_with_options(
                 last_tick: None,
             },
             materials,
+            trial_setup_millis: mechanics.trial_setup_millis,
+            preparations: vec![],
             load_materials,
             processes,
             load_policies,

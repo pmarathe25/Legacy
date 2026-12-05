@@ -10,7 +10,10 @@ fn mechanical_design_scaling() {
         .unwrap_or(100_000);
     let trials = std::env::var_os("LEGACY_DESIGN_TRIALS").is_some();
     let reactions = std::env::var_os("LEGACY_TRIAL_REACTIONS").is_some();
+    let setup = std::env::var("LEGACY_DESIGN_SETUP_MILLIS").ok()
+        .map_or(0, |value| value.parse::<u64>().unwrap());
     assert!(!reactions || trials);
+    assert!(setup == 0 || trials);
     let mut text = String::from(
         r#"seed = 7
 tick_millis = 900000
@@ -93,6 +96,9 @@ good = "tool"
         );
         opening = learned.snapshot();
     }
+    if setup != 0 {
+        opening.mechanics.as_mut().unwrap().trial_setup_millis = Some(setup);
+    }
     let mut reference = None;
     for workers in [1, 2, 4, 6] {
         let pool = rayon::ThreadPoolBuilder::new()
@@ -106,7 +112,7 @@ good = "tool"
             });
             let start = std::time::Instant::now();
             let run = pool.install(|| {
-                host.advance_continuous(if trials { 900_000 } else { 1 }, &[])
+                host.advance_continuous(if trials { 900_000 + setup } else { 1 }, &[])
                     .unwrap()
             });
             times.push(start.elapsed());
@@ -123,6 +129,10 @@ good = "tool"
                 })
                 .unwrap();
             assert_eq!(successes, count as usize);
+            if setup != 0 {
+                assert!(run.events.iter().any(|event| matches!(event,
+                    CoreRunEvent::MechanicalPreparation(rows) if rows.len() == count as usize)));
+            }
             let state = pool.install(|| host.snapshot());
             if let Some(expected) = &reference {
                 assert_eq!(&state, expected);

@@ -934,6 +934,7 @@ pub enum CoreRunEvent {
         events: Vec<crate::gathering::Harvested>,
     },
     MechanicalExperiments(Vec<game_mechanics::Observation>),
+    MechanicalPreparation(Vec<MechanicalPreparationEvent>),
     MechanicalConclusions(Vec<MechanicalConclusion>),
     MechanicalLoads(Vec<MechanicalLoadResult>),
     MechanicalAssemblies(Vec<game_mechanics::AssemblyOutcome>),
@@ -1692,6 +1693,15 @@ impl CoreHost {
                     rest_dirty = true;
                     handled = true;
                 }
+                if deadline.mechanical_trial {
+                    let trials = attempt!('run, self.settle_mechanical_trials(external_blocked));
+                    if !trials.observations.is_empty() {
+                        run.events.push(CoreRunEvent::MechanicalExperiments(trials.observations));
+                    }
+                    run.events.push(CoreRunEvent::MechanicalPreparation(trials.events));
+                    rest_dirty = true;
+                    continue;
+                }
                 if deadline.care {
                     let visit = attempt!('run, self.publish_elapsed_care(blocked));
                     if !visit.events.is_empty() {
@@ -1755,7 +1765,15 @@ impl CoreHost {
                             };
                         if !rest_events.is_empty() {
                             rest_dirty = true;
+                            let resting: Vec<_> = rest_events.par_iter().filter_map(|event| {
+                                event.key.is_some_and(|key| key.domain == personal_choice::REST)
+                                    .then_some(event.actor)
+                            }).collect();
+                            let cancelled = self.cancel_mechanical_trials_for_rest(&resting);
                             self.record_personal_choices(&mut run, rest_events);
+                            if !cancelled.is_empty() {
+                                run.events.push(CoreRunEvent::MechanicalPreparation(cancelled));
+                            }
                         }
                         let mut rest_blocked = external_blocked.to_vec();
                         rest_blocked.par_extend(rest_choices.par_iter().copied());
@@ -3763,11 +3781,32 @@ impl CoreHost {
                             })
                             .copied()
                             .collect();
-                        let observations = if admitted_watchers.is_empty() {
+                        let preparing = self.uses_mechanical_preparation();
+                        let starts = if preparing {
+                            attempt!('run, self.begin_mechanical_trials(&selected, &admitted_watchers, &busy))
+                        } else {
+                            Vec::new()
+                        };
+                        let observations = if preparing {
+                            Vec::new()
+                        } else if admitted_watchers.is_empty() {
                             attempt!('run, self.commit_chosen_mechanics(&selected))
                         } else {
                             attempt!('run, self.experiment_mechanics_witnessed(&selected, &admitted_watchers, &busy))
                         };
+                        if preparing {
+                            choices.par_extend(selected.par_iter().map(|row| CoreChoiceEvent {
+                                tick: self.core.physical.tick(),
+                                offset_millis: offset,
+                                actor: row.actor,
+                                key: personal_choice::selected_key(&intents, row.actor),
+                                outcome: if starts.binary_search_by_key(&row.actor, |start| start.actor).is_ok() {
+                                    CoreChoiceOutcome::Accepted
+                                } else {
+                                    CoreChoiceOutcome::Denied
+                                },
+                            }));
+                        }
                         choices.par_extend(observations.par_iter().map(|row| CoreChoiceEvent {
                             tick: self.core.physical.tick(),
                             offset_millis: offset,
@@ -3780,7 +3819,8 @@ impl CoreHost {
                             },
                         }));
                         choices.par_extend(watching.par_iter().map(|watch| {
-                            let seen = observations
+                            let seen = starts.binary_search_by_key(&watch.actor, |row| row.actor).is_ok()
+                                || observations
                                 .binary_search_by_key(&watch.actor, |row| row.actor)
                                 .ok()
                                 .is_some_and(|index| {
@@ -3806,6 +3846,10 @@ impl CoreHost {
                         if !observations.is_empty() {
                             run.events
                                 .push(CoreRunEvent::MechanicalExperiments(observations));
+                        }
+                        if !starts.is_empty() {
+                            run.events.push(CoreRunEvent::MechanicalPreparation(starts));
+                            rest_dirty = true;
                         }
                         if !choices.is_empty() {
                             choices.par_sort_unstable_by_key(|event| event.actor);

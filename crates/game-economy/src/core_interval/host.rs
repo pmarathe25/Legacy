@@ -94,6 +94,7 @@ pub use local_transport::{CoreLocalTransportResults, NearbyStore};
 pub use local_walking::CoreLocalTrip;
 pub use market::CoreMarketResults;
 pub use mechanics::{
+    MechanicalPreparation, MechanicalPreparationEvent, MechanicalPreparationOutcome,
     CoreMechanics, CoreSharedApparatus, MechanicalCapability, MechanicalCommunication, MechanicalDesignInput,
     MechanicalDesignPreferences, MechanicalExploration, MechanicalLoadMaterial,
     MechanicalLoadOutcome, MechanicalLoadPolicy, MechanicalLoadRequest, MechanicalLoadResult,
@@ -1978,6 +1979,7 @@ impl CoreHost {
         let food_request_expiry = self.next_elapsed_food_request_expiry();
         let farm_request_expiry = self.next_farm_request_expiry();
         let pastime = self.next_pastime_finish();
+        let mechanical_trial = self.next_mechanical_trial();
         let first = [
             recovery,
             exposure,
@@ -2006,6 +2008,7 @@ impl CoreHost {
             food_request_expiry,
             farm_request_expiry,
             pastime,
+            mechanical_trial,
         ]
         .into_iter()
         .flatten()
@@ -2046,6 +2049,7 @@ impl CoreHost {
                     food_request_expiry: food_request_expiry == Some(after_millis),
                     farm_request_expiry: farm_request_expiry == Some(after_millis),
                     pastime: pastime == Some(after_millis),
+                    mechanical_trial: mechanical_trial == Some(after_millis),
                     recovery: recovery == Some(after_millis),
                     exposure: exposure == Some(after_millis),
                 };
@@ -2077,6 +2081,7 @@ impl CoreHost {
                 deadline.food_request_expiry = food_request_expiry == Some(after_millis);
                 deadline.farm_request_expiry = farm_request_expiry == Some(after_millis);
                 deadline.pastime = pastime == Some(after_millis);
+                deadline.mechanical_trial = mechanical_trial == Some(after_millis);
             }
         }
         Ok(PreparedDeadline {

@@ -313,7 +313,8 @@ impl CoreHost {
                 }
                 let is_resting = resting.binary_search(&actor.id).is_ok();
                 let job = jobs.binary_search_by_key(&actor.id, |row| row.0).ok();
-                if !is_resting && job.is_none() && !traveling {
+                let trial = self.pending_mechanical_trial(actor.id);
+                if !is_resting && job.is_none() && !traveling && trial.is_none() {
                     return Vec::new();
                 }
                 let fatigue = projected
@@ -342,6 +343,16 @@ impl CoreHost {
                             action: jobs[index].1,
                         },
                         value: jobs[index].2.min(i64::MAX as u64) as i64,
+                    });
+                }
+                if !is_resting && let Some(trial) = trial {
+                    options.push(Proposal {
+                        actor: actor.id,
+                        key: Key {
+                            domain: EXPERIMENT,
+                            action: trial.request.apparatus,
+                        },
+                        value: 1,
                     });
                 }
                 options

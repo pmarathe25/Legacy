@@ -4,8 +4,10 @@ mod design;
 mod inquiry;
 mod processing;
 mod shared;
+mod trials;
 pub use processing::MechanicalProcess;
 pub use shared::CoreSharedApparatus;
+pub use trials::{MechanicalPreparation, MechanicalPreparationEvent, MechanicalPreparationOutcome};
 
 fn indexed<T>(rows: &[T], id: u64, key: impl Fn(&T) -> u64) -> Option<&T> {
     rows.first()
@@ -352,6 +354,10 @@ impl MechanicalMemory {
 pub struct CoreMechanics {
     pub world: game_mechanics::Snapshot,
     pub materials: Vec<MechanicalMaterial>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trial_setup_millis: Option<u64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub preparations: Vec<MechanicalPreparation>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub load_materials: Vec<MechanicalLoadMaterial>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -372,6 +378,8 @@ pub struct CoreMechanics {
 pub(super) struct Runtime {
     world: game_mechanics::World,
     materials: Vec<MechanicalMaterial>,
+    trial_setup_millis: Option<u64>,
+    preparations: trials::Preparations,
     materials_by_good: Vec<MechanicalMaterial>,
     load_materials: Vec<MechanicalLoadMaterial>,
     processes: Vec<MechanicalProcess>,
@@ -661,11 +669,16 @@ impl CoreMechanics {
             return Err("invalid physical mechanics state".into());
         }
         let world = game_mechanics::World::compile(self.world)?;
+        let preparations = trials::Preparations::compile(
+            self.preparations, self.trial_setup_millis, core, &world,
+        )?;
         let mut materials_by_good = self.materials.clone();
         materials_by_good.sort_unstable_by_key(|row| (row.good, row.component));
         Ok(Runtime {
             world,
             materials: self.materials,
+            trial_setup_millis: self.trial_setup_millis,
+            preparations,
             materials_by_good,
             load_materials: self.load_materials,
             processes: self.processes,
@@ -738,6 +751,8 @@ impl Runtime {
         CoreMechanics {
             world: self.world.snapshot(),
             materials: self.materials.clone(),
+            trial_setup_millis: self.trial_setup_millis,
+            preparations: self.preparations.snapshot(),
             load_materials: self.load_materials.clone(),
             processes: self.processes.clone(),
             load_policies: self.load_policies.clone(),
@@ -1643,10 +1658,22 @@ impl CoreHost {
             );
         }
         let outcomes = self.experiment_mechanics(requests, occupied)?;
+        self.remember_mechanical_witnesses(witnesses, &outcomes);
+        Ok(outcomes)
+    }
+
+    fn remember_mechanical_witnesses(
+        &mut self,
+        witnesses: &[MechanicalWitnessRequest],
+        outcomes: &[game_mechanics::Observation],
+    ) {
+        if witnesses.is_empty() || outcomes.is_empty() {
+            return;
+        }
         let mut witnessed: Vec<_> = witnesses
             .par_iter()
             .filter_map(|witness| {
-                let result = indexed(&outcomes, witness.actor, |row| row.actor)?;
+                let result = indexed(outcomes, witness.actor, |row| row.actor)?;
                 (result.outcome != game_mechanics::Outcome::Contended).then_some((
                     witness.observer,
                     WitnessedMechanicalResult {
@@ -1671,7 +1698,6 @@ impl CoreHost {
                 }
             });
         }
-        Ok(outcomes)
     }
 
     /// Execute personally chosen apparatus attempts against real local loads.

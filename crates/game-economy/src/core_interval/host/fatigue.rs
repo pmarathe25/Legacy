@@ -127,6 +127,7 @@ impl ElapsedLimits {
             food_request_expiry,
             farm_request_expiry,
             host.next_pastime_finish(),
+            host.next_mechanical_trial(),
         ]
         .into_iter()
         .flatten()
@@ -367,6 +368,7 @@ impl CoreHost {
         });
         traveling.par_extend(self.local_travelers());
         traveling.par_sort_unstable();
+        let trial_workers: Vec<_> = self.mechanical_preparation_people().collect();
         let activity: Vec<_> = self
             .core
             .people
@@ -388,6 +390,8 @@ impl CoreHost {
                     Exertion::Other
                 } else if resting.binary_search(&person.id).is_ok() {
                     Exertion::Rest
+                } else if trial_workers.binary_search(&person.id).is_ok() {
+                    Exertion::Work
                 } else if person.region.is_none() {
                     Exertion::Other
                 } else {

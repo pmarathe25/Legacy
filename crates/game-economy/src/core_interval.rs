@@ -71,6 +71,7 @@ pub use host::{
 };
 pub use host::{CoreCampaignView, CorePastLifeView};
 pub use host::{CoreCareInterruption, CoreCareVisit, CoreExpeditionOffer};
+pub use host::{MechanicalPreparation, MechanicalPreparationEvent, MechanicalPreparationOutcome};
 pub use host::{CoreFaunaTransitions, CoreTacticalResult, EncounterClock};
 pub use host::FarmReview;
 pub use host::{CoreFoodTrip, CoreLocalTrip, FoodTripReceipt};
@@ -212,6 +213,7 @@ pub struct CoreDeadline {
     pub food_request_expiry: bool,
     pub farm_request_expiry: bool,
     pub pastime: bool,
+    pub mechanical_trial: bool,
 }
 /// Travelers published at a partial-interval offset.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -598,6 +600,7 @@ impl CoreInterval {
             food_request_expiry: false,
             farm_request_expiry: false,
             pastime: false,
+            mechanical_trial: false,
             food_health: food_health == Some(after),
         })
     }
