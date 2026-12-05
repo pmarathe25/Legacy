@@ -14,6 +14,17 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- Ordinary work and assistance use recipe-specific physical capabilities when
+  that owner is enabled. A younger but stronger individual can perform work
+  that a weaker adult cannot do. Carrying limits belong to individual custody
+  holders. The same load can be denied for one person and accepted for another.
+- Workers can pause without spending their reserved inputs or losing progress.
+  A paused worker can resume by choice, stay idle, or leave. A caregiver can
+  choose a break to make a visit. A paused lead releases helpers and preserves
+  their recorded contributions. Tests exercise player and autonomous choices,
+  exact custody and work rate, saved breaks, and different caller partitions
+  and worker counts.
+
 - A trip invitation can mention a return rendezvous. Each recipient can choose
   the outbound and return appointments separately and use their own minimum
   group size and maximum wait. Tests compare a single advance with irregular
@@ -531,8 +542,8 @@ readiness.
 
 | Area | Behavior to review and intended direction |
 | --- | --- |
-| Scheduler and ongoing work | Reading, starting to help, watering, soil amendment, profiled gifts, and profiled meetings have personal-choice paths. Available local activities can take precedence over an offered meeting or gift according to each person's preferences. Extend activity comparisons to other voluntary deliveries, and include ways to keep, interrupt, idle, or abandon ongoing actions. Respect prior commitments as motives and account for setup or interruption costs. |
-| Rest and capability | Rest, resumption, negotiation, and promised delivery support personal choices, and elapsed fatigue and exhaustion are physical effects in the integrated path. Workers with personal continuation and meal preferences can eat carried food without losing a job or its reserved inputs. Broaden comparisons while occupied and check remaining shared age or hunger gates. Model relevant ability and risk directly. |
+| Scheduler and ongoing work | Reading, starting to help, watering, soil amendment, profiled gifts, and profiled meetings have personal-choice paths. Available local activities can take precedence over an offered meeting or gift according to each person's preferences. Ordinary jobs can be paused, resumed, left, or kept. Extend activity comparisons to other voluntary deliveries and longer activities. Prior commitments can be motives, and an interruption can have setup and material costs. |
+| Rest and capability | Rest, resumption, negotiation, and promised delivery support personal choices, and elapsed fatigue and exhaustion are physical effects in the integrated path. Workers with personal continuation and meal preferences can eat carried food without losing a job or its reserved inputs. The optional work-capability owner checks actual strength in ordinary work and help. Authored residents and cohorts can carry different loads. Other activity gates and richer comparisons while occupied remain open. |
 | Meetings and pressure | Bounded contact candidates use personal, directed affinity, with optional refusal thresholds and a separate pressure response. Profiled characters rank an offered partner against idleness and coincident local opportunities using domain and partner preferences. Fear or felt obligation can change their ranking when responding to personal pressure. Broaden deliberate approaches and choices about departures. Preserve incidental contact, refusal, compliance under pressure, and physical coercion. |
 | Teaching and language | Personal choice profiles can independently decline or rank practice lessons during encounters. Extend this to competition with other activities, comprehension, and incidental learning. Preserve exact recipe knowledge separately. Keep phoneme mappings and written marks personal and revisable, with choices about whether to explain, adopt, or modify them. |
 | Interpretation and relationships | Ordinary and pressured encounters support signed trust and affinity responses by person and directed relationship. People can ask acquaintances for food, and prospective donors can keep different reserves or part with them under their own pressure preferences. Promise outcomes and help have shared fallbacks and personal and directed overrides. Extend signed and neutral interpretation to more actions, preserving the ability to enjoy harm, feel no obligation, distrust a helpful person, and help from affection, fear, or obligation. |
@@ -582,7 +593,11 @@ Source entry points for rechecking these behaviors include the
    contention, and avoid all-pairs searches or shared mutation in actor loops.
    Prefer near-linear scaling in the parallel work and report the remaining
    serial costs or noisy measurements. Keep numeric kernels separable where
-   that helps optional future acceleration.
+   that helps optional future acceleration. With revision `8ba04327`, two simulated
+   hours in one-minute advances preserved identical state and event digests at
+   one, two, four, six, and eight workers. The mixed 20,000-person workload
+   reached 2.28× at eight workers. The 5,100-person shared-stock workload
+   peaked at 1.58× at six workers. Both ran on a loaded host.
 5. Keep the long-running milestone integrated. Run a representative scenario
    with the available features and suitable tick granularity before interpreting
    centuries of output. Stream causal events for narrative histories of people,
