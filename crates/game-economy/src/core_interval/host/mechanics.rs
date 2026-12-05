@@ -244,6 +244,9 @@ pub struct MechanicalDesignPreferences {
     pub inputs: Vec<MechanicalDesignInput>,
     #[serde(default)]
     pub extra_part_value: i64,
+    /// Interest in rebuilding a design from a personally retained trial.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy_value: Option<i64>,
 }
 
 /// A person's retained experiments and interests in potential designs.
@@ -270,6 +273,14 @@ pub struct MechanicalMemory {
     pub witnessed: Vec<WitnessedMechanicalResult>,
     #[serde(default)]
     pub observations: Vec<game_mechanics::Observation>,
+}
+
+impl MechanicalMemory {
+    fn knows_design(&self, apparatus: u64) -> bool {
+        self.observations.iter().any(|trial| {
+            trial.apparatus == apparatus && trial.outcome != game_mechanics::Outcome::Contended
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -689,6 +700,7 @@ impl CoreHost {
             &[game_mechanics::Assembly {
                 actor: person,
                 apparatus,
+                replica: None,
             }],
             &assisting,
         )?;
@@ -1181,6 +1193,14 @@ impl CoreHost {
         }) {
             return Err("assembly requires an available actor and carried identified parts".into());
         }
+        if requests.par_iter().any(|request| {
+            request.replica.as_ref().is_some_and(|replica| {
+                !indexed(&owner.memories, request.actor, |row| row.person)
+                    .is_some_and(|memory| memory.knows_design(replica.source))
+            })
+        }) {
+            return Err("replication requires a personally experienced design".into());
+        }
         let draft = owner
             .world
             .prepare_assemblies_at(tick, self.core.decision_time_key(), self.core.seed, requests)?;
@@ -1198,8 +1218,10 @@ impl CoreHost {
                 .flat_map_iter(|row| row.apparatus.parts.iter().map(|part| part.id)),
         );
         part_ids.par_sort_unstable();
+        let now = self.core.simulated_millis();
         let owner = self.mechanics.as_mut().expect("mechanics checked");
-        let results = owner.world.commit_assemblies(draft)?;
+        let mut results = owner.world.commit_assemblies(draft)?;
+        results.par_iter_mut().for_each(|result| result.at_millis = Some(now));
         owner.part_ids = part_ids;
         Ok(results)
     }

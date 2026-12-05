@@ -1,5 +1,7 @@
 //! Deterministic, independently staged quasi-static apparatus experiments.
 pub mod inquiry;
+mod replication;
+pub use replication::{MAX_REPLICATION_PARTS, Replica};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use smallvec::SmallVec;
@@ -143,6 +145,8 @@ pub struct Draft {
 pub struct Assembly {
     pub actor: u64,
     pub apparatus: Apparatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replica: Option<Replica>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -151,6 +155,10 @@ pub struct AssemblyOutcome {
     pub actor: u64,
     pub apparatus: u64,
     pub accepted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copied_from: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_millis: Option<u128>,
 }
 
 /// Prepared assembly results. Publication fails if the world has changed.
@@ -406,6 +414,19 @@ impl World {
         let prepared: Vec<_> = requests
             .par_iter()
             .map(|request| {
+                if let Some(replica) = &request.replica {
+                    let model = self
+                        .state
+                        .apparatus
+                        .binary_search_by_key(&replica.source, |machine| machine.id)
+                        .ok()
+                        .and_then(|index| {
+                            replica.rebuild(&self.state.apparatus[index], request.apparatus.id)
+                        });
+                    if model.as_ref() != Some(&request.apparatus) {
+                        return Err("replica must match an existing apparatus design".into());
+                    }
+                }
                 prepare_topology(
                     &request.apparatus,
                     &self.state.catalog,
@@ -481,6 +502,8 @@ impl World {
                     actor: request.actor,
                     apparatus: request.apparatus.id,
                     accepted,
+                    copied_from: request.replica.as_ref().map(|replica| replica.source),
+                    at_millis: None,
                 }
             })
             .collect();

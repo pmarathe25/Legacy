@@ -9,13 +9,19 @@ pub(super) struct Technologies(BTreeMap<u64, ApparatusHistory>);
 
 #[derive(Default)]
 struct ApparatusHistory {
-    assembly: Option<(u64, u64)>,
+    assembly: Option<AssemblyHistory>,
     users: BTreeSet<u64>,
     first_test: Option<u64>,
     last_test: Option<u64>,
     trials: u64,
     transfers: u64,
     largest_moved_load: Option<u64>,
+}
+
+struct AssemblyHistory {
+    person: u64,
+    year: u64,
+    copied_from: Option<u64>,
 }
 
 impl Technologies {
@@ -29,7 +35,11 @@ impl Technologies {
                     .entry(assembly)
                     .or_default()
                     .assembly
-                    .get_or_insert((actor, year));
+                    .get_or_insert(AssemblyHistory {
+                        person: actor,
+                        year,
+                        copied_from: row["copied_from"].as_u64(),
+                    });
             }
             return;
         }
@@ -67,7 +77,8 @@ impl Technologies {
         let peers = |history: &ApparatusHistory| {
             let author_used = history
                 .assembly
-                .is_some_and(|(author, _)| history.users.contains(&author));
+                .as_ref()
+                .is_some_and(|assembly| history.users.contains(&assembly.person));
             history.users.len() - usize::from(author_used)
         };
         let mut rows: Vec<_> = self.0.iter().collect();
@@ -82,9 +93,13 @@ impl Technologies {
         rows.into_iter()
             .take(10)
             .map(|(&id, history)| {
-                let assembly = history
-                    .assembly
-                    .map(|(person, year)| json!({"person":person,"year":year}));
+                let assembly = history.assembly.as_ref().map(|assembly| {
+                    json!({
+                        "person": assembly.person,
+                        "year": assembly.year,
+                        "copied_from": assembly.copied_from,
+                    })
+                });
                 json!({
                     "apparatus": id, "assembly": assembly, "experimenters": history.users,
                     "first_test_year": history.first_test, "last_test_year": history.last_test,
@@ -110,6 +125,9 @@ pub(super) fn write_world(text: &mut String, rows: &Value) {
                 row["assembly"]["year"]
             )
             .unwrap();
+            if let Some(source) = row["assembly"]["copied_from"].as_u64() {
+                write!(text, " as a copy of apparatus {source}").unwrap();
+            }
         } else {
             text.push_str(" appears in recorded trials");
         }
@@ -160,7 +178,7 @@ mod tests {
         let mut technology = Technologies::default();
         technology.observe(
             "mechanical_assemblies",
-            &json!({"accepted":true,"actor":1,"apparatus":7}),
+            &json!({"accepted":true,"actor":1,"apparatus":7,"copied_from":6}),
             2,
         );
         technology.observe(
@@ -197,14 +215,14 @@ mod tests {
         assert_eq!(
             summary,
             [json!({
-                "apparatus":7,"assembly":{"person":1,"year":2},"experimenters":[1,3,4],
+                "apparatus":7,"assembly":{"person":1,"year":2,"copied_from":6},"experimenters":[1,3,4],
                 "first_test_year":2,"last_test_year":4,"trials":3,"actual_transfers":1,
                 "largest_moved_load_force":8,
             })]
         );
         let mut narrative = String::new();
         write_world(&mut narrative, &json!(summary));
-        assert!(narrative.contains("Apparatus 7 was assembled by person 1 in year 2."));
+        assert!(narrative.contains("Apparatus 7 was assembled by person 1 in year 2 as a copy of apparatus 6."));
         assert!(narrative.contains("People 1, 3, 4 made 3 recorded trials"));
         assert!(narrative.contains("1 successful transfer of physical goods"));
     }

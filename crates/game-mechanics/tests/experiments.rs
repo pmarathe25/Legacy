@@ -17,14 +17,17 @@ fn assemblies_reserve_all_parts_and_reject_stale_drafts() {
                     Assembly {
                         actor: 1,
                         apparatus: first,
+                        replica: None,
                     },
                     Assembly {
                         actor: 2,
                         apparatus: second,
+                        replica: None,
                     },
                     Assembly {
                         actor: 3,
                         apparatus: machine(4),
+                        replica: None,
                     },
                 ];
                 let before = world.snapshot();
@@ -65,6 +68,7 @@ fn invalid_or_already_used_assembly_parts_do_not_mutate_world() {
             &[Assembly {
                 actor: 1,
                 apparatus: reused,
+                replica: None,
             }],
         )
         .unwrap();
@@ -80,7 +84,8 @@ fn invalid_or_already_used_assembly_parts_do_not_mutate_world() {
                 9,
                 &[Assembly {
                     actor: 1,
-                    apparatus: invalid
+                    apparatus: invalid,
+                    replica: None,
                 }]
             )
             .is_err()
@@ -101,7 +106,11 @@ fn assembly_scaling() {
         .map(|actor| {
             let mut apparatus = machine(if contended { 1 } else { actor });
             apparatus.id = actor;
-            Assembly { actor, apparatus }
+            Assembly {
+                actor,
+                apparatus,
+                replica: None,
+            }
         })
         .collect();
     let mut reference = None;

@@ -3568,6 +3568,7 @@ fn explicit_apparatus_assembly_uses_carried_parts_and_survives_reload() {
     let request = Assembly {
         actor: 1,
         apparatus: apparatus.clone(),
+        replica: None,
     };
     let mut host = CoreHost::resume(state).unwrap();
     let opening = host.snapshot();
@@ -11527,6 +11528,107 @@ fn physical_connections_constrain_autonomous_mechanical_designs() {
             })
     };
     assert_eq!(simulate(1), simulate(4));
+}
+
+#[test]
+fn people_can_rebuild_a_personally_tested_design_with_new_parts() {
+    use game_economy::core_interval::{CoreHost, CoreRunEvent};
+    use game_mechanics::{Assembly, Experiment, Replica};
+
+    let root = root();
+    let source = std::fs::read_to_string(
+        root.join("content/scenarios/economy-core-mechanics.toml"),
+    )
+    .unwrap()
+    .replace("tick_millis = 900000", "tick_millis = 900000\ndecision_period_millis = 100")
+    .replace("hunger_per_tick = 1", "hunger_per_tick = 0")
+    .replace(
+        "{ id = 1002, good = \"tool\" }]",
+        "{ id = 1002, good = \"tool\" }, { id = 1003, good = \"tool\" }, { id = 1004, good = \"timber\" }]",
+    )
+    .replace("retain = true", "retain = true\ndesign = { copy_value = 20 }")
+    .replace(
+        "{ domain = 2, enabled = true, bias = 0 }, { domain = 6, enabled = true, bias = 10 }",
+        "{ domain = 13, enabled = true, bias = 10 }",
+    );
+    let path = std::env::temp_dir().join(format!("legacy-apparatus-copy-{}.toml", std::process::id()));
+    std::fs::write(&path, source).unwrap();
+    let opening = game_economy_cli::core_scenario(&path, &root.join("content"));
+    std::fs::remove_file(path).unwrap();
+    let opening = opening.unwrap().snapshot();
+
+    let simulate = |workers, advances: &[u64]| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut host = CoreHost::resume(opening.clone()).unwrap();
+                let source = &opening.mechanics.as_ref().unwrap().world.apparatus[0];
+                let replica = Replica { source: source.id, replacements: vec![1004, 1003] };
+                let unearned = Assembly {
+                    actor: 1,
+                    apparatus: replica.rebuild(source, 2).unwrap(),
+                    replica: Some(replica),
+                };
+                assert!(host.preview_mechanical_designs(&[1], &[]).unwrap()
+                    .iter().all(|row| row.replica.is_none()));
+                assert_eq!(
+                    host.assemble_mechanical_apparatus(std::slice::from_ref(&unearned), &[])
+                        .unwrap_err(),
+                    "replication requires a personally experienced design",
+                );
+                assert_eq!(host.advance_continuous(50, &[1]).unwrap().failure, None);
+                let trial = host.experiment_mechanics(&[Experiment {
+                    actor: 1,
+                    apparatus: source.id,
+                    output_part: 1002,
+                    input_force: 20,
+                    input_distance: 100,
+                    load_force: 20,
+                }], &[]).unwrap();
+                assert_eq!(trial[0].outcome, game_mechanics::Outcome::Moved);
+                let remembered = host.snapshot();
+                let mut wrong = unearned;
+                let parts = std::sync::Arc::make_mut(&mut wrong.apparatus.parts);
+                parts[0].parent = None;
+                parts[1].parent = Some(1003);
+                assert_eq!(
+                    host.assemble_mechanical_apparatus(&[wrong], &[]).unwrap_err(),
+                    "replica must match an existing apparatus design",
+                );
+                assert_eq!(host.snapshot(), remembered);
+                let mut host = CoreHost::resume(
+                    serde_json::from_str(&serde_json::to_string(&remembered).unwrap()).unwrap(),
+                ).unwrap();
+                let mut assemblies = Vec::new();
+                for &elapsed in advances {
+                    let result = host.advance_continuous(elapsed, &[]).unwrap();
+                    assert_eq!(result.failure, None);
+                    for event in result.events {
+                        if let CoreRunEvent::MechanicalAssemblies(rows) = event {
+                            assemblies.extend(rows);
+                        }
+                    }
+                }
+                let [outcome] = assemblies.as_slice() else {
+                    panic!("one copy should be assembled");
+                };
+                assert!(outcome.accepted);
+                assert_eq!(outcome.copied_from, Some(source.id));
+                assert_eq!(outcome.at_millis, Some(100));
+                let state = host.snapshot();
+                let copies = &state.mechanics.as_ref().unwrap().world.apparatus;
+                let copy = copies.iter().find(|machine| machine.id == outcome.apparatus).unwrap();
+                assert_eq!(copy.parts[0].id, 1003);
+                assert_eq!(copy.parts[0].parent, Some(1004));
+                assert_eq!(copy.parts[1].id, 1004);
+                assert_eq!(copy.parts[1].parent, None);
+                assert_eq!(state.core.physical.custody, remembered.core.physical.custody);
+                (state, assemblies)
+            })
+    };
+    assert_eq!(simulate(1, &[51]), simulate(6, &[23, 28]));
 }
 
 #[test]

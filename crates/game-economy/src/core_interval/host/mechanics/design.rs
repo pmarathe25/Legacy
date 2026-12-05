@@ -1,6 +1,7 @@
 //! Bounded, person-owned alternatives for combining carried components.
 use super::*;
 use game_mechanics::{Apparatus, Assembly, Part};
+mod replication;
 
 const PART_SEARCH_LIMIT: usize = 4;
 
@@ -44,6 +45,7 @@ fn assemble(
             id: id.max(1),
             parts: std::sync::Arc::new(parts),
         },
+        replica: None,
     }
 }
 
@@ -133,6 +135,16 @@ impl CoreHost {
                             designs.push(assemble(self.core.seed, round, actor, input, &outputs));
                         }
                     }
+                    if let Some(memory) =
+                        indexed(&owner.memories, actor, |row| row.person).filter(|memory| {
+                            memory
+                                .design
+                                .as_ref()
+                                .is_some_and(|design| design.copy_value.is_some())
+                        })
+                    {
+                        designs.extend(replication::candidates(self, owner, memory, container));
+                    }
                     designs.retain(|design| {
                         owner.world.accepts_connections(&design.apparatus)
                             && indexed(owner.world.apparatus(), design.apparatus.id, |row| row.id)
@@ -170,5 +182,10 @@ impl CoreHost {
         let extra_parts = design.apparatus.parts.len().saturating_sub(2) as i64;
         1i64.saturating_add(input_value)
             .saturating_add(preferences.extra_part_value.saturating_mul(extra_parts))
+            .saturating_add(if design.replica.is_some() {
+                preferences.copy_value.unwrap_or(0)
+            } else {
+                0
+            })
     }
 }
