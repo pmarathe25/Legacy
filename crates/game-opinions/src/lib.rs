@@ -42,7 +42,7 @@ impl Clone for Opinions {
     }
 }
 pub use game_opinions_model::{
-    AffinityRules, CareReaction, ConfinementReaction, Confrontation, Event, FearDecay, MeetingTrust,
+    AffinityRules, AssessmentSpeech, CareReaction, ConfinementReaction, Confrontation, Event, FearDecay, MeetingTrust,
     ObligationDevelopment, Opinion, OpposedActionReaction, RelationshipCase, ReportReception,
     Rules, Sensitivity, SubjectiveReaction, TeachingReaction,
 };
@@ -454,6 +454,8 @@ impl Opinions {
             .filter(|id| existing.binary_search(id).is_err())
             .map(|person| Sensitivity {
                 person,
+                assessment_speech: None,
+                assessment_affinity: None,
                 report_reception: None,
                 affinity_report_discrepancy: None,
                 trust_report_discrepancy: None,

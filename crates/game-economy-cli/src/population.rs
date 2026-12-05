@@ -578,6 +578,8 @@ pub fn food_search(seed: u64, profiles: &[Profile]) -> Vec<game_economy::FoodSea
 #[derive(Clone, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct Sensitivity {
+    assessment_speech: Option<game_opinions::AssessmentSpeech>,
+    assessment_affinity: Option<i32>,
     report_reception: Option<game_opinions::ReportReception>,
     affinity_report_discrepancy: Option<i32>,
     trust_report_discrepancy: Option<i32>,
@@ -621,6 +623,8 @@ pub fn sensitivities(profiles: &[Profile]) -> Vec<game_opinions::Sensitivity> {
                 .into_par_iter()
                 .map(move |offset| game_opinions::Sensitivity {
                     person: profile.start_id + offset,
+                    assessment_speech: rule.assessment_speech,
+                    assessment_affinity: rule.assessment_affinity,
                     report_reception: rule.report_reception,
                     affinity_report_discrepancy: rule.affinity_report_discrepancy,
                     trust_report_discrepancy: rule.trust_report_discrepancy,

@@ -1,6 +1,7 @@
 //! Personal meetings, subjective relationships, and communicated observations.
 use super::*;
 use game_personal_choice::{Key, rank};
+mod assessment;
 
 fn meeting_key(partner: u64) -> Key {
     Key {
@@ -753,6 +754,13 @@ impl CoreHost {
                     .map_err(str::to_owned)
             })
             .transpose()?;
+        let assessment_changes = match (
+            social.and_then(|owner| owner.language.as_ref()),
+            language.as_mut(),
+        ) {
+            (Some(opening), Some(next)) => self.stage_spoken_assessments(opening, next)?,
+            _ => Vec::new(),
+        };
         let written_explanations = match (
             social.and_then(|owner| owner.language.as_ref()),
             language.as_mut(),
@@ -818,6 +826,9 @@ impl CoreHost {
         let mut opinions = next.social.as_ref().map(|_| self.opinions.clone());
         if let Some(opinions) = &mut opinions {
             game_economy_dynamics::learn_social(opinions, Some(&next), tick);
+            if let Some(opinions) = opinions {
+                opinions.apply_personal_changes(&assessment_changes, tick);
+            }
         }
         if let Some(signals) = &signals {
             let changes: Vec<_> = signals

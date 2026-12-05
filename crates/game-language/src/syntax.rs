@@ -170,7 +170,7 @@ impl Clause {
     }
 }
 
-fn decode(mind: &super::Mind, sounds: &[u8]) -> Option<Meaning> {
+pub(super) fn decode(mind: &super::Mind, sounds: &[u8]) -> Option<Meaning> {
     let mut meanings = mind.words.iter().filter(|word| word.sounds == sounds);
     let result = meanings.next()?.meaning;
     meanings.next().is_none().then_some(result)

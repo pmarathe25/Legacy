@@ -110,6 +110,7 @@ impl CoreHost {
         let view = self.player_view(id)?;
         let grounded = match word.meaning {
             game_language::Meaning::Place(region) => view.person.region == Some(region),
+            game_language::Meaning::Stance(_) => true,
             game_language::Meaning::Person(other) => {
                 other == id
                     || view.nearby.iter().any(|person| person.id == other)

@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 mod names;
+mod assessment;
 pub mod syntax;
 pub mod writing;
 pub use names::{Namesake, NamingPolicy};
@@ -72,6 +73,8 @@ pub enum Meaning {
         apparatus: u64,
         outcome: u8,
     },
+    /// A personal form for expressing approval or disapproval.
+    Stance(bool),
 }
 
 impl Meaning {
@@ -85,6 +88,7 @@ impl Meaning {
             Self::MechanicalResult { apparatus, outcome } => {
                 random(apparatus ^ u64::from(outcome).rotate_left(37) ^ 6)
             }
+            Self::Stance(favorable) => random(u64::from(favorable) ^ 7),
         }
     }
     fn valid(self) -> bool {
@@ -92,6 +96,7 @@ impl Meaning {
             Self::Place(id) | Self::Person(id) => id != 0,
             Self::Object(id) | Self::Need(id) | Self::Signal(id) => id != 0,
             Self::MechanicalResult { apparatus, outcome } => apparatus != 0 && outcome < 4,
+            Self::Stance(_) => true,
         }
     }
 
@@ -206,6 +211,17 @@ pub struct Event {
     pub adopted_sounds: Option<Vec<u8>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clause: Option<syntax::Clause>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assessment: Option<Assessment>,
+}
+
+/// A second spoken form expresses the speaker's chosen stance about a named person.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Assessment {
+    pub favorable: bool,
+    pub sounds: Vec<u8>,
+    pub interpreted: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -696,6 +712,13 @@ impl Language {
                     || e.clause
                         .as_ref()
                         .is_some_and(|clause| !clause.valid(e, people, r.sounds.len()))
+                    || e.assessment.as_ref().is_some_and(|assessment| {
+                        !matches!(e.meaning, Meaning::Person(subject) if subject != e.speaker && subject != e.listener)
+                            || assessment.sounds.is_empty()
+                            || assessment.sounds.len() > 16
+                            || assessment.sounds.iter().any(|s| usize::from(*s) >= r.sounds.len())
+                            || !e.heard && assessment.interpreted.is_some()
+                    })
             })
         {
             return Err("invalid personal language state");
@@ -975,6 +998,7 @@ impl Language {
                         learned,
                         adopted_sounds: learned.then(|| adopted.clone()),
                         clause: None,
+                        assessment: None,
                     },
                     known.is_none(),
                     adopted,

@@ -9,6 +9,12 @@ pub use merge::{Change, merge};
 #[serde(deny_unknown_fields)]
 pub struct Sensitivity {
     pub person: u64,
+    /// Whether this person chooses to express their opinion when discussing someone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assessment_speech: Option<AssessmentSpeech>,
+    /// Signed response to heard approval. Disapproval reverses the response.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assessment_affinity: Option<i32>,
     /// This person's policy for accepting reports; absent uses the scenario default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report_reception: Option<ReportReception>,
@@ -101,6 +107,22 @@ pub struct Sensitivity {
     /// Optional, individually configured change in felt-obligation disposition during childhood.
     #[serde(default)]
     pub obligation_development: Option<ObligationDevelopment>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AssessmentSpeech {
+    #[serde(default)]
+    pub minimum_strength: u32,
+    #[serde(default)]
+    pub misrepresent: bool,
+}
+
+impl AssessmentSpeech {
+    pub fn stance(self, affinity: i32) -> Option<bool> {
+        (affinity != 0 && affinity.unsigned_abs() >= self.minimum_strength)
+            .then_some((affinity > 0) != self.misrepresent)
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

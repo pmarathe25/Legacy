@@ -1,0 +1,114 @@
+seed = 7
+tick_millis = 60000
+social_period_millis = 60000
+stock_capacity = 100
+food_relief_divisor = 20
+
+[rules]
+hunger_per_tick = 1
+meal_threshold = 5
+starvation_threshold = 50
+starvation_damage = 1
+max_health = 100
+carrying_capacity = 10
+max_work_hunger = 20
+
+[opinions.rules]
+minimum = -100
+maximum = 100
+initial = 0
+fulfilled_gain = 1
+default_loss = 1
+minimum_report_trust = 3
+affinity = { limit = 100 }
+
+[[opinions.records]]
+observer = 1
+target = 3
+trust = 0
+affinity = 12
+
+[[opinions.records]]
+observer = 2
+target = 1
+trust = 8
+
+[[opinions.sensitivities]]
+person = 1
+assessment_speech = { minimum_strength = 10 }
+
+[[opinions.sensitivities]]
+person = 2
+assessment_affinity = 4
+
+[language.rules]
+sounds = ["a", "k", "m"]
+word_length = 2
+capacity = 8
+
+[[language.minds]]
+person = 1
+initiative = 1000
+words = [
+    { meaning = { kind = "person", id = 3 }, sounds = [0] },
+    { meaning = { kind = "stance", id = false }, sounds = [1] },
+    { meaning = { kind = "stance", id = true }, sounds = [2] },
+]
+
+[[language.minds]]
+person = 2
+learn = false
+words = [
+    { meaning = { kind = "person", id = 3 }, sounds = [0] },
+    { meaning = { kind = "stance", id = false }, sounds = [1] },
+    { meaning = { kind = "stance", id = true }, sounds = [2] },
+]
+
+[[language_topic_profiles]]
+person = 1
+idle = 0
+preferences = [{ person = 3, enabled = true, value = 10 }]
+
+[[language_topic_profiles]]
+person = 2
+idle = 0
+preferences = []
+
+[[regions]]
+id = 1
+stock = { timber = 10 }
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+
+[[people]]
+id = 2
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+
+[[people]]
+id = 3
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+
+[dynamics.social]
+participants = [{ person = 1, willing = true }, { person = 2, willing = true }, { person = 3, willing = false }]
+relationships = [{ a = 1, b = 3, familiarity = 1, encounters = 1, last_met = 0 }]
+
+[dynamics.social.rules]
+interval = 1
+min_health = 1
+max_hunger = 100
+familiarity_gain = 1
+familiarity_max = 10

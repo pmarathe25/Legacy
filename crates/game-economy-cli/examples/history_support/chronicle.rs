@@ -618,6 +618,13 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
         });
     }
     if kind == "language_events" {
+        if let Some(favorable) = row["assessment"]["favorable"].as_bool() {
+            return Some(Receipt {
+                label: if favorable { "spoken expressions of approval" } else { "spoken expressions of disapproval" },
+                actor: row["speaker"].as_u64(),
+                other: row["meaning"]["id"].as_u64(),
+            });
+        }
         let location = &row["clause"]["location"];
         let marker = &row["clause"]["role_marker"];
         let (label, adopted) = if location["adopted_placement"].is_string() {

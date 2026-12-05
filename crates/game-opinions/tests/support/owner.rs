@@ -1264,6 +1264,8 @@ fn people_can_interpret_the_same_kind_of_taking_differently() {
         records: vec![],
         sensitivities: vec![
             Sensitivity {
+                assessment_speech: None,
+                assessment_affinity: None,
                 person: 1,
                 report_reception: None,
                 affinity_report_discrepancy: None,
@@ -1300,6 +1302,8 @@ fn people_can_interpret_the_same_kind_of_taking_differently() {
                 promise_obligation_gain: None,
             },
             Sensitivity {
+                assessment_speech: None,
+                assessment_affinity: None,
                 person: 3,
                 report_reception: None,
                 affinity_report_discrepancy: None,
@@ -1350,6 +1354,8 @@ fn individual_reciprocity_relief_preserves_other_feelings_and_creates_no_empty_m
         rules: rules(),
         events: vec![],
         sensitivities: vec![Sensitivity {
+            assessment_speech: None,
+            assessment_affinity: None,
             person: 1,
             report_reception: None,
             affinity_report_discrepancy: None,
@@ -1436,6 +1442,8 @@ fn each_person_can_respond_differently_to_the_same_experience() {
         rules: rules(),
         sensitivities: vec![
             Sensitivity {
+                assessment_speech: None,
+                assessment_affinity: None,
                 person: 2,
                 report_reception: None,
                 affinity_report_discrepancy: None,
@@ -1472,6 +1480,8 @@ fn each_person_can_respond_differently_to_the_same_experience() {
                 promise_obligation_gain: None,
             },
             Sensitivity {
+                assessment_speech: None,
+                assessment_affinity: None,
                 person: 3,
                 report_reception: None,
                 affinity_report_discrepancy: None,
@@ -1914,6 +1924,8 @@ fn individuals_can_interpret_the_same_experience_in_opposite_ways() {
         harm_change_per_damage: 0,
     });
     let personal = |person, help, harm, encounter, pressured| Sensitivity {
+        assessment_speech: None,
+        assessment_affinity: None,
         person,
         report_reception: None,
         affinity_report_discrepancy: None,
@@ -1994,6 +2006,8 @@ fn a_person_can_interpret_the_same_harm_differently_by_relationship() {
         harm_change_per_damage: 0,
     });
     let sensitivity = Sensitivity {
+        assessment_speech: None,
+        assessment_affinity: None,
         person: 1,
         report_reception: None,
         affinity_report_discrepancy: None,
@@ -2085,6 +2099,8 @@ fn a_person_can_interpret_the_same_harm_differently_by_relationship() {
 #[test]
 fn obligation_from_help_depends_on_the_person_and_relationship() {
     let sensitivity = Sensitivity {
+        assessment_speech: None,
+        assessment_affinity: None,
         person: 1,
         report_reception: None,
         affinity_report_discrepancy: None,
