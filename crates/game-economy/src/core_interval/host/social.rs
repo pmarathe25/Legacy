@@ -394,7 +394,6 @@ impl CoreHost {
             treatment: vec![],
             claims: None,
         };
-        let mut people: Vec<_> = self.core.people.par_iter().cloned().collect();
         let inquiry_meetings = self
             .taking
             .as_ref()
@@ -402,9 +401,8 @@ impl CoreHost {
         let partition = |person| self.local_partition(person);
         let contact = |a, b| self.same_local_endpoint(a, b);
         let walking = self.walking().is_some() || self.confinement().is_some();
-        let mut next = opening.prepare(
+        let (mut next, damage) = opening.prepare_effects(
             &self.core.people,
-            &mut people,
             &busy,
             self.opinions.as_ref(),
             (&[], None, &[]),
@@ -1016,11 +1014,13 @@ impl CoreHost {
         if let Some(travel) = &mut travel {
             travel.receive_reports(&route_reports);
         }
-        let changed = people
-            .par_iter()
-            .zip(self.core.people.par_iter())
-            .any(|(a, b)| a != b);
-        let generation = if changed {
+        let damage: Vec<_> = damage.par_iter().filter_map(|effect| {
+            let index = self.core.people.binary_search_by_key(&effect.person, |row| row.id).ok()?;
+            let health = self.core.people[index].health;
+            let remaining = health.saturating_sub(effect.amount);
+            (remaining != health).then_some((index, remaining))
+        }).collect();
+        let generation = if !damage.is_empty() {
             Some(
                 self.core
                     .generation
@@ -1135,7 +1135,9 @@ impl CoreHost {
             self.core.travel = Some(travel);
         }
         if let Some(generation) = generation {
-            self.core.people = people;
+            for (index, health) in damage {
+                self.core.people[index].health = health;
+            }
             self.core.generation = generation;
             self.work_checked_revision = None;
         }

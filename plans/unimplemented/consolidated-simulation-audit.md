@@ -14,6 +14,11 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- Social encounters read the original population and publish health changes
+  only for affected people. In a 50,000-person replay with the same state
+  fingerprints, median encounter time without disease fell from 162 to 131 ms
+  on one worker and from 45 to 40 ms on six. With disease it fell from 241 to
+  201 ms on one worker and from 69 to 62 ms on six.
 - A traveler can choose to return before reaching the expedition destination.
   The current physical leg finishes before the traveler can take a route home.
   Tests cover a save between the decision and the next arrival and compare

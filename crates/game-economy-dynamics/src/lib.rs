@@ -328,6 +328,31 @@ impl Dynamics {
         ),
         clock: Clock<'_>,
     ) -> Result<Self, String> {
+        let (state, damage) = self.prepare_effects(old, busy, opinions, encounters, clock)?;
+        if !damage.is_empty() {
+            next.par_iter_mut().for_each(|person| {
+                if let Ok(index) = damage.binary_search_by_key(&person.id, |row| row.person) {
+                    person.health = person.health.saturating_sub(damage[index].amount);
+                }
+            });
+        }
+        Ok(state)
+    }
+
+    /// Stage contacts and return the health effects in person order so callers
+    /// can publish them without copying unrelated people.
+    pub fn prepare_effects(
+        &self,
+        old: &[Person],
+        busy: &[u64],
+        opinions: Option<&game_opinions::Opinions>,
+        encounters: (
+            &[game_social::Encounter],
+            Option<&game_social::Encounter>,
+            &[(u64, u64)],
+        ),
+        clock: Clock<'_>,
+    ) -> Result<(Self, Vec<game_disease::Damage>), String> {
         #[cfg(feature = "profile")]
         let mut phase = game_diagnostics::span("dynamics.contacts");
         let Clock {
@@ -487,26 +512,20 @@ impl Dynamics {
             })
             .transpose()
             .map_err(str::to_owned)?;
-        if let Some(disease) = &disease
-            && !disease.damage.is_empty()
-        {
-            let mut damage = disease.damage.clone();
-            damage.par_sort_unstable_by_key(|row| row.person);
-            next.par_iter_mut().for_each(|person| {
-                if let Ok(index) = damage.binary_search_by_key(&person.id, |row| row.person) {
-                    person.health = person.health.saturating_sub(damage[index].amount);
-                }
-            });
-        }
+        let (disease, mut damage) = disease.map_or_else(
+            || (None, Vec::new()),
+            |draft| (Some(draft.state), draft.damage),
+        );
+        damage.par_sort_unstable_by_key(|row| row.person);
         #[cfg(feature = "profile")]
         drop(phase);
-        Ok(Self {
+        Ok((Self {
             social,
             personality: self.personality.clone(),
-            disease: disease.map(|draft| draft.state),
+            disease,
             treatment: self.treatment.clone(),
             claims: self.claims.clone(),
-        })
+        }, damage))
     }
 }
 
