@@ -10,6 +10,8 @@ pub(super) struct Infrastructure(BTreeMap<u64, Site>);
 
 #[derive(Default, Serialize)]
 struct Site {
+    proposed: Option<ActorYear>,
+    donated_by: BTreeMap<u64, u64>,
     built: Option<ActorYear>,
     repaired_by: BTreeMap<u64, u64>,
     first_repair: Option<u64>,
@@ -32,7 +34,7 @@ struct SiteEnd {
 
 impl Infrastructure {
     pub(super) fn observe(&mut self, kind: &str, row: &Value, year: u64) {
-        let actor = if kind == "collapse" {
+        let actor = if matches!(kind, "collapse" | "construction_projects") {
             "actor"
         } else {
             "person"
@@ -45,6 +47,10 @@ impl Infrastructure {
         };
         let accepted = match kind {
             "construction" => true,
+            "construction_projects" => matches!(
+                row["outcome"].as_str(),
+                Some("proposed" | "contributed" | "completed" | "abandoned")
+            ),
             "site_repairs" => row["repaired"].as_bool() == Some(true),
             "demolition" => row["destroyed"].as_bool() == Some(true),
             "collapse" => row["collapsed"].as_bool() == Some(true),
@@ -59,6 +65,27 @@ impl Infrastructure {
             "construction" => {
                 site.built.get_or_insert(ActorYear { person, year });
             }
+            "construction_projects" => match row["outcome"].as_str() {
+                Some("proposed") => {
+                    site.proposed.get_or_insert(ActorYear { person, year });
+                }
+                Some("contributed") => {
+                    if let Some(quantity) = row["contributed"].as_u64() {
+                        let delivered = site.donated_by.entry(person).or_default();
+                        *delivered = delivered.saturating_add(quantity);
+                    }
+                }
+                Some("completed") => {
+                    site.built.get_or_insert(ActorYear { person, year });
+                }
+                Some("abandoned") => {
+                    site.end.get_or_insert(SiteEnd {
+                        kind: "abandonment",
+                        activity: ActorYear { person, year },
+                    });
+                }
+                _ => {}
+            },
             "site_repairs" => {
                 let count = site.repaired_by.entry(person).or_default();
                 *count = count.saturating_add(1);
@@ -109,6 +136,21 @@ pub(super) fn write_world(text: &mut String, rows: &Value) {
     for row in rows {
         let activity = &row["activity"];
         write!(text, "- Site {}.", row["site"]).unwrap();
+        if let Some(person) = activity["proposed"]["person"].as_u64() {
+            write!(
+                text,
+                " Person {person} proposed it in year {}.",
+                activity["proposed"]["year"]
+            )
+            .unwrap();
+        }
+        if let Some(donations) = activity["donated_by"]
+            .as_object()
+            .filter(|rows| !rows.is_empty())
+        {
+            let participants = people_and_counts(donations);
+            write!(text, " People {participants} deposited construction materials. The numbers are units contributed.").unwrap();
+        }
         if let Some(person) = activity["built"]["person"].as_u64() {
             write!(
                 text,
@@ -121,16 +163,7 @@ pub(super) fn write_world(text: &mut String, rows: &Value) {
             .as_object()
             .filter(|rows| !rows.is_empty())
         {
-            let mut repairs: Vec<_> = people
-                .iter()
-                .filter_map(|(id, count)| Some((id.parse::<u64>().ok()?, count.as_u64()?)))
-                .collect();
-            repairs.sort_unstable();
-            let people = repairs
-                .into_iter()
-                .map(|(person, count)| format!("{person} ({count})"))
-                .collect::<Vec<_>>()
-                .join(", ");
+            let people = people_and_counts(people);
             write!(
                 text,
                 " People {people} made repairs from year {} through year {}.",
@@ -140,10 +173,10 @@ pub(super) fn write_world(text: &mut String, rows: &Value) {
         }
         let end = &activity["end"];
         if let Some(person) = end["activity"]["person"].as_u64() {
-            let verb = if end["kind"] == "collapse" {
-                "caused it to collapse"
-            } else {
-                "demolished it"
+            let verb = match end["kind"].as_str() {
+                Some("collapse") => "caused it to collapse",
+                Some("abandonment") => "cleared the unfinished site",
+                _ => "demolished it",
             };
             write!(
                 text,
@@ -165,4 +198,17 @@ pub(super) fn write_world(text: &mut String, rows: &Value) {
         text.push('\n');
     }
     text.push('\n');
+}
+
+fn people_and_counts(rows: &serde_json::Map<String, Value>) -> String {
+    let mut counts: Vec<_> = rows
+        .iter()
+        .filter_map(|(id, count)| Some((id.parse::<u64>().ok()?, count.as_u64()?)))
+        .collect();
+    counts.sort_unstable();
+    counts
+        .into_iter()
+        .map(|(person, count)| format!("{person} ({count})"))
+        .collect::<Vec<_>>()
+        .join(", ")
 }

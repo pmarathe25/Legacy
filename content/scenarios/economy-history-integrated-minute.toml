@@ -203,6 +203,7 @@ health = 100
 hunger = 0
 willing_to_work = false
 seek_meals = true
+goods = { timber = 1 }
 
 [[people]]
 id = 6
@@ -211,6 +212,7 @@ health = 100
 hunger = 0
 willing_to_work = false
 seek_meals = true
+goods = { timber = 1 }
 
 [[people]]
 id = 7
@@ -2099,6 +2101,37 @@ kit = "timber"
 quantity = 2
 salvage = 1
 storage = { capacity = 60, celsius = 8, walk_millis = 900000 }
+
+[[construction.blueprints]]
+id = 2
+name = "Timber workbench"
+kind = "workshop"
+capacity = 2
+kit = "timber"
+quantity = 2
+salvage = 1
+assembly_millis = 9000000
+
+[[construction.project_initiatives]]
+person = 5
+blueprint = 2
+propose = true
+contribute = true
+labor = true
+max_hunger = 20
+
+[[construction.project_initiatives]]
+person = 6
+blueprint = 2
+contribute = true
+labor = true
+
+[[construction.project_initiatives]]
+person = 7
+blueprint = 2
+labor = true
+max_hunger = 40
+
 [[construction.policies]]
 person = 3
 blueprint = 1
@@ -3096,10 +3129,10 @@ value = 30
 
 [[mechanics.apparatus]]
 id = 1
-parts = [{ id = 1001, component = 2, share_per_mille = 1000 }]
+parts = [{ id = 1001, component = 4, share_per_mille = 1000 }]
 
 [[mechanics.materials]]
-component = 2
+component = 4
 good = "tool"
 
 [[mechanics.capabilities]]

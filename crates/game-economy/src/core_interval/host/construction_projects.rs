@@ -284,13 +284,16 @@ impl CoreHost {
         Some(project.event(now, actor, Outcome::WorkStopped))
     }
 
-    pub(super) fn stop_project_labor_for_rest(&mut self, people: &[u64]) -> Vec<Event> {
+    pub(super) fn interrupt_project_labor(
+        &mut self,
+        people: impl IntoIterator<Item = u64>,
+    ) -> Vec<Event> {
         if self.construction_clock.next().is_none() {
             return Vec::new();
         }
         people
-            .iter()
-            .filter_map(|&actor| self.stop_project_labor(actor))
+            .into_iter()
+            .filter_map(|actor| self.stop_project_labor(actor))
             .collect()
     }
 

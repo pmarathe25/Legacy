@@ -1419,6 +1419,10 @@ impl CoreHost {
         let start = self.core.elapsed_millis().ok_or("no physical interval")?;
         let quantum = self.core.physical.tick_millis();
         let mut run = CoreRun::default();
+        let interrupted = self.interrupt_project_labor(external_blocked.iter().copied());
+        if !interrupted.is_empty() {
+            run.events.push(CoreRunEvent::ConstructionProjects(interrupted));
+        }
         let mut occupied = self.decision_occupations(external_blocked);
         let mut rest_dirty = false;
         macro_rules! attempt {
@@ -1787,7 +1791,7 @@ impl CoreHost {
                                     .then_some(event.actor)
                             }).collect();
                             let cancelled = self.cancel_mechanical_trials_for_rest(&resting);
-                            let stopped_projects = self.stop_project_labor_for_rest(&resting);
+                            let stopped_projects = self.interrupt_project_labor(resting);
                             if !stopped_projects.is_empty() {
                                 run.events.push(CoreRunEvent::ConstructionProjects(stopped_projects));
                             }
@@ -4610,6 +4614,11 @@ impl CoreHost {
                 });
             }
             if !elapsed.incapacitations.is_empty() {
+                let interrupted = self.interrupt_project_labor(elapsed.incapacitations.iter().map(|row| row.person));
+                if !interrupted.is_empty() {
+                    run.events.push(CoreRunEvent::ConstructionProjects(interrupted));
+                    rest_dirty = true;
+                }
                 run.events.push(CoreRunEvent::Incapacitations {
                     at_millis: self.core.simulated_millis(),
                     people: elapsed.incapacitations,

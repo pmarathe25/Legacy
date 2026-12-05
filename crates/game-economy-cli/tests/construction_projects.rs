@@ -339,3 +339,117 @@ fn clearing_an_unfinished_site_leaves_deposits_recoverable() {
             .all(|holder| holder.place != Place::Site(site))
     );
 }
+
+#[test]
+fn losing_the_worker_preserves_material_and_only_credits_elapsed_work() {
+    let mut host = scene(SCENE);
+    let site = host.propose_controlled_project(1, 1).unwrap().site;
+    host.contribute_controlled_project(2, site, 3).unwrap();
+    host.start_controlled_project_labor(1, site).unwrap();
+    assert!(elapsed(&mut host, &[401]).is_empty());
+    let result = host.advance_continuous(30, &[1]).unwrap();
+    assert_eq!(result.failure, None);
+    assert!(result.events.iter().any(|event| matches!(event,
+        CoreRunEvent::ConstructionProjects(rows) if rows.iter().any(|row| row.outcome == Outcome::WorkStopped && row.at_millis == 401)
+    )));
+    let project = host.construction_project(site).unwrap();
+    assert_eq!(project.remaining_millis, 1074);
+    assert!(project.labor.is_none());
+    let saved = host.snapshot();
+    let holder = saved
+        .core
+        .physical
+        .custody
+        .containers
+        .iter()
+        .find(|holder| holder.place == Place::Site(site))
+        .unwrap();
+    assert_eq!(holder.lots[0].quantity, 3);
+}
+
+#[test]
+#[ignore = "manual elapsed construction scaling benchmark"]
+fn project_scaling() {
+    use std::hash::{Hash, Hasher};
+    let count: u64 = std::env::var("LEGACY_PROJECTS")
+        .ok()
+        .map_or(20_000, |value| value.parse().unwrap());
+    let concentrated = std::env::var_os("LEGACY_PROJECT_CONTEST").is_some();
+    let completed = if concentrated { 1 } else { count };
+    let config = SCENE.replace("quantity = 4", "quantity = 2").replace(
+        "storage = { capacity = 15, celsius = 7, walk_millis = 100 }",
+        "",
+    );
+    let mut state = scene(&config).snapshot();
+    let mut person = state.core.people[0].clone();
+    person.controlled = false;
+    let mut physical = state
+        .core
+        .physical
+        .custody
+        .containers
+        .iter()
+        .find(|row| row.place == Place::Person(1))
+        .unwrap()
+        .clone();
+    let owner = state.construction.as_mut().unwrap();
+    let profile: game_economy::construction_projects::Initiative = serde_json::from_value(
+        serde_json::json!({"person":1,"blueprint":1,"propose":true,"contribute":true,"labor":true}),
+    )
+    .unwrap();
+    state.core.people.clear();
+    state
+        .core
+        .physical
+        .custody
+        .containers
+        .retain(|row| !matches!(row.place, Place::Person(_)));
+    for id in 1..=count {
+        person.id = id;
+        physical.place = Place::Person(id);
+        state.core.people.push(person.clone());
+        state
+            .core
+            .physical
+            .custody
+            .containers
+            .push(physical.clone());
+        let mut choice = profile.clone();
+        choice.person = id;
+        choice.propose = !concentrated || id == 1;
+        owner.project_initiatives.push(choice);
+    }
+    let mut expected = None;
+    for workers in [1, 2, 4, 6] {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap();
+        let mut times = Vec::new();
+        for _ in 0..3 {
+            pool.install(|| {
+                let mut host = CoreHost::resume(state.clone()).unwrap();
+                let start = std::time::Instant::now();
+                let events = elapsed(&mut host, &[2200]);
+                times.push(start.elapsed());
+                assert_eq!(events.len() as u64, completed * 4);
+                let checkpoint = host.snapshot();
+                assert_eq!(
+                    checkpoint.sites.as_ref().unwrap().facilities.sites.len() as u64,
+                    completed
+                );
+                let mut hash = std::collections::hash_map::DefaultHasher::new();
+                serde_json::to_vec(&(events, checkpoint))
+                    .unwrap()
+                    .hash(&mut hash);
+                assert_eq!(*expected.get_or_insert(hash.finish()), hash.finish());
+            });
+        }
+        times.sort_unstable();
+        println!(
+            "workers={workers} people={count} constructed={completed} concentrated={concentrated} elapsed={:.6} fingerprint={:016x}",
+            times[1].as_secs_f64(),
+            expected.unwrap()
+        );
+    }
+}

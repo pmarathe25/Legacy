@@ -428,6 +428,9 @@ impl Chronicle {
             if kind == "expeditions" {
                 self.record_expedition_participation(row, year);
             }
+            if kind == "construction_projects" && focus.is_none() {
+                self.infrastructure.observe(kind, row, year);
+            }
             if kind == "recipe_learning"
                 && let (Some(recipe), Some(teacher), Some(student)) = (
                     row["recipe"].as_u64(),
@@ -1355,6 +1358,28 @@ mod tests {
         assert!(narrative.contains("Person 1 built it in year 1."));
         assert!(narrative.contains("Person 4 demolished it in year 4."));
         assert!(narrative.contains("4 units recovered from its debris."));
+    }
+
+    #[test]
+    fn staged_sites_record_proposers_donors_and_builders_separately() {
+        let mut history = Chronicle::default();
+        let records = [
+            json!({"actor":1,"site":7,"outcome":"proposed"}),
+            json!({"actor":2,"site":7,"outcome":"contributed","contributed":3}),
+            json!({"actor":3,"site":7,"outcome":"contributed","contributed":4}),
+            json!({"actor":4,"site":7,"outcome":"completed"}),
+        ];
+        history.observe(&json!({"kind":"construction_projects","events":records}), 2, None);
+        let summary = history.summary();
+        let site = &summary["infrastructure"][0]["activity"];
+        assert_eq!(site["proposed"], json!({"person":1,"year":2}));
+        assert_eq!(site["donated_by"], json!({"2":3,"3":4}));
+        assert_eq!(site["built"], json!({"person":4,"year":2}));
+        let mut narrative = String::new();
+        write_world(&mut narrative, &summary);
+        assert!(narrative.contains("Person 1 proposed it in year 2."));
+        assert!(narrative.contains("People 2 (3), 3 (4) deposited construction materials."));
+        assert!(narrative.contains("Person 4 built it in year 2."));
     }
 
     #[test]

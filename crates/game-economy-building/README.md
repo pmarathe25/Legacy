@@ -12,3 +12,17 @@ one and the kit is reachable. Personal preferences can rank that opportunity
 against other actions. Demolishing a barrier frees the people it held.
 The interval player can inspect local sites and debris and use `build BLUEPRINT`,
 `demolish SITE`, and `salvage SITE GOOD QUANTITY`.
+
+A blueprint with an `assembly_millis` duration uses an unfinished project.
+People can propose the location, deposit carried kit material, and begin or
+stop their labor independently. Work counts down in elapsed milliseconds.
+Another worker can take up the remaining effort. A working site and its
+maintenance, storage, and access rules appear after successful completion.
+Clearing the unfinished site leaves deposited materials available for salvage.
+
+Each optional `construction.project_initiatives` row gives one person their
+own interest in proposing, donating, or working. The person's optional
+`min_affinity` applies to another person's project. `max_hunger` expresses
+their own cutoff for considering the activity. Direct player actions use
+`project propose BLUEPRINT`, `project add SITE QUANTITY`, `project work SITE`,
+`project stop`, `project inspect SITE`, and `project abandon SITE`.

@@ -389,7 +389,12 @@ fn run_steps(
                         rows.iter().filter(|row| row.accepted).count(),
                     ),
                     CoreRunEvent::MechanicalExperiments(rows) => ("experiments", rows.len()),
-                    CoreRunEvent::ConstructionProjects(rows) => ("construction_projects", rows.len()),
+                    CoreRunEvent::ConstructionProjects(rows) => {
+                        if let Some(first) = rows.first() {
+                            write_line(&mut writer, &json!({"kind":"construction_projects","step":step,"at_millis":first.at_millis,"events":rows}))?;
+                        }
+                        ("construction_projects", rows.len())
+                    }
                     CoreRunEvent::MechanicalPreparation(rows) => ("mechanical_preparation", rows.len()),
                     CoreRunEvent::Restitution(rows) => ("restitution", rows.len()),
                     CoreRunEvent::InquiryOpened(rows) => ("inquiries_opened", rows.len()),

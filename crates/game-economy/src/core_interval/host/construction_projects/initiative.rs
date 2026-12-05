@@ -48,7 +48,9 @@ impl CoreHost {
                 let region = person.region?;
                 (person.health != 0
                     && !person.controlled
-                    && person.hunger <= self.core.rules.max_work_hunger
+                    && profile
+                        .max_hunger
+                        .is_none_or(|limit| person.hunger <= limit)
                     && self.regional_stock_reachable(actor, region))
                 .then(|| self.project_choice(owner, profile, region, opinions.as_ref()))
                 .flatten()

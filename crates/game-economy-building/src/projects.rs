@@ -60,6 +60,8 @@ pub struct Initiative {
     #[serde(default)]
     pub min_affinity: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_hunger: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proposed_site: Option<u64>,
 }
 

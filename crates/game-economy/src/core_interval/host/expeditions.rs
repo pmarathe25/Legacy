@@ -487,6 +487,9 @@ impl CoreHost {
     pub fn continue_controlled_expedition(&mut self, person: u64) -> Result<Vec<Event>, String> {
         self.controlled_person(person)?;
         self.expedition(person).ok_or("no active itinerary")?;
+        if self.construction_clock.site_of(person).is_some() {
+            return Err("person is occupied at a construction project".into());
+        }
         let mut events = self.expedition_time_events();
         let (_, departures) = self.expedition_departures(&[], Some(person))?;
         events.extend(departures);
