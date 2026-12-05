@@ -1,6 +1,7 @@
 //! Personal choices to assemble physical sites from actual local kits.
 pub mod demolition;
 pub mod maintenance;
+pub mod projects;
 pub mod salvage;
 pub mod site_access;
 use game_economy_claims::{Index as Claims, Use};
@@ -11,7 +12,7 @@ use game_opinions::Opinions;
 use game_work_sites::{Facilities, Site};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::num::NonZeroU64;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,6 +29,8 @@ pub struct Blueprint {
     pub salvage: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storage: Option<StorageDesign>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assembly_millis: Option<NonZeroU64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,6 +108,10 @@ pub struct Construction {
     pub salvage_events: Vec<salvage::Event>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub maintenance: Option<maintenance::Maintenance>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub projects: BTreeMap<u64, projects::Project>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub project_initiatives: Vec<projects::Initiative>,
 }
 /// Physical custody exists separately; this identifies its location and whether the site remains intact.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -127,16 +134,23 @@ impl Clone for Construction {
             salvaging: self.salvaging.par_iter().cloned().collect(),
             salvage_events: self.salvage_events.par_iter().cloned().collect(),
             maintenance: self.maintenance.clone(),
+            projects: self.projects.clone(),
+            project_initiatives: self.project_initiatives.par_iter().cloned().collect(),
         }
     }
 }
 impl Construction {
+    pub fn blueprint(&self, id: u32) -> Option<&Blueprint> {
+        self.blueprints.binary_search_by_key(&id, |blueprint| blueprint.id).ok().map(|index| &self.blueprints[index])
+    }
+
     pub fn normalize(&mut self) {
         self.blueprints.par_sort_unstable_by_key(|b| b.id);
         self.policies.par_sort_unstable_by_key(|p| p.person);
         self.demolition.par_sort_unstable_by_key(|p| p.person);
         self.goal_builders.par_sort_unstable_by_key(|p| p.person);
         self.materials.par_sort_unstable_by_key(|row| row.site);
+        self.project_initiatives.par_sort_unstable_by_key(|row| row.person);
         self.salvaging.par_sort_unstable_by_key(|row| row.person);
         if let Some(maintenance) = &mut self.maintenance {
             maintenance.normalize();
@@ -150,7 +164,7 @@ impl Construction {
         view: &View,
         tick: u64,
     ) -> Result<(), String> {
-        let regions: HashSet<_> = if self.materials.is_empty() {
+        let regions: HashSet<_> = if self.materials.is_empty() && self.projects.is_empty() {
             HashSet::new()
         } else {
             view.regions().iter().copied().collect()
@@ -185,11 +199,29 @@ impl Construction {
                     }
                     || !regions.contains(&row.region)
             })
+            || self.project_initiatives.par_windows(2).any(|rows| rows[0].person >= rows[1].person)
+            || self.project_initiatives.par_iter().any(|row| {
+                !people.contains(&row.person)
+                    || self.blueprint(row.blueprint).is_none_or(|blueprint| blueprint.assembly_millis.is_none())
+                    || row.proposed_site.is_some_and(|site| site == 0 || site >= sites.next_id)
+            })
+            || self.projects.par_iter().any(|(&id, project)| {
+                id != project.site
+                    || id == 0
+                    || id >= sites.next_id
+                    || !regions.contains(&project.region)
+                    || !people.contains(&project.proposer)
+                    || sites.sites.binary_search_by_key(&id, |site| site.id).is_ok()
+                    || self.materials.binary_search_by_key(&id, |material| material.site).is_ok()
+                    || self.blueprint(project.blueprint).and_then(|blueprint| blueprint.assembly_millis).is_none_or(|duration| project.remaining_millis > duration.get())
+                    || view.container(Place::Site(id)).is_none()
+                    || project.labor.is_some_and(|labor| !people.contains(&labor.person) || labor.finishes_at_millis.checked_sub(labor.started_at_millis) != Some(u128::from(project.remaining_millis)))
+            })
             || view
                 .containers
                 .par_iter()
                 .any(|container| match container.place {
-                    Place::Site(id) => self
+                    Place::Site(id) => !self.projects.contains_key(&id) && self
                         .materials
                         .binary_search_by_key(&id, |row| row.site)
                         .is_err(),
@@ -407,6 +439,9 @@ impl Context<'_> {
             .collect()
     }
     fn source(&self, person: &Person, blueprint: &Blueprint, disregard: bool) -> Option<Place> {
+        if blueprint.assembly_millis.is_some() {
+            return None;
+        }
         let region = person.region?;
         let personal = Place::Person(person.id);
         if self

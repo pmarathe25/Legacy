@@ -342,6 +342,30 @@ impl<'a> Player<'a> {
         self.host.build_controlled_site(self.person, blueprint)
     }
 
+    pub fn propose_project(&mut self, blueprint: u32) -> Result<game_economy::construction_projects::Event, String> {
+        self.host.propose_controlled_project(self.person, blueprint)
+    }
+
+    pub fn contribute_project(&mut self, site: u64, quantity: u64) -> Result<game_economy::construction_projects::Event, String> {
+        self.host.contribute_controlled_project(self.person, site, quantity)
+    }
+
+    pub fn work_on_project(&mut self, site: u64) -> Result<game_economy::construction_projects::Event, String> {
+        self.host.start_controlled_project_labor(self.person, site)
+    }
+
+    pub fn stop_project_work(&mut self) -> Result<game_economy::construction_projects::Event, String> {
+        self.host.stop_controlled_project_labor(self.person)
+    }
+
+    pub fn abandon_project(&mut self, site: u64) -> Result<game_economy::construction_projects::Event, String> {
+        self.host.abandon_controlled_project(self.person, site)
+    }
+
+    pub fn inspect_project(&self, site: u64) -> Result<&game_economy::construction_projects::Project, String> {
+        self.host.inspect_controlled_project(self.person, site)
+    }
+
     pub fn demolish(&mut self, site: u64) -> Result<bool, String> {
         self.host.demolish_controlled_site(self.person, site)
     }

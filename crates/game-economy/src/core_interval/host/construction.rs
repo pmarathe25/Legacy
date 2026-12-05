@@ -69,6 +69,9 @@ impl CoreHost {
             .construction
             .as_ref()
             .ok_or("construction is disabled")?;
+        if owner.blueprint(blueprint).is_some_and(|blueprint| blueprint.assembly_millis.is_some()) {
+            return Err("staged blueprint requires an unfinished project".into());
+        }
         let blocked: Vec<_> = owner
             .policies
             .par_iter()

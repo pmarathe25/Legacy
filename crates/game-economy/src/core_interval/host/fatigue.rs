@@ -128,6 +128,7 @@ impl ElapsedLimits {
             farm_request_expiry,
             host.next_pastime_finish(),
             host.next_mechanical_trial(),
+            host.next_construction_project(),
         ]
         .into_iter()
         .flatten()
@@ -321,6 +322,9 @@ impl CoreHost {
                 .people
                 .insert(index, game_fatigue_person(person, resting)),
         }
+        if resting {
+            self.stop_project_labor(person);
+        }
         self.record_episode_rest([(person, resting)]);
         self.work_checked_revision = None;
         Ok(())
@@ -390,7 +394,8 @@ impl CoreHost {
                     Exertion::Other
                 } else if resting.binary_search(&person.id).is_ok() {
                     Exertion::Rest
-                } else if trial_workers.binary_search(&person.id).is_ok() {
+                } else if trial_workers.binary_search(&person.id).is_ok()
+                    || self.construction_clock.site_of(person.id).is_some() {
                     Exertion::Work
                 } else if person.region.is_none() {
                     Exertion::Other

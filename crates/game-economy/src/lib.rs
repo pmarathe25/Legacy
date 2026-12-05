@@ -8,6 +8,7 @@ pub use game_economy_building::maintenance::{
     Policy as MaintenancePolicy, Rule as MaintenanceRule,
 };
 pub use game_economy_building::salvage::{Event as SalvageEvent, Policy as SalvagePolicy};
+pub use game_economy_building::projects as construction_projects;
 pub use game_economy_building::{
     Blueprint as BuildingBlueprint, Construction, Event as ConstructionEvent, GoalBuilder,
     Policy as ConstructionPolicy,

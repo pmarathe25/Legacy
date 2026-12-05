@@ -87,12 +87,14 @@ impl CoreHost {
             .filter(|owner| !owner.engagements.is_empty());
         if self.fatigue.is_none() && tactical.is_none() && self.pastime_people().next().is_none()
             && self.mechanical_preparation_people().next().is_none()
+            && self.construction_clock.next().is_none()
         {
             return None;
         }
         let mut people = external.to_vec();
         people.extend(self.pastime_people());
         people.extend(self.mechanical_preparation_people());
+        people.extend(self.construction_clock.people());
         if let Some(owner) = &self.fatigue {
             people.par_extend(owner.fatigue.resting());
         }

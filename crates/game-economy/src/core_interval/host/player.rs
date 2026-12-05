@@ -199,6 +199,7 @@ impl CoreHost {
                 .as_ref()
                 .is_some_and(|resting| resting.binary_search(&id).is_ok())
             || self.assisting_people().binary_search(&id).is_ok()
+            || self.construction_clock.site_of(id).is_some()
         {
             return Err("the controlled person is occupied".into());
         }

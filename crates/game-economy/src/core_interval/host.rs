@@ -16,6 +16,7 @@ mod confinement;
 mod conflict;
 mod construction;
 mod construction_storage;
+mod construction_projects;
 mod dependent_care;
 mod direct_giving;
 mod dreams;
@@ -329,6 +330,7 @@ pub struct CoreHost {
     local_transport: Option<game_economy_local_transport::LocalTransport>,
     local_goal_search_expiries: std::collections::BTreeSet<(u128, u64)>,
     construction: Option<game_economy_building::Construction>,
+    construction_clock: game_economy_building::projects::Clock,
     hauling: Option<crate::Hauling>,
     agreements: Option<game_agreements::Agreements>,
     agreement_deadlines: Option<game_agreements::runtime::Runtime>,
@@ -1711,6 +1713,9 @@ impl CoreHost {
         let skill_practice_recipes = skills
             .as_ref()
             .map_or_else(HashSet::new, CoreSkills::practice_recipes);
+        let construction_clock = construction.as_ref().map(|owner| {
+            game_economy_building::projects::Clock::compile(&owner.projects, core.simulated_millis())
+        }).transpose()?.unwrap_or_default();
         let local_goal_search_expiries =
             goal_transport::search_expiries(local_transport.as_ref(), core.simulated_millis())?;
         Ok(Self {
@@ -1773,6 +1778,7 @@ impl CoreHost {
             local_transport,
             local_goal_search_expiries,
             construction,
+            construction_clock,
             hauling,
             agreement_deadlines: agreements
                 .as_ref()
@@ -1988,6 +1994,7 @@ impl CoreHost {
         let farm_request_expiry = self.next_farm_request_expiry();
         let pastime = self.next_pastime_finish();
         let mechanical_trial = self.next_mechanical_trial();
+        let construction_project = self.next_construction_project();
         let first = [
             recovery,
             exposure,
@@ -2017,6 +2024,7 @@ impl CoreHost {
             farm_request_expiry,
             pastime,
             mechanical_trial,
+            construction_project,
         ]
         .into_iter()
         .flatten()
@@ -2058,6 +2066,7 @@ impl CoreHost {
                     farm_request_expiry: farm_request_expiry == Some(after_millis),
                     pastime: pastime == Some(after_millis),
                     mechanical_trial: mechanical_trial == Some(after_millis),
+                    construction_project: construction_project == Some(after_millis),
                     recovery: recovery == Some(after_millis),
                     exposure: exposure == Some(after_millis),
                 };
@@ -2090,6 +2099,7 @@ impl CoreHost {
                 deadline.farm_request_expiry = farm_request_expiry == Some(after_millis);
                 deadline.pastime = pastime == Some(after_millis);
                 deadline.mechanical_trial = mechanical_trial == Some(after_millis);
+                deadline.construction_project = construction_project == Some(after_millis);
             }
         }
         Ok(PreparedDeadline {
@@ -2127,6 +2137,14 @@ impl CoreHost {
     ) -> Result<Vec<travel::DepartureOutcome>, String> {
         let tick = self.core.physical.tick();
         let offset = self.core.elapsed_millis().ok_or("no physical interval")?;
+        let project_blocked = self.construction_clock.next().map(|_| {
+            let mut blocked = occupied.to_vec();
+            blocked.extend(self.construction_clock.people());
+            blocked.par_sort_unstable();
+            blocked.dedup();
+            blocked
+        });
+        let occupied = project_blocked.as_deref().unwrap_or(occupied);
         let stock_blocked = self.block_away_from_stock(occupied);
         let occupied = stock_blocked.as_deref().unwrap_or(occupied);
         let blocked = self.blocked_with_rest(occupied);

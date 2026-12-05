@@ -935,6 +935,7 @@ pub enum CoreRunEvent {
     },
     MechanicalExperiments(Vec<game_mechanics::Observation>),
     MechanicalPreparation(Vec<MechanicalPreparationEvent>),
+    ConstructionProjects(Vec<game_economy_building::projects::Event>),
     Restitution(Vec<RestitutionEvent>),
     InquiryOpened(Vec<game_economy_taking::initiatives::Opened>),
     MechanicalConclusions(Vec<MechanicalConclusion>),
@@ -1710,6 +1711,14 @@ impl CoreHost {
                     rest_dirty = true;
                     continue;
                 }
+                if deadline.construction_project {
+                    let events = attempt!('run, self.settle_construction_projects(external_blocked));
+                    if !events.is_empty() {
+                        run.events.push(CoreRunEvent::ConstructionProjects(events));
+                        rest_dirty = true;
+                    }
+                    handled = true;
+                }
                 if deadline.care {
                     let visit = attempt!('run, self.publish_elapsed_care(blocked));
                     if !visit.events.is_empty() {
@@ -1778,6 +1787,10 @@ impl CoreHost {
                                     .then_some(event.actor)
                             }).collect();
                             let cancelled = self.cancel_mechanical_trials_for_rest(&resting);
+                            let stopped_projects = self.stop_project_labor_for_rest(&resting);
+                            if !stopped_projects.is_empty() {
+                                run.events.push(CoreRunEvent::ConstructionProjects(stopped_projects));
+                            }
                             self.record_personal_choices(&mut run, rest_events);
                             if !cancelled.is_empty() {
                                 run.events.push(CoreRunEvent::MechanicalPreparation(cancelled));
@@ -4467,6 +4480,14 @@ impl CoreHost {
                                 at_millis: self.core.simulated_millis(),
                                 events: products.events,
                             });
+                        }
+                        let projects = attempt!('run, self.choose_construction_projects(&busy));
+                        if !projects.is_empty() {
+                            busy.par_extend(projects.par_iter().map(|event| event.actor));
+                            busy.par_sort_unstable();
+                            busy.dedup();
+                            rest_dirty = true;
+                            run.events.push(CoreRunEvent::ConstructionProjects(projects));
                         }
                         let walking = attempt!('run, self.walk_autonomously(&busy));
                         if !walking.is_empty() {

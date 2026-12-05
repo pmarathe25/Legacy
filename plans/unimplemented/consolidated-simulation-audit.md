@@ -703,7 +703,12 @@ The interval host loads site demolition, recovery, and construction for a
 person's active recipe goal. The goal kit planner can identify missing inputs
 for construction. Profiled demolition and salvage compete with other personal
 opportunities. Narrative reports attribute completed construction and recovered
-material.
+material. Opt-in blueprints can begin as unfinished projects with physical
+material custody. People choose separately whether to propose, contribute, and
+perform labor. Labor can be interrupted, saved, and resumed by another person.
+Only a completed site provides capacity and storage. A cleared project leaves
+its deposits available for salvage. Tests cover independent contributions,
+partial work, blocked completion, and matching elapsed replays across workers.
 
 Construction publishes accepted sites and their maintenance and storage rows without copying existing facilities. On the shared machine, the 20,000-person construction benchmark kept its checkpoint fingerprint and moved from 356 to 347 ms on one worker and from 121 to 127 ms on six. One builder among 50,000 existing sites took 4.5 ms on one worker and 2.6 ms on six, with equal checkpoints. Adding and removing one empty holder at the end of 150,000 existing holders now uses their existing order. In a 21-iteration native replay, the one-worker medians went from 9.4 ms to 2 μs for addition and from 15.4 ms to 2 μs for retirement. Both builds ended at revision 42 with all 150,000 original holders.
 

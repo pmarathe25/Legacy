@@ -154,7 +154,9 @@ impl Runtime {
         actions: &[Transaction],
         seed: u64,
     ) -> Result<IntervalConsumptionDraft, String> {
-        self.prepare_interval_consumption_at(actions, seed, false)
+        self.prepare_interval_consumption_at(actions, seed, |place| {
+            matches!(place, Place::Person(_))
+        })
     }
 
     /// Stage food consumed in personal custody or at its regional stock.
@@ -164,14 +166,25 @@ impl Runtime {
         actions: &[Transaction],
         seed: u64,
     ) -> Result<IntervalConsumptionDraft, String> {
-        self.prepare_interval_consumption_at(actions, seed, true)
+        self.prepare_interval_consumption_at(actions, seed, |place| {
+            matches!(place, Place::Person(_) | Place::Stock { .. })
+        })
+    }
+
+    /// Consume only the materials in a physical construction project.
+    pub fn prepare_interval_project_materials(
+        &self,
+        actions: &[Transaction],
+        seed: u64,
+    ) -> Result<IntervalConsumptionDraft, String> {
+        self.prepare_interval_consumption_at(actions, seed, |place| matches!(place, Place::Site(_)))
     }
 
     fn prepare_interval_consumption_at(
         &self,
         actions: &[Transaction],
         seed: u64,
-        at_stock: bool,
+        source_allowed: impl Fn(Place) -> bool + Sync,
     ) -> Result<IntervalConsumptionDraft, String> {
         let interval = self
             .work_interval
@@ -186,13 +199,12 @@ impl Runtime {
         game_lot_work::validate_actions(&self.catalog, actions)?;
         if actions.par_iter().any(|action| {
             !action.creations.is_empty()
-                || action.movements.iter().any(|movement| {
-                    !(matches!(movement.from, Place::Person(_))
-                        || (at_stock && matches!(movement.from, Place::Stock { .. })))
-                        || movement.to.is_some()
-                })
+                || action
+                    .movements
+                    .iter()
+                    .any(|movement| !source_allowed(movement.from) || movement.to.is_some())
         }) {
-            return Err("interval consumption requires personal custody".into());
+            return Err("interval consumption requires valid custody".into());
         }
         self.epoch
             .checked_add(1)
@@ -264,6 +276,22 @@ impl Runtime {
             return Err("invalid site custody retirement".into());
         }
         self.store.retire_in(&mut draft.custody, places)
+    }
+
+    /// Register empty custody at a new physical project site.
+    pub fn add_interval_site_custody(
+        &self,
+        draft: &mut IntervalConsumptionDraft,
+        holders: Vec<game_lots::Container>,
+    ) -> Result<(), String> {
+        self.validate_interval_consumption(draft)?;
+        if holders
+            .par_iter()
+            .any(|row| !matches!(row.place, Place::Site(_)) || !row.lots.is_empty())
+        {
+            return Err("invalid new site custody".into());
+        }
+        self.store.add_empty_in(&mut draft.custody, holders)
     }
 
     /// Commit a staged consumption or transfer if the generation and time have not changed.

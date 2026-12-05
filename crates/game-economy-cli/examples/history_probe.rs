@@ -389,6 +389,7 @@ fn run_steps(
                         rows.iter().filter(|row| row.accepted).count(),
                     ),
                     CoreRunEvent::MechanicalExperiments(rows) => ("experiments", rows.len()),
+                    CoreRunEvent::ConstructionProjects(rows) => ("construction_projects", rows.len()),
                     CoreRunEvent::MechanicalPreparation(rows) => ("mechanical_preparation", rows.len()),
                     CoreRunEvent::Restitution(rows) => ("restitution", rows.len()),
                     CoreRunEvent::InquiryOpened(rows) => ("inquiries_opened", rows.len()),

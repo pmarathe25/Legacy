@@ -623,7 +623,7 @@ impl CoreHost {
             .filter(|row| row.controlled && row.health > 0)
             .ok_or("walking requires an available controlled person")?;
         let region = actor.region.ok_or("person is between regions")?;
-        if self
+        if self.construction_clock.site_of(person).is_some() || self
             .local_walk_exclusions(&[])
             .binary_search(&person)
             .is_ok()

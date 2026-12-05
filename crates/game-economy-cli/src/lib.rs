@@ -545,6 +545,8 @@ struct LocalTransportPolicyConfig {
 struct ConstructionConfig {
     blueprints: Vec<BuildingBlueprintConfig>,
     #[serde(default)]
+    project_initiatives: Vec<game_economy::construction_projects::Initiative>,
+    #[serde(default)]
     policies: Vec<game_economy::ConstructionPolicy>,
     #[serde(default)]
     demolition: Vec<game_economy::DemolitionPolicy>,
@@ -583,6 +585,7 @@ struct BuildingBlueprintConfig {
     #[serde(default)]
     salvage: u64,
     storage: Option<game_economy::StorageDesign>,
+    assembly_millis: Option<std::num::NonZeroU64>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -2549,6 +2552,7 @@ fn build_scenario(
                         quantity: b.quantity,
                         salvage: b.salvage,
                         storage: b.storage,
+                        assembly_millis: b.assembly_millis,
                     })
                 })
                 .collect::<Result<Vec<_>, String>>()?;
@@ -2560,6 +2564,8 @@ fn build_scenario(
                 demolition_events: vec![],
                 goal_builders: config.goal_builders,
                 materials: vec![],
+                projects: Default::default(),
+                project_initiatives: config.project_initiatives,
                 salvaging: config.salvaging,
                 salvage_events: vec![],
                 maintenance: config

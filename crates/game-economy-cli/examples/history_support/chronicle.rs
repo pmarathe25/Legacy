@@ -363,6 +363,7 @@ impl Chronicle {
                 | "confinement"
                 | "mechanical_experiments"
                 | "mechanical_preparation"
+                | "construction_projects"
                 | "restitution"
                 | "inquiries_opened"
                 | "mechanical_conclusions"
@@ -937,6 +938,16 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
             "moved" => "mechanical tests that moved a load",
             "stalled" => "mechanical tests that stalled",
             "broken" | "broke" => "mechanical tests that broke a part",
+            _ => return None,
+        },
+        ("construction_projects", _) => match row["outcome"].as_str()? {
+            "proposed" => "construction projects proposed",
+            "contributed" => "personal contributions of construction materials",
+            "work_started" => "construction labor commitments taken up",
+            "work_stopped" => "construction sessions ended early",
+            "materials_missing" => "construction sites held up by missing material",
+            "abandoned" => "unfinished construction sites cleared",
+            "completed" => "staged construction projects completed",
             _ => return None,
         },
         ("mechanical_preparation", _) => match row["outcome"].as_str()? {
