@@ -1,6 +1,105 @@
 use game_economy::core_interval::{CoreHost, CoreRunEvent};
 
 #[test]
+fn a_caregiver_can_value_a_visit_more_or_less_than_their_current_job() {
+    use game_lots::Place;
+    use game_production::Start;
+    let content = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let source = std::fs::read_to_string(content.join("scenarios/economy-care-signals.toml"))
+        .unwrap()
+        .replace("stock = {}", "stock = { timber = 5 }")
+        .replace("[care.rules]", "[[care.preferences]]\nperson = 1\nchild = 3\nvalue = 10\n\n[[care.work_interruptions]]\nperson = 1\nkeep_work_value = 3\n\n[care.rules]");
+    let path =
+        std::env::temp_dir().join(format!("legacy-care-interrupt-{}.toml", std::process::id()));
+    std::fs::write(&path, source).unwrap();
+    let loaded = game_economy_cli::core_scenario(&path, &content);
+    std::fs::remove_file(path).unwrap();
+    let opening = loaded.unwrap().snapshot();
+    let recipe = opening
+        .core
+        .physical
+        .recipes
+        .iter()
+        .find(|row| row.name == "fixture-tool")
+        .unwrap()
+        .id;
+    let timber = opening
+        .core
+        .physical
+        .goods
+        .iter()
+        .find(|row| row.name == "timber")
+        .unwrap()
+        .id;
+    let run = |workers, chunks: &[u64], keep_work_value| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut initial = opening.clone();
+                initial.dependent_care.as_mut().unwrap().work_interruptions[0].keep_work_value =
+                    keep_work_value;
+                let mut host = CoreHost::resume(initial).unwrap();
+                let start = Start {
+                    id: 1,
+                    worker: 1,
+                    region: 1,
+                    recipe,
+                    units: 1,
+                };
+                assert_eq!(host.start_chosen_work(&[(start, 1)]).unwrap(), [(1, true)]);
+                let mut visits = Vec::new();
+                for &chunk in chunks {
+                    let output = host.advance_continuous(chunk, &[]).unwrap();
+                    assert_eq!(output.failure, None);
+                    visits.extend(output.events.into_iter().filter_map(|event| match event {
+                        CoreRunEvent::Care(visit) => Some(visit),
+                        _ => None,
+                    }));
+                    let bytes = serde_json::to_vec(&host.snapshot()).unwrap();
+                    host = CoreHost::resume(serde_json::from_slice(&bytes).unwrap()).unwrap();
+                }
+                let [visit] = visits.as_slice() else {
+                    panic!("expected one elapsed visit")
+                };
+                let left_work = keep_work_value < 10;
+                assert_eq!(visit.at_millis, 137);
+                assert_eq!(visit.events[0].caregiver, left_work.then_some(1));
+                assert_eq!(
+                    visit
+                        .interrupted_work
+                        .iter()
+                        .map(|row| (row.person, row.job))
+                        .collect::<Vec<_>>(),
+                    if left_work { vec![(1, 1)] } else { Vec::new() }
+                );
+                assert_eq!(host.advance_continuous(863, &[]).unwrap().failure, None);
+                let state = host.snapshot();
+                let stock = state
+                    .core
+                    .physical
+                    .custody
+                    .containers
+                    .iter()
+                    .find(|row| {
+                        row.place
+                            == Place::Stock {
+                                region: 1,
+                                good: timber,
+                            }
+                    })
+                    .unwrap();
+                assert_eq!(stock.used, if left_work { 5 } else { 0 });
+                (state, visits)
+            })
+    };
+    for cost in [3, 20] {
+        assert_eq!(run(1, &[138], cost), run(4, &[99, 20, 19], cost));
+    }
+}
+
+#[test]
 fn an_unrelated_caregiver_acts_on_their_own_recent_interpretation() {
     let content = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
     let scenario = content.join("scenarios/economy-care-signals.toml");

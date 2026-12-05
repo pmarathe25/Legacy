@@ -67,7 +67,7 @@ pub use host::{
     WitnessedMechanicalResult, WoundCarePolicy, WoundTreatment,
 };
 pub use host::{CoreCampaignView, CorePastLifeView};
-pub use host::{CoreCareVisit, CoreExpeditionOffer};
+pub use host::{CoreCareInterruption, CoreCareVisit, CoreExpeditionOffer};
 pub use host::{CoreFaunaTransitions, CoreTacticalResult, EncounterClock};
 pub use host::FarmReview;
 pub use host::{CoreFoodTrip, CoreLocalTrip, FoodTripReceipt};

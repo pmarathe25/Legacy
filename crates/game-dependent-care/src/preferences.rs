@@ -28,6 +28,7 @@ pub struct Feelings {
     pub affinity: i32,
     pub fear: u64,
     pub obligation: u64,
+    pub keep_work_value: Option<i32>,
 }
 
 #[derive(Clone, Copy)]
@@ -74,7 +75,8 @@ pub(super) fn assignments(
                 + i128::from(preference.affinity_weight) * i128::from(feelings.affinity)
                 + i128::from(preference.fear_weight) * i128::from(feelings.fear)
                 + i128::from(preference.obligation_weight) * i128::from(feelings.obligation)
-                + i128::from(preference.hunger_weight) * i128::from(hunger);
+                + i128::from(preference.hunger_weight) * i128::from(hunger)
+                - i128::from(feelings.keep_work_value.unwrap_or(0));
             (score > 0).then_some((
                 Reverse(score),
                 Assignment {

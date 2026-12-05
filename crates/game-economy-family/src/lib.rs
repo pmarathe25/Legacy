@@ -114,6 +114,7 @@ macro_rules! prepare_care {
                     opinions: $world.opinions.as_ref(),
                     claims: $claims.as_ref(),
                     busy: &$care_busy,
+                    keep_work_value: &|_| None,
                     access: game_economy_work::care::Access {
                         contact: &$contact,
                         local_stock: &$stock,

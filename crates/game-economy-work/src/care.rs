@@ -75,6 +75,7 @@ pub struct Context<'a> {
     pub opinions: Option<&'a Opinions>,
     pub claims: Option<&'a game_economy_claims::Index<'a>>,
     pub busy: &'a [u64],
+    pub keep_work_value: &'a (dyn Fn(u64) -> Option<i32> + Sync),
     pub access: Access<'a>,
     pub eating: &'a [(u64, u32)],
     pub seed: u64,
@@ -131,14 +132,17 @@ impl Context<'_> {
                 .is_some()
         };
         let feelings = |person, child| {
-            opinions.as_ref().map_or_else(Feelings::default, |index| {
+            let mut feelings = opinions.as_ref().map_or_else(Feelings::default, |index| {
                 let (fear, obligation) = index.feelings(person, child);
                 Feelings {
                     affinity: index.affinity(person, child),
                     fear,
                     obligation,
+                    keep_work_value: None,
                 }
-            })
+            });
+            feelings.keep_work_value = (self.keep_work_value)(person);
+            feelings
         };
         let adult_age = self.family.rules.adult_age;
         let mut draft = self.care.prepare_observed_visits(
@@ -147,7 +151,7 @@ impl Context<'_> {
             self.people,
             self.busy,
             (self.seed, sequence.unwrap_or(self.tick)),
-            (colocated, feelings),
+            (colocated, feelings, |person| (self.keep_work_value)(person).is_none()),
             inferred,
             sequence.is_some(),
         );

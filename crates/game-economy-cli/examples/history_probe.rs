@@ -279,12 +279,14 @@ fn run_steps(
                         )?;
                         ("local_walking", events.len())
                     }
-                    CoreRunEvent::Care(visit) if !visit.recognized.is_empty() => {
+                    CoreRunEvent::Care(visit) => {
                         let events = &visit.recognized;
-                        write_line(
-                            &mut writer,
-                            &json!({"kind":"care_recognitions","step":step,"at_millis":visit.at_millis,"events":events}),
-                        )?;
+                        if !events.is_empty() {
+                            write_line(&mut writer, &json!({"kind":"care_recognitions","step":step,"at_millis":visit.at_millis,"events":events}))?;
+                        }
+                        if !visit.interrupted_work.is_empty() {
+                            write_line(&mut writer, &json!({"kind":"care_interruptions","step":step,"at_millis":visit.at_millis,"events":visit.interrupted_work}))?;
+                        }
                         ("care_recognitions", events.len())
                     }
                     CoreRunEvent::Confinement { at_millis, events } => {

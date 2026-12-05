@@ -119,9 +119,19 @@ pub struct DependentCare {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub preferences: Vec<Preference>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub work_interruptions: Vec<WorkInterruption>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub signal_responses: Vec<SignalResponse>,
     #[serde(default)]
     pub events: Vec<Event>,
+}
+
+/// A caregiver may compare a visit with the value of keeping their current job.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkInterruption {
+    pub person: u64,
+    pub keep_work_value: i32,
 }
 #[derive(Clone, Copy)]
 struct Child {
@@ -171,6 +181,8 @@ impl DependentCare {
             .map(|row| (row.person, row.meaning))
             .collect();
         responses.par_sort_unstable();
+        let mut workers: Vec<_> = self.work_interruptions.par_iter().map(|row| row.person).collect();
+        workers.par_sort_unstable();
         if ids.par_windows(2).any(|pair| pair[0] == pair[1])
             || ids.par_iter().any(|id| !people.contains(id))
             || pairs.par_windows(2).any(|pair| pair[0] == pair[1])
@@ -178,6 +190,8 @@ impl DependentCare {
                 person == child || !people.contains(person) || !people.contains(child)
             })
             || responses.par_windows(2).any(|pair| pair[0] == pair[1])
+            || workers.par_windows(2).any(|pair| pair[0] == pair[1])
+            || workers.par_iter().any(|person| !people.contains(person))
             || responses
                 .par_iter()
                 .any(|(person, meaning)| *meaning == 0 || !people.contains(person))
@@ -237,13 +251,14 @@ impl DependentCare {
         ),
     ) -> Draft {
         let interval = self.rules.care_interval.max(1);
+        let (colocated, feelings) = context;
         self.choose_visits(
             family,
             adult_age,
             people,
             busy,
             clock,
-            context,
+            (colocated, feelings, |_| true),
             &[],
             |child| clock.1 % interval == child % interval,
         )
@@ -261,7 +276,8 @@ impl DependentCare {
             impl Fn(u64, u64) -> Feelings + Sync,
         ),
     ) -> Draft {
-        self.choose_visits(family, adult_age, people, busy, clock, context, &[], |_| {
+        let (colocated, feelings) = context;
+        self.choose_visits(family, adult_age, people, busy, clock, (colocated, feelings, |_| true), &[], |_| {
             true
         })
     }
@@ -277,6 +293,7 @@ impl DependentCare {
         context: (
             impl Fn(usize, usize) -> bool + Sync,
             impl Fn(u64, u64) -> Feelings + Sync,
+            impl Fn(u64) -> bool + Sync,
         ),
         inferred: &[InferredVisit],
         elapsed: bool,
@@ -305,11 +322,12 @@ impl DependentCare {
         context: (
             impl Fn(usize, usize) -> bool + Sync,
             impl Fn(u64, u64) -> Feelings + Sync,
+            impl Fn(u64) -> bool + Sync,
         ),
         inferred: &[InferredVisit],
         due: impl Fn(u64) -> bool + Sync,
     ) -> Draft {
-        let (colocated, feelings) = context;
+        let (colocated, feelings, available_for_parental_default) = context;
         let (seed, tick) = clock;
         let directed: HashSet<_> = self.preferences.par_iter().map(|row| row.person).collect();
         let mut willing: Vec<_> = self
@@ -368,6 +386,7 @@ impl DependentCare {
                             feelings.fear.saturating_add(feelings.obligation) >= threshold
                         }))
                         && busy.binary_search(&parent).is_err()
+                        && available_for_parental_default(parent)
                     {
                         candidates[i] = Some(p);
                     }
@@ -724,6 +743,7 @@ mod tests {
             },
             preferences: vec![],
             signal_responses: vec![],
+            work_interruptions: vec![],
             policies: vec![
                 Policy {
                     person: 1,
@@ -841,6 +861,7 @@ mod tests {
             },
             preferences: vec![],
             signal_responses: vec![],
+            work_interruptions: vec![],
             policies: vec![Policy {
                 person: 1,
                 willing: true,

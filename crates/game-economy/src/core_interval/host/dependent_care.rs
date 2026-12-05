@@ -8,7 +8,16 @@ pub struct CoreCareVisit {
     pub recognized: Vec<game_economy_family::familiarity::Recognition>,
     pub transfers: Vec<game_lots::TransactionOutcome>,
     pub incapacitated: Vec<u64>,
+    pub interrupted_work: Vec<CoreCareInterruption>,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CoreCareInterruption {
+    pub person: u64,
+    pub job: u64,
+}
+
+type InterruptibleJob = (u64, u64, i32);
 
 impl CoreHost {
     pub(super) fn next_elapsed_care(&self) -> Option<u64> {
@@ -32,10 +41,49 @@ impl CoreHost {
         let sequence = u64::try_from(at / u128::from(clock.period_millis))
             .map_err(|_| "care sequence overflow")?;
         let tick = self.core.physical.tick();
-        let plan = self
-            .plan_care_visits(occupied, tick, Some(sequence))?
-            .ok_or("elapsed care requires family")?;
+        let mut work_preferences: Vec<_> = owner.work_interruptions.par_iter().copied().collect();
+        work_preferences.par_sort_unstable_by_key(|row| row.person);
+        let mut interruptible: Vec<InterruptibleJob> = if work_preferences.is_empty() {
+            Vec::new()
+        } else {
+            self.core
+                .physical
+                .work()
+                .par_iter()
+                .filter(|row| row.phase == game_lot_runtime::Phase::Working)
+                .filter_map(|row| {
+                    let index = work_preferences
+                        .binary_search_by_key(&row.job.worker, |row| row.person)
+                        .ok()?;
+                    let preference = work_preferences[index];
+                    Some((preference.person, row.job.id, preference.keep_work_value))
+                })
+                .collect()
+        };
+        interruptible.par_sort_unstable();
         let damage = owner.rules.neglect_damage;
+        let plan = self
+            .plan_care_visits(occupied, tick, Some(sequence), &interruptible)?
+            .ok_or("elapsed care requires family")?;
+        let interrupted_work: Vec<_> = if interruptible.is_empty() {
+            Vec::new()
+        } else {
+            let mut actors = plan.draft.actors.clone();
+            actors.par_sort_unstable();
+            interruptible
+                .into_par_iter()
+                .filter(|(person, _, _)| actors.binary_search(person).is_ok())
+                .map(|(person, job, _)| CoreCareInterruption { person, job })
+                .collect()
+        };
+        if !interrupted_work.is_empty() {
+            let mut jobs: Vec<_> = interrupted_work
+                .par_iter()
+                .map(|row| (row.job, row.person))
+                .collect();
+            jobs.par_sort_unstable();
+            self.abandon_work(&jobs)?;
+        }
         let mut harm: Vec<_> = plan
             .draft
             .events
@@ -150,6 +198,7 @@ impl CoreHost {
             recognized,
             transfers,
             incapacitated,
+            interrupted_work,
         })
     }
 
@@ -312,7 +361,7 @@ impl CoreHost {
             .tick()
             .checked_add(1)
             .ok_or("tick overflow")?;
-        self.plan_care_visits(occupied, tick, None)
+        self.plan_care_visits(occupied, tick, None, &[])
     }
 
     fn plan_care_visits(
@@ -320,12 +369,19 @@ impl CoreHost {
         occupied: &[u64],
         tick: u64,
         sequence: Option<u64>,
+        interruptible: &[InterruptibleJob],
     ) -> Result<Option<game_economy_work::care::Plan>, String> {
         let Some((care, family)) = self.dependent_care.as_ref().zip(self.family.as_ref()) else {
             return Ok(None);
         };
         let rest = self.blocked_with_rest(occupied);
         let mut busy = rest.as_deref().unwrap_or(occupied).to_vec();
+        let keep_work_value = |person| {
+            interruptible
+                .binary_search_by_key(&person, |row| row.0)
+                .ok()
+                .map(|index| interruptible[index].2)
+        };
         busy.par_extend(
             self.core
                 .people
@@ -337,7 +393,10 @@ impl CoreHost {
                 .physical
                 .work()
                 .par_iter()
-                .filter(|row| row.phase == game_lot_runtime::Phase::Working)
+                .filter(|row| {
+                    row.phase == game_lot_runtime::Phase::Working
+                        && keep_work_value(row.job.worker).is_none()
+                })
                 .map(|row| row.job.worker),
         );
         busy.par_sort_unstable();
@@ -361,6 +420,7 @@ impl CoreHost {
             opinions: self.opinions.as_ref(),
             claims: claims.as_ref(),
             busy: &busy,
+            keep_work_value: &keep_work_value,
             access: game_economy_work::care::Access {
                 contact: &|a, b| self.same_local_endpoint(a, b),
                 local_stock: &|person| {

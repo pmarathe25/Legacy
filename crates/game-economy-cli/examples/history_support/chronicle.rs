@@ -355,6 +355,7 @@ impl Chronicle {
             "campaign"
                 | "care"
                 | "care_recognitions"
+                | "care_interruptions"
                 | "peer_recognitions"
                 | "expeditions"
                 | "tactical"
@@ -733,6 +734,13 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
             label: "childhood peers recognized",
             actor: row["child"].as_u64(),
             other: row["peer"].as_u64(),
+        });
+    }
+    if kind == "care_interruptions" {
+        return Some(Receipt {
+            label: "jobs left to give care",
+            actor: row["person"].as_u64(),
+            other: None,
         });
     }
     if kind == "care_recognitions" {

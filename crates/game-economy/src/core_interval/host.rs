@@ -77,7 +77,7 @@ pub use conflict::{
     WoundTreatment,
 };
 pub use construction::CoreConstructionResults;
-pub use dependent_care::CoreCareVisit;
+pub use dependent_care::{CoreCareInterruption, CoreCareVisit};
 pub use expedition_invitations::CoreExpeditionOffer;
 pub use fauna::CoreFaunaTransitions;
 pub use food_search::{CoreFoodProvision, CoreFoodSearch, CoreFoodTrip, FoodTripReceipt};

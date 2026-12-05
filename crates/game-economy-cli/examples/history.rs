@@ -86,6 +86,15 @@ fn observations(events: &[CoreRunEvent], current_tick: &mut u64) -> Vec<Value> {
                 "events": visit.recognized,
             }));
         }
+        if let CoreRunEvent::Care(visit) = event
+            && !visit.interrupted_work.is_empty()
+        {
+            recorded.push(json!({
+                "kind": "care_interruptions",
+                "at_millis": visit.at_millis,
+                "events": visit.interrupted_work,
+            }));
+        }
     }
     recorded
 }
