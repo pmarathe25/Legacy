@@ -33,6 +33,7 @@ id = 1
 region = 1
 health = 100
 hunger = 0
+carrying_capacity = 2
 willing_to_work = false
 seek_meals = false
 [[people]]
@@ -40,6 +41,7 @@ id = 2
 region = 1
 health = 100
 hunger = 0
+carrying_capacity = 4
 willing_to_work = false
 seek_meals = false
 

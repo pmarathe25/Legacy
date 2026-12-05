@@ -15,6 +15,8 @@ pub struct Profile {
     work_percent: u8,
     meal_percent: u8,
     #[serde(default)]
+    carrying_capacity: Option<u64>,
+    #[serde(default)]
     recipe: Option<String>,
     #[serde(default)]
     goods: BTreeMap<String, u64>,
@@ -716,6 +718,7 @@ pub fn generate(
                     willing_to_work: sample(1) % 100 < u64::from(profile.work_percent),
                     seek_meals: sample(2) % 100 < u64::from(profile.meal_percent),
                     controlled: false,
+                    carrying_capacity: profile.carrying_capacity,
                     recipe: profile.recipe.clone(),
                     goods: profile.goods.clone(),
                     items: vec![],
@@ -731,6 +734,7 @@ mod tests {
 
     fn profile() -> Profile {
         Profile {
+            carrying_capacity: None,
             start_id: 10,
             count: 100,
             regions: vec![1, 2],
@@ -775,6 +779,7 @@ mod tests {
             willing_to_work: false,
             seek_meals: false,
             controlled: true,
+            carrying_capacity: None,
             recipe: None,
             goods: BTreeMap::new(),
             items: vec![],

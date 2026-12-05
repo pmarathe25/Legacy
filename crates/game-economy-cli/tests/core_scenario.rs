@@ -7597,6 +7597,30 @@ fn individual_capability_allows_young_workers_and_can_limit_adults() {
             snapshot.schedule.as_mut().unwrap().personal_choices = Some(std::sync::Arc::new((1..=2).map(|id| game_personal_choice::Person {
                 id, idle: 0, act_on_tie: false, preferences: vec![game_personal_choice::Preference { domain: 4, enabled: true, bias: 10, weight: 1000 }], actions: vec![],
             }).collect()));
+            let mut ordinary = snapshot.clone();
+            ordinary.schedule.as_mut().unwrap().personal_choices = None;
+            ordinary.core.people[0].hunger = 100;
+            let mut ordinary = CoreHost::resume(ordinary).unwrap();
+            assert_eq!(ordinary.preview_autonomous_work(&[], 1).unwrap().iter().map(|row| row.person).collect::<Vec<_>>(), [1]);
+            assert_eq!(ordinary.start_autonomous_work(&[], 1).unwrap().iter().filter(|(_, accepted)| *accepted).count(), 1);
+            assert!(ordinary.snapshot().core.physical.work.iter().any(|work| work.job.worker == 1));
+            let mut capacity_case = snapshot.clone();
+            let stock = Place::Stock { region: 1, good: grain };
+            let slot = capacity_case.core.physical.custody.containers.binary_search_by_key(&stock, |row| row.place).unwrap();
+            capacity_case.core.physical.custody.containers[slot] = Container::new(stock, 100, vec![Lot {
+                batch: None, item: None, good: grain, quantity: 6, freshness: Default::default(), expires_at: None,
+            }]).unwrap();
+            let mut capacity_case = CoreHost::resume(capacity_case).unwrap();
+            assert_eq!(capacity_case.advance_continuous(1, &[1, 2]).unwrap().failure, None);
+            let lifts: Vec<_> = (1..=2).map(|person| game_lots::Transaction {
+                id: person,
+                movements: vec![game_lots::Movement { id: person, from: stock, to: Some(Place::Person(person)),
+                    good: grain, quantity: 3, item: None, batch: None }],
+                creations: vec![],
+            }).collect();
+            let accepted: Vec<_> = capacity_case.transfer_goods(&lifts).unwrap().transactions.into_iter()
+                .filter_map(|row| row.accepted.then_some(row.id)).collect();
+            assert_eq!(accepted, [2]);
             for physical_limit in [false, true] {
                 let mut manual = snapshot.clone();
                 manual.core.people[0].controlled = true;

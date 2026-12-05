@@ -755,13 +755,25 @@ impl CoreInterval {
         blocked: &[u64],
         rate: u64,
     ) -> Result<Option<game_autowork::Plan>, String> {
+        self.plan_autonomous_work_with_hunger_limit(tick, offset_millis, owner, blocked, rate, self.rules.max_work_hunger)
+    }
+
+    pub(crate) fn plan_autonomous_work_with_hunger_limit(
+        &self,
+        tick: u64,
+        offset_millis: u64,
+        owner: &game_autowork::Autowork,
+        blocked: &[u64],
+        rate: u64,
+        max_hunger: u32,
+    ) -> Result<Option<game_autowork::Plan>, String> {
         let (people, production, busy) = self.autonomous_work_opening(
             tick,
             offset_millis,
             owner,
             blocked,
             rate,
-            self.rules.max_work_hunger,
+            max_hunger,
         )?;
         let max_job = self.physical.work().last().map(|row| row.job.id);
         owner.plan(&people, &production, &busy, max_job)

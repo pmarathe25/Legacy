@@ -88,6 +88,8 @@ policies = [{ person = 2, blueprint = 1, target_sites = 1, willing = true }]
 
 `economy-core-aspirations.toml` adds a named personal aspiration and an inheritable inclination to learn from witnessed work.
 
+`economy-core-work-capabilities.toml` shows physical requirements by recipe and strength based on age and inherited vigor. When this owner is enabled, ordinary work and work assistance use actual capability and personal willingness. A resident or population cohort can supply `carrying_capacity` in occupied capacity units. Omitted values use the scenario default. Custody applies each person's own limit to actual transfers.
+
 `economy-core-shared-work.toml` demonstrates individually chosen assistance on a job with physically reserved workshop capacity.
 
 `economy-crew-discovery.toml` shows how `[[shared_work.discovery]]` lets a person consider nearby crews for a recipe. The person can weigh directed trust and affinity toward the lead and can respond to fear or obligation. Domain `26` compares helping with the person's other activities. When a job opens, a person who stayed idle can consider it at the same decision instant. A crew still needs enough reserved workshop slots for its lead and helpers.

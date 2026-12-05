@@ -379,7 +379,7 @@ impl CoreHost {
             claims: claims.as_ref(),
             skills: self.skills.as_ref().map(|owner| &owner.owner),
             injuries: None,
-            family: if personal { None } else { self.family.as_ref() },
+            family: self.family.as_ref().filter(|_| !personal && self.work_capabilities.is_none()),
             tools: &self.tool_requirements,
             tool_wear: self.tool_wear.as_ref(),
             physical: &self.core.physical,
@@ -388,7 +388,7 @@ impl CoreHost {
             max_hunger: if personal {
                 u32::MAX
             } else {
-                self.core.rules.max_work_hunger
+                self.ordinary_work_hunger_limit()
             },
             seed: self.core.seed,
             tick: self.core.physical.tick(),
@@ -400,7 +400,7 @@ impl CoreHost {
                 .filter(|row| self.same_local_endpoint(row.person, row.lead))
                 .collect();
         }
-        if personal && self.work_capabilities.is_some() && !candidates.is_empty() {
+        if self.work_capabilities.is_some() && !candidates.is_empty() {
             let attempts: Vec<_> = candidates
                 .par_iter()
                 .map(|row| (row.person, row.recipe))

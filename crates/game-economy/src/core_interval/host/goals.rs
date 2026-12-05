@@ -14,7 +14,7 @@ impl CoreHost {
         if let Some(owner) = &self.fatigue {
             busy.par_extend(owner.fatigue.resting());
         }
-        if let Some(family) = &self.family {
+        if self.work_capabilities.is_none() && let Some(family) = &self.family {
             busy.par_extend(game_economy_work::underage_at(
                 family,
                 Some(self.core.simulated_millis()),
@@ -57,7 +57,7 @@ impl CoreHost {
                     && person.region.is_some()
                     && !person.controlled
                     && person.willing_to_work
-                    && person.hunger <= self.core.rules.max_work_hunger)
+                    && person.hunger <= self.ordinary_work_hunger_limit())
                     .then_some((person.id, policy.recipe))
             })
             .collect();

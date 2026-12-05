@@ -140,7 +140,7 @@ impl CoreHost {
         &mut self,
         starts: &[(game_production_model::Start, u64)],
     ) -> Result<Vec<(u64, bool)>, String> {
-        self.start_with_sites_hunger_limit(starts, self.core.rules.max_work_hunger, false, None)
+        self.start_with_sites_hunger_limit(starts, self.ordinary_work_hunger_limit(), false, None)
     }
 
     pub(super) fn start_with_sites_hunger_limit(
@@ -166,7 +166,7 @@ impl CoreHost {
             self.skill_start_rates(starts)?
         };
         let starts = skill_rates.as_deref().unwrap_or(starts);
-        if !personal && let Some(family) = &self.family {
+        if !personal && self.work_capabilities.is_none() && let Some(family) = &self.family {
             let underage =
                 game_economy_work::underage_at(family, Some(self.core.simulated_millis()));
             if starts

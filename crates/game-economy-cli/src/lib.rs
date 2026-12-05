@@ -1128,6 +1128,9 @@ struct Resident {
     seek_meals: bool,
     #[serde(default)]
     controlled: bool,
+    /// Load capacity in the same footprint units as the physical catalog.
+    #[serde(default)]
+    carrying_capacity: Option<u64>,
     #[serde(default)]
     recipe: Option<String>,
     #[serde(default)]
@@ -1916,6 +1919,7 @@ fn build_scenario(
                 willing_to_work: row.willing_to_work,
                 seek_meals: row.seek_meals,
                 controlled: row.controlled,
+                carrying_capacity: None,
                 recipe: None,
                 goods: BTreeMap::new(),
                 items: Vec::new(),
@@ -3211,6 +3215,10 @@ fn build_scenario(
         })
         .transpose()?;
     for resident in scenario.people {
+        let capacity = resident.carrying_capacity.unwrap_or(scenario.rules.carrying_capacity);
+        if capacity == 0 {
+            return Err(format!("person {} has zero carrying capacity", resident.id));
+        }
         let mut lots = Vec::new();
         for (name, quantity) in resident.goods {
             let good = *goods
@@ -3223,7 +3231,7 @@ fn build_scenario(
         }
         custody.containers.push(Container::new(
             Place::Person(resident.id),
-            scenario.rules.carrying_capacity,
+            capacity,
             lots,
         )?);
         if let Some(name) = resident.recipe {

@@ -20,7 +20,7 @@ impl CoreHost {
         &mut self,
         blocked: &[u64],
     ) -> Result<CoreLocalTransportResults, String> {
-        self.carry_locally_with_hunger_limit(blocked, self.core.rules.max_work_hunger)
+        self.carry_locally_with_hunger_limit(blocked, self.ordinary_work_hunger_limit())
     }
 
     pub(super) fn carry_locally_with_hunger_limit(

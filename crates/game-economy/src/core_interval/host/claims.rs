@@ -67,7 +67,7 @@ impl CoreHost {
             .expect("claims checked");
         let Some(plan) = self
             .core
-            .plan_autonomous_work(tick, offset, &filtered, blocked, rate)?
+            .plan_autonomous_work_with_hunger_limit(tick, offset, &filtered, blocked, rate, self.ordinary_work_hunger_limit())?
         else {
             return Ok(Some(Vec::new()));
         };

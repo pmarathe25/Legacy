@@ -2522,7 +2522,15 @@ impl CoreHost {
         blocked: &[u64],
         rate: u64,
     ) -> Result<Vec<game_autowork::Opportunity>, String> {
-        self.preview_work_with_hunger_limit(blocked, rate, self.core.rules.max_work_hunger, false)
+        self.preview_work_with_hunger_limit(blocked, rate, self.ordinary_work_hunger_limit(), false)
+    }
+
+    fn ordinary_work_hunger_limit(&self) -> u32 {
+        if self.work_capabilities.is_some() {
+            u32::MAX
+        } else {
+            self.core.rules.max_work_hunger
+        }
     }
 
     pub(super) fn preview_work_with_hunger_limit(
@@ -2548,7 +2556,7 @@ impl CoreHost {
         } else if let Some(personality) = &self.personality {
             busy.par_extend(personality.work_refusals(self.core.seed, tick));
         }
-        if !personal && let Some(family) = &self.family {
+        if !personal && self.work_capabilities.is_none() && let Some(family) = &self.family {
             busy.par_extend(game_economy_work::underage_at(
                 family,
                 Some(self.core.simulated_millis()),
@@ -2607,7 +2615,7 @@ impl CoreHost {
             rate,
             max_hunger,
         )?;
-        if !personal || self.work_capabilities.is_none() {
+        if self.work_capabilities.is_none() {
             return Ok(opportunities);
         }
         let permitted = self.work_capability_checks(
@@ -2705,6 +2713,30 @@ impl CoreHost {
         });
         let blocked = reluctant.as_deref().unwrap_or(blocked);
         let mut effective = self.effective_autonomous_work(blocked)?;
+        if self.work_capabilities.is_some()
+            && let Some(owner) = effective.policy.as_ref().or(self.autowork.as_ref())
+        {
+            let attempts: Vec<_> = owner
+                .policies
+                .par_iter()
+                .map(|row| (row.person, row.recipe))
+                .collect();
+            let permitted = self.work_capability_checks(&attempts);
+            if permitted.par_iter().any(|&allowed| !allowed) {
+                let policies = owner
+                    .policies
+                    .par_iter()
+                    .zip(permitted)
+                    .filter(|(row, allowed)| !row.enabled || *allowed)
+                    .map(|(row, _)| row.clone())
+                    .collect();
+                effective.policy = Some(Autowork {
+                    next_id: owner.next_id,
+                    policies,
+                    requests: owner.requests.clone(),
+                });
+            }
+        }
         let outcomes =
             self.start_autonomous_work_inner(blocked, rate, effective.policy.as_mut())?;
         self.record_goal_setbacks(&effective.goal_candidates, &outcomes)?;
@@ -2763,7 +2795,8 @@ impl CoreHost {
         let blocked = off_stock.as_deref().unwrap_or(blocked);
         let occupied = self.blocked_with_rest(blocked);
         let blocked = occupied.as_deref().unwrap_or(blocked);
-        let underage = self.family.as_ref().map(game_economy_work::underage);
+        let underage = self.family.as_ref().filter(|_| self.work_capabilities.is_none())
+            .map(|family| game_economy_work::underage_at(family, Some(self.core.simulated_millis())));
         let unavailable = underage.filter(|rows| !rows.is_empty()).map(|mut rows| {
             rows.par_extend(blocked.par_iter().copied());
             rows.par_sort_unstable();
@@ -2774,18 +2807,19 @@ impl CoreHost {
         if let Some(result) = self.start_claim_aware_work(blocked, rate, effective.as_deref())? {
             return Ok(result);
         }
-        if self.sites.is_some() || !self.tool_requirements.is_empty() || self.skills.is_some() {
+        if self.sites.is_some() || !self.tool_requirements.is_empty() || self.skills.is_some() || self.work_capabilities.is_some() {
             let Some(owner) = &self.autowork else {
                 return Ok(Vec::new());
             };
             let tick = self.core.physical.tick();
             let offset = self.core.elapsed_millis().ok_or("no physical interval")?;
-            let Some(plan) = self.core.plan_autonomous_work(
+            let Some(plan) = self.core.plan_autonomous_work_with_hunger_limit(
                 tick,
                 offset,
                 effective.as_deref().unwrap_or(owner),
                 blocked,
                 rate,
+                self.ordinary_work_hunger_limit(),
             )?
             else {
                 return Ok(Vec::new());
