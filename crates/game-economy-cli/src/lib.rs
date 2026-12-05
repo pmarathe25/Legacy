@@ -3,6 +3,7 @@ mod catalog_refresh;
 mod population;
 mod pastimes;
 mod seed_batches;
+mod worldgen;
 pub use catalog_refresh::extend_catalog;
 use game_autowork::{Autowork, Policy};
 use game_economy::{
@@ -94,7 +95,9 @@ struct Scenario {
     nutrition: Option<game_economy::Nutrition>,
     #[serde(default)]
     digestion: Option<game_economy::core_interval::Digestion>,
+    #[serde(default)]
     regions: Vec<Region>,
+    worldgen: Option<worldgen::Settings>,
     #[serde(default)]
     people: Vec<Resident>,
     #[serde(default)]
@@ -1302,6 +1305,8 @@ pub fn core_scenario_with_options(
     population_path: Option<&Path>,
 ) -> Result<game_economy::core_interval::CoreHost, String> {
     let mut authored = read_scenario(path)?;
+    let world_seed = seed.unwrap_or(authored.seed);
+    worldgen::apply(&mut authored, world_seed)?;
     let language = authored.language.take();
     let language_topic_profiles = std::mem::take(&mut authored.language_topic_profiles);
     let signals = authored.signals.take();
@@ -1936,6 +1941,12 @@ fn build_scenario(
     if let Some(seed) = seed {
         scenario.seed = seed;
     }
+    if scenario.worldgen.is_some() {
+        let regions: Vec<_> = scenario.regions.iter().map(|row| row.id).collect();
+        for profile in &mut scenario.population {
+            profile.use_regions_if_unassigned(&regions);
+        }
+    }
     if let Some(campaign) = &mut scenario.campaign {
         let guardians =
             campaign.embody_opening_guardians(scenario.tick_millis, scenario.rules.max_health)?;
@@ -1979,6 +1990,9 @@ fn build_scenario(
         &scenario.population,
     )?;
     scenario.people.extend(generated);
+    if let Some(worldgen) = &scenario.worldgen {
+        worldgen.stock_founders(scenario.seed, &mut scenario.regions, &scenario.people)?;
+    }
     let mut social_rows = population::social(scenario.seed, &scenario.population)?;
     if !social_rows.participants.is_empty() {
         let dynamics = scenario

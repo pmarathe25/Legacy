@@ -1,0 +1,60 @@
+seed = 1701
+tick_millis = 60000
+decision_period_millis = 3600000
+travel_unit_millis = 60000
+stock_capacity = 2000
+food_relief_divisor = 20
+
+[rules]
+hunger_per_tick = 0
+meal_threshold = 5
+starvation_threshold = 50
+starvation_damage = 1
+max_health = 100
+carrying_capacity = 20
+max_work_hunger = 20
+
+[worldgen]
+regions = 8
+min_route_millis = 3600000
+max_route_millis = 21600000
+
+[[worldgen.biomes]]
+weight = 3
+stock = { timber = 60 }
+stock_per_founder = { grain = 25 }
+climate = { ambient_celsius = 17 }
+resources = [{ good = "wild-berries", capacity = 80, yield_per_action = 4, renewal_rate = { units = 1, per_millis = 120000 } }]
+
+[[worldgen.biomes]]
+weight = 2
+stock = { timber = 20 }
+stock_per_founder = { grain = 12 }
+climate = { ambient_celsius = 7, wetting_per_sample = 30 }
+resources = [{ good = "wild-berries", capacity = 35, yield_per_action = 4, renewal_rate = { units = 1, per_millis = 120000 } }]
+
+[[population]]
+start_id = 1
+count = 64
+health = 100
+hunger = 0
+work_percent = 20
+meal_percent = 100
+goods = { grain = 6 }
+
+[environment]
+regions = []
+exposure_period_millis = 3600000
+
+[environment.thermal]
+neutral_celsius = 22
+coupling_millicelsius_per_degree = 100
+approach_millicelsius = 1000
+tolerance_millicelsius = 3000
+injury_step_millicelsius = 2000
+clothing_millicelsius_per_unit = 200
+wet_cooling_millicelsius = 1000
+drying_per_sample = 20
+climates = []
+shelter_choices = []
+bodies = []

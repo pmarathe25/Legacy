@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, HashSet};
 pub struct Profile {
     start_id: u64,
     count: u64,
+    #[serde(default)]
     regions: Vec<u64>,
     health: u32,
     hunger: u32,
@@ -36,6 +37,14 @@ pub struct Profile {
     help: Option<HelpProfile>,
     #[serde(default)]
     work_support: Option<WorkSupport>,
+}
+
+impl Profile {
+    pub(super) fn use_regions_if_unassigned(&mut self, regions: &[u64]) {
+        if self.regions.is_empty() {
+            self.regions.extend_from_slice(regions);
+        }
+    }
 }
 
 #[derive(Deserialize)]

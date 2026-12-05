@@ -14,6 +14,11 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- World generation can lay out a connected map, sample authored biomes, set
+  local climates, and seed physical stocks in proportion to the people who
+  actually start in each region. Generated renewable patches use the ordinary
+  gathering action and elapsed renewal. Tests compare one and six workers,
+  reload the generated world, and gather from a real patch.
 - A person can use their own assessment of a disputed transfer to recommend
   restitution in a conversation. The respondent can later choose to move
   their own goods, with their own preferences and feelings as motives. The
