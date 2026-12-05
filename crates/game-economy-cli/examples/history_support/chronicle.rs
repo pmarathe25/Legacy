@@ -1,6 +1,8 @@
 //! Summaries of attributed actions in the archive, outside simulation state.
 #[path = "chronicle/crew_turnover.rs"]
 mod crew_turnover;
+#[path = "chronicle/technologies.rs"]
+mod technologies;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
@@ -93,6 +95,7 @@ pub(super) struct Chronicle {
     supply_episodes: BTreeMap<SupplyGroup, Vec<SupplyEpisode>>,
     expedition_participation: BTreeMap<u64, ExpeditionParticipation>,
     mechanical_findings: std::collections::VecDeque<Value>,
+    technologies: technologies::Technologies,
 }
 
 #[derive(Clone, Copy)]
@@ -321,6 +324,7 @@ impl Chronicle {
                 | "mechanical_experiments"
                 | "mechanical_conclusions"
                 | "mechanical_assemblies"
+                | "mechanical_loads"
                 | "harvest_products"
                 | "elapsed_animal_feeding"
                 | "elapsed_hunting"
@@ -361,6 +365,9 @@ impl Chronicle {
                 )
             {
                 self.coordination.observe(recipient, giver, year, super::coordination::Evidence::Gift);
+            }
+            if focus.is_none() && matches!(kind, "mechanical_assemblies" | "mechanical_experiments" | "mechanical_loads") {
+                self.technologies.observe(kind, row, year);
             }
             if kind == "mechanical_conclusions"
                 && focus.is_none_or(|person| row["person"].as_u64() == Some(person))
@@ -508,6 +515,7 @@ impl Chronicle {
             "coordination_patterns": self.coordination.summary(),
             "cooperation_networks": self.coordination.networks(),
             "recent_mechanical_findings": self.mechanical_findings,
+            "mechanical_apparatus": self.technologies.summary(),
             "lexicon": self.lexicon.summary(),
             "named_inherited_traits": self.inherited_traits.summary(),
             "recipe_transmission": transmissions.iter().map(|&(&id, learning)| json!({
@@ -790,6 +798,9 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
         ("mechanical_assemblies", _) if row["accepted"].as_bool() == Some(true) => {
             "mechanical apparatus assembled"
         }
+        ("mechanical_loads", _) if row["outcome"].as_str() == Some("moved") => {
+            "physical loads moved with an apparatus"
+        }
         ("mechanical_experiments", _) => match row["outcome"].as_str()? {
             "moved" => "mechanical tests that moved a load",
             "stalled" => "mechanical tests that stalled",
@@ -953,6 +964,7 @@ pub(super) fn write_world(text: &mut String, chronicle: &Value) {
         }
         text.push('\n');
     }
+    technologies::write_world(text, &chronicle["mechanical_apparatus"]);
     if let Some(findings) = chronicle["recent_mechanical_findings"].as_array().filter(|rows| !rows.is_empty()) {
         text.push_str("## Recent mechanical findings\n\n");
         for row in findings {

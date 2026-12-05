@@ -1,0 +1,211 @@
+//! Trace the recorded use of an identified physical apparatus.
+use serde_json::{Value, json};
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write;
+
+#[derive(Default)]
+pub(super) struct Technologies(BTreeMap<u64, ApparatusHistory>);
+
+#[derive(Default)]
+struct ApparatusHistory {
+    assembly: Option<(u64, u64)>,
+    users: BTreeSet<u64>,
+    first_test: Option<u64>,
+    last_test: Option<u64>,
+    trials: u64,
+    transfers: u64,
+    largest_moved_load: Option<u64>,
+}
+
+impl Technologies {
+    pub(super) fn observe(&mut self, kind: &str, row: &Value, year: u64) {
+        if kind == "mechanical_assemblies" {
+            if row["accepted"].as_bool() == Some(true)
+                && let (Some(assembly), Some(actor)) =
+                    (row["apparatus"].as_u64(), row["actor"].as_u64())
+            {
+                self.0
+                    .entry(assembly)
+                    .or_default()
+                    .assembly
+                    .get_or_insert((actor, year));
+            }
+            return;
+        }
+        let measurement = if kind == "mechanical_loads" {
+            &row["observation"]
+        } else {
+            row
+        };
+        let outcome = measurement["outcome"].as_str();
+        if !matches!(outcome, Some("moved" | "stalled" | "broken")) {
+            return;
+        }
+        let (Some(apparatus), Some(actor)) = (
+            measurement["apparatus"].as_u64(),
+            measurement["actor"].as_u64(),
+        ) else {
+            return;
+        };
+        let history = self.0.entry(apparatus).or_default();
+        history.first_test.get_or_insert(year);
+        history.last_test = Some(year);
+        history.users.insert(actor);
+        history.trials = history.trials.saturating_add(1);
+        if outcome == Some("moved") {
+            history.largest_moved_load = history
+                .largest_moved_load
+                .max(measurement["load_force"].as_u64());
+        }
+        if kind == "mechanical_loads" && row["outcome"].as_str() == Some("moved") {
+            history.transfers = history.transfers.saturating_add(1);
+        }
+    }
+
+    pub(super) fn summary(&self) -> Vec<Value> {
+        let peers = |history: &ApparatusHistory| {
+            let author_used = history
+                .assembly
+                .is_some_and(|(author, _)| history.users.contains(&author));
+            history.users.len() - usize::from(author_used)
+        };
+        let mut rows: Vec<_> = self.0.iter().collect();
+        rows.sort_unstable_by_key(|&(&id, history)| {
+            (
+                Reverse(peers(history)),
+                Reverse(history.transfers),
+                Reverse(history.trials),
+                id,
+            )
+        });
+        rows.into_iter()
+            .take(10)
+            .map(|(&id, history)| {
+                let assembly = history
+                    .assembly
+                    .map(|(person, year)| json!({"person":person,"year":year}));
+                json!({
+                    "apparatus": id, "assembly": assembly, "experimenters": history.users,
+                    "first_test_year": history.first_test, "last_test_year": history.last_test,
+                    "trials": history.trials, "actual_transfers": history.transfers,
+                    "largest_moved_load_force": history.largest_moved_load,
+                })
+            })
+            .collect()
+    }
+}
+
+pub(super) fn write_world(text: &mut String, rows: &Value) {
+    let Some(rows) = rows.as_array().filter(|rows| !rows.is_empty()) else {
+        return;
+    };
+    text.push_str("## Mechanical apparatus in use\n\n");
+    for row in rows {
+        write!(text, "- Apparatus {}", row["apparatus"]).unwrap();
+        if let Some(person) = row["assembly"]["person"].as_u64() {
+            write!(
+                text,
+                " was assembled by person {person} in year {}",
+                row["assembly"]["year"]
+            )
+            .unwrap();
+        } else {
+            text.push_str(" appears in recorded trials");
+        }
+        text.push('.');
+        if row["first_test_year"].is_number() {
+            let people = row["experimenters"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_u64)
+                .map(|person| person.to_string())
+                .collect::<Vec<_>>()
+                .join(", ");
+            write!(
+                text,
+                " People {people} made {} recorded trials from year {} through year {}.",
+                row["trials"], row["first_test_year"], row["last_test_year"]
+            )
+            .unwrap();
+        }
+        if row["largest_moved_load_force"].is_number() {
+            write!(
+                text,
+                " The greatest recorded load force it moved was {}.",
+                row["largest_moved_load_force"]
+            )
+            .unwrap();
+        }
+        if let Some(count) = row["actual_transfers"].as_u64().filter(|&count| count > 0) {
+            let noun = if count == 1 { "transfer" } else { "transfers" };
+            write!(
+                text,
+                " The archive records {count} successful {noun} of physical goods using it."
+            )
+            .unwrap();
+        }
+        text.push('\n');
+    }
+    text.push('\n');
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn distinguishes_outside_experiments_from_successful_physical_transfers() {
+        let mut technology = Technologies::default();
+        technology.observe(
+            "mechanical_assemblies",
+            &json!({"accepted":true,"actor":1,"apparatus":7}),
+            2,
+        );
+        technology.observe(
+            "mechanical_experiments",
+            &json!({
+                "actor":1,"apparatus":7,"outcome":"moved","load_force":8
+            }),
+            2,
+        );
+        technology.observe(
+            "mechanical_experiments",
+            &json!({
+                "actor":2,"apparatus":7,"outcome":"contended","load_force":80
+            }),
+            3,
+        );
+        technology.observe(
+            "mechanical_loads",
+            &json!({
+                "outcome":"insufficient_travel",
+                "observation":{"actor":3,"apparatus":7,"outcome":"moved","load_force":6}
+            }),
+            3,
+        );
+        technology.observe(
+            "mechanical_loads",
+            &json!({
+                "outcome":"moved",
+                "observation":{"actor":4,"apparatus":7,"outcome":"moved","load_force":5}
+            }),
+            4,
+        );
+        let summary = technology.summary();
+        assert_eq!(
+            summary,
+            [json!({
+                "apparatus":7,"assembly":{"person":1,"year":2},"experimenters":[1,3,4],
+                "first_test_year":2,"last_test_year":4,"trials":3,"actual_transfers":1,
+                "largest_moved_load_force":8,
+            })]
+        );
+        let mut narrative = String::new();
+        write_world(&mut narrative, &json!(summary));
+        assert!(narrative.contains("Apparatus 7 was assembled by person 1 in year 2."));
+        assert!(narrative.contains("People 1, 3, 4 made 3 recorded trials"));
+        assert!(narrative.contains("1 successful transfer of physical goods"));
+    }
+}
