@@ -4,12 +4,19 @@ mod discovery;
 
 pub(super) const LEAVE_CREW: u32 = 42;
 pub(super) const KEEP_HELPING: u32 = 43;
+const KEEP_HELPING_FROM_FEAR: u32 = 44;
+const KEEP_HELPING_FROM_OBLIGATION: u32 = 45;
 
 fn reviews_assistance(person: &game_personal_choice::Person) -> bool {
     person
         .preferences
         .iter()
-        .any(|row| matches!(row.domain, LEAVE_CREW | KEEP_HELPING))
+        .any(|row| {
+            matches!(
+                row.domain,
+                LEAVE_CREW | KEEP_HELPING | KEEP_HELPING_FROM_FEAR | KEEP_HELPING_FROM_OBLIGATION
+            )
+        })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -896,11 +903,21 @@ impl CoreHost {
                 let profile = &people[index];
                 let leave = Key { domain: LEAVE_CREW, action: event.job };
                 let leave_value = score(profile, leave, i64::from(person.hunger))?;
-                let keep = Key { domain: KEEP_HELPING, action: event.job };
-                let affinity = opinions
+                let (_, affinity, fear, obligation) = opinions
                     .as_ref()
-                    .map_or(0, |index| index.affinity(event.person, event.lead));
-                let stay_value = score(profile, keep, i64::from(affinity)).unwrap_or(i128::MIN);
+                    .map_or((0, 0, 0, 0), |index| index.subjective(event.person, event.lead));
+                let felt = |value: u64| value.min(i64::MAX as u64) as i64;
+                let stay_value = [
+                    (KEEP_HELPING, i64::from(affinity)),
+                    (KEEP_HELPING_FROM_FEAR, felt(fear)),
+                    (KEEP_HELPING_FROM_OBLIGATION, felt(obligation)),
+                ]
+                .into_iter()
+                .filter_map(|(domain, value)| {
+                    score(profile, Key { domain, action: event.job }, value)
+                })
+                .max()
+                .unwrap_or(i128::MIN);
                 let idle_value = i128::from(profile.idle);
                 (leave_value > stay_value
                     && (leave_value > idle_value || (leave_value == idle_value && profile.act_on_tie)))

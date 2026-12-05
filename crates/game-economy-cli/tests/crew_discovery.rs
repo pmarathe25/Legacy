@@ -3,6 +3,62 @@ use game_production::Start;
 use std::path::Path;
 
 #[test]
+fn a_helper_can_stay_from_fear_or_obligation_and_leave_when_both_are_gone() {
+    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let mut opening = game_economy_cli::core_scenario(
+        &content.join("scenarios/economy-crew-discovery.toml"),
+        &content,
+    )
+    .unwrap()
+    .snapshot();
+    let profiles = opening.schedule.as_mut().unwrap().personal_choices.as_mut().unwrap();
+    let people = std::sync::Arc::make_mut(profiles);
+    people[2].preferences[0].enabled = false;
+    people[3].preferences.extend([
+        game_personal_choice::Preference { domain: 42, enabled: true, bias: 10, weight: 0 },
+        game_personal_choice::Preference { domain: 44, enabled: true, bias: 0, weight: 5_000 },
+        game_personal_choice::Preference { domain: 45, enabled: true, bias: 0, weight: 5_000 },
+    ]);
+    let mut host = CoreHost::resume(opening).unwrap();
+    let result = host.advance_continuous(300_001, &[]).unwrap();
+    assert_eq!(result.failure, None);
+    assert!(result.events.iter().any(|event| matches!(
+        event,
+        CoreRunEvent::CrewStarts { at_millis: 0, crew }
+            if crew.iter().any(|row| row.helper == 4 && row.lead == 2 && row.pressured)
+    )));
+    let mut fear = host.snapshot();
+    assert_eq!(fear.shared_work.as_ref().unwrap().sessions[0].elapsed_millis, 300_001);
+
+    let feeling = |state: &mut game_economy::core_interval::CoreHostSnapshot, fear, obligation| {
+        let row = state.opinions.as_mut().unwrap().records.iter_mut()
+            .find(|row| row.observer == 4 && row.target == 2).unwrap();
+        row.fear = fear;
+        row.obligation = obligation;
+    };
+    feeling(&mut fear, 0, 3);
+    let mut host = CoreHost::resume(fear).unwrap();
+    assert_eq!(host.advance_continuous(300_000, &[]).unwrap().failure, None);
+    let mut obligation = host.snapshot();
+    assert_eq!(obligation.shared_work.as_ref().unwrap().sessions[0].elapsed_millis, 600_001);
+
+    feeling(&mut obligation, 0, 0);
+    let mut host = CoreHost::resume(obligation).unwrap();
+    let result = host.advance_continuous(300_000, &[]).unwrap();
+    assert_eq!(result.failure, None);
+    assert!(result.events.iter().any(|event| matches!(
+        event,
+        CoreRunEvent::PersonalChoices(choices)
+            if choices.iter().any(|row| row.actor == 4 && row.key.is_some_and(|key| key.domain == 42)
+                && row.outcome == game_economy::core_interval::CoreChoiceOutcome::Stopped)
+    )));
+    let snapshot = host.snapshot();
+    let work = snapshot.shared_work.as_ref().unwrap();
+    assert!(work.sessions.is_empty());
+    assert_eq!(work.records[0].elapsed_millis, 900_000);
+}
+
+#[test]
 fn each_helper_can_keep_or_leave_a_crew_after_settlement() {
     let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
     let mut opening = game_economy_cli::core_scenario(
