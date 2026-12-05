@@ -11474,6 +11474,62 @@ fn authored_hauling_request_leaves_the_carrier_free_to_choose() {
 }
 
 #[test]
+fn physical_connections_constrain_autonomous_mechanical_designs() {
+    use game_economy::core_interval::{CoreHost, CoreRunEvent};
+
+    let root = root();
+    let source = std::fs::read_to_string(
+        root.join("content/scenarios/economy-core-personal-design.toml"),
+    )
+    .unwrap()
+    .replace("mechanics/basic.toml", "mechanics/ported.toml");
+    let path = std::env::temp_dir().join(format!("legacy-ported-design-{}.toml", std::process::id()));
+    std::fs::write(&path, source).unwrap();
+    let opening = game_economy_cli::core_scenario(&path, &root.join("content"));
+    std::fs::remove_file(path).unwrap();
+    let opening = opening.unwrap().snapshot();
+
+    let simulate = |workers| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut host = CoreHost::resume(opening.clone()).unwrap();
+                let candidates = host.preview_mechanical_designs(&[1], &[]).unwrap();
+                let [valid] = candidates.as_slice() else {
+                    panic!("only the drum can drive the lever");
+                };
+                let mut invalid = valid.clone();
+                let parts = std::sync::Arc::make_mut(&mut invalid.apparatus.parts);
+                assert_eq!(parts[0].parent, Some(1002));
+                assert_eq!(parts[1].parent, None);
+                parts[0].parent = None;
+                parts[1].parent = Some(1001);
+                assert_eq!(
+                    host.assemble_mechanical_apparatus(&[invalid], &[]).unwrap_err(),
+                    "incompatible mechanical connection"
+                );
+                assert_eq!(host.snapshot(), opening);
+                let run = host.advance_continuous(1, &[]).unwrap();
+                assert_eq!(run.failure, None);
+                assert!(run.events.iter().any(|event| matches!(
+                    event, CoreRunEvent::MechanicalAssemblies(rows)
+                    if rows.len() == 1 && rows[0].accepted && rows[0].apparatus == valid.apparatus.id
+                )));
+                let committed = host.snapshot();
+                let restored = CoreHost::resume(
+                    serde_json::from_str(&serde_json::to_string(&committed).unwrap()).unwrap(),
+                )
+                .unwrap();
+                assert_eq!(restored.snapshot(), committed);
+                committed
+            })
+    };
+    assert_eq!(simulate(1), simulate(4));
+}
+
+#[test]
 fn designers_choose_different_apparatus_shapes_from_comparable_parts() {
     use game_economy::core_interval::{CoreHost, CoreRunEvent};
 

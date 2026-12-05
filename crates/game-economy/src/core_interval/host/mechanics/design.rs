@@ -134,8 +134,9 @@ impl CoreHost {
                         }
                     }
                     designs.retain(|design| {
-                        indexed(owner.world.apparatus(), design.apparatus.id, |row| row.id)
-                            .is_none()
+                        owner.world.accepts_connections(&design.apparatus)
+                            && indexed(owner.world.apparatus(), design.apparatus.id, |row| row.id)
+                                .is_none()
                     });
                     Some(designs)
                 })()

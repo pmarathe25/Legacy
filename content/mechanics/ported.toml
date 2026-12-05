@@ -1,0 +1,39 @@
+[[components]]
+id = 1
+name = "lever"
+force_ratio_numerator = 3
+force_ratio_denominator = 1
+efficiency_per_mille = 900
+max_input_force = 1000
+input_motion = "linear"
+output_motion = "linear"
+
+[[components]]
+id = 2
+name = "winding drum"
+force_ratio_numerator = 2
+force_ratio_denominator = 1
+efficiency_per_mille = 850
+max_input_force = 800
+input_motion = "rotary"
+output_motion = "linear"
+
+[[components]]
+id = 3
+name = "crank"
+force_ratio_numerator = 1
+force_ratio_denominator = 1
+efficiency_per_mille = 950
+max_input_force = 700
+input_motion = "linear"
+output_motion = "rotary"
+
+[[components]]
+id = 4
+name = "gear pair"
+force_ratio_numerator = 2
+force_ratio_denominator = 1
+efficiency_per_mille = 900
+max_input_force = 700
+input_motion = "rotary"
+output_motion = "rotary"

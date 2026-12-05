@@ -1231,6 +1231,8 @@ fn mechanical_experiments_require_real_carried_parts_and_survive_reload() {
                                     force_ratio_denominator: 1,
                                     efficiency_per_mille: 900,
                                     max_input_force: 120,
+                                    input_motion: None,
+                                    output_motion: None,
                                 },
                                 Component {
                                     id: 2,
@@ -1239,6 +1241,8 @@ fn mechanical_experiments_require_real_carried_parts_and_survive_reload() {
                                     force_ratio_denominator: 1,
                                     efficiency_per_mille: 900,
                                     max_input_force: 500,
+                                    input_motion: None,
+                                    output_motion: None,
                                 },
                             ],
                         },
@@ -1427,6 +1431,8 @@ fn independent_physical_mechanics_benchmark() {
                     force_ratio_denominator: 1,
                     efficiency_per_mille: 900,
                     max_input_force: 200,
+                    input_motion: None,
+                    output_motion: None,
                 }],
             },
             apparatus: (2..=count + 1)

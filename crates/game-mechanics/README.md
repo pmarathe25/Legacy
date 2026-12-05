@@ -67,6 +67,12 @@ parent-before-child solve order from actual connections. Separately assembled
 apparatus can be evaluated concurrently, and overloads affect the identified
 physical parts that received the load.
 
+Components can describe their input and output motion as `linear` or `rotary`.
+Design previews and the assembly owner require compatible connections. A
+conversion component, such as a crank or winding drum, can connect the two
+kinds of movement. A catalog or save can omit either motion field to use an
+unspecified connection there. See [the ported catalog](../../content/mechanics/ported.toml).
+
 In scenarios, a person's optional `mechanics.memories.design` preferences let
 them rank recognizable input components with `inputs = [{ component = 1,
 value = 5 }]` and value larger visible assemblies with `extra_part_value`.

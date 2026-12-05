@@ -9,6 +9,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_WORLD: AtomicU64 = AtomicU64::new(1);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Motion {
+    Linear,
+    Rotary,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Component {
@@ -18,6 +25,18 @@ pub struct Component {
     pub force_ratio_denominator: u32,
     pub efficiency_per_mille: u16,
     pub max_input_force: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_motion: Option<Motion>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_motion: Option<Motion>,
+}
+
+impl Component {
+    fn connects_to(&self, downstream: &Self) -> bool {
+        self.output_motion
+            .zip(downstream.input_motion)
+            .is_none_or(|(output, input)| output == input)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,6 +124,7 @@ pub struct Observation {
 pub struct World {
     state: Snapshot,
     topology: Vec<Topology>,
+    typed_connections: bool,
     instance: u64,
 }
 
@@ -170,7 +190,11 @@ struct SolveNode {
 
 type Topology = Arc<[SolveNode]>;
 
-fn prepare_topology(machine: &Apparatus, catalog: &Catalog) -> Result<Topology, String> {
+fn prepare_topology(
+    machine: &Apparatus,
+    catalog: &Catalog,
+    typed_connections: bool,
+) -> Result<Topology, String> {
     if machine.id == 0
         || machine.parts.is_empty()
         || machine.parts.len() > 1024
@@ -218,6 +242,16 @@ fn prepare_topology(machine: &Apparatus, catalog: &Catalog) -> Result<Topology, 
         });
     }
     let root = root.ok_or("apparatus requires one source")?;
+    if typed_connections
+        && nodes.iter().any(|node| {
+            node.parent.is_some_and(|parent| {
+                !catalog.components[nodes[parent].component]
+                    .connects_to(&catalog.components[node.component])
+            })
+        })
+    {
+        return Err("incompatible mechanical connection".into());
+    }
     if nodes
         .iter()
         .all(|node| node.parent.is_none_or(|parent| parent < node.part))
@@ -264,10 +298,13 @@ impl World {
         {
             return Err("invalid mechanics catalog or apparatus order".into());
         }
+        let typed_connections = catalog
+            .iter()
+            .any(|part| part.input_motion.is_some() || part.output_motion.is_some());
         let topology: Vec<_> = state
             .apparatus
             .par_iter()
-            .map(|machine| prepare_topology(machine, &state.catalog))
+            .map(|machine| prepare_topology(machine, &state.catalog, typed_connections))
             .collect::<Result<_, _>>()?;
         let mut part_ids: Vec<_> = state
             .apparatus
@@ -286,6 +323,7 @@ impl World {
         Ok(Self {
             state,
             topology,
+            typed_connections,
             instance,
         })
     }
@@ -296,6 +334,32 @@ impl World {
 
     pub fn apparatus(&self) -> &[Apparatus] {
         &self.state.apparatus
+    }
+
+    /// Check visible connection types before offering a proposed shape.
+    /// Physical assembly still verifies the entire apparatus.
+    pub fn accepts_connections(&self, machine: &Apparatus) -> bool {
+        if !self.typed_connections {
+            return true;
+        }
+        let components = &self.state.catalog.components;
+        let component = |id| {
+            components
+                .binary_search_by_key(&id, |part| part.id)
+                .ok()
+                .map(|index| &components[index])
+        };
+        machine.parts.iter().all(|part| {
+            part.parent.is_none_or(|parent| {
+                machine
+                    .parts
+                    .binary_search_by_key(&parent, |row| row.id)
+                    .ok()
+                    .and_then(|index| component(machine.parts[index].component))
+                    .zip(component(part.component))
+                    .is_some_and(|(source, receiver)| source.connects_to(receiver))
+            })
+        })
     }
 
     /// A stable terminal component for a default experiment.
@@ -341,7 +405,13 @@ impl World {
         }
         let prepared: Vec<_> = requests
             .par_iter()
-            .map(|request| prepare_topology(&request.apparatus, &self.state.catalog))
+            .map(|request| {
+                prepare_topology(
+                    &request.apparatus,
+                    &self.state.catalog,
+                    self.typed_connections,
+                )
+            })
             .collect::<Result<_, _>>()?;
         let used: HashSet<_> = self
             .state
@@ -816,6 +886,8 @@ mod sparse_trials {
                                 force_ratio_denominator: 1,
                                 efficiency_per_mille: 1000,
                                 max_input_force: 100,
+                                input_motion: None,
+                                output_motion: None,
                             }],
                         },
                         apparatus: (1..=512)
