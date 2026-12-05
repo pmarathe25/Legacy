@@ -570,3 +570,53 @@ fn component_identity_can_be_reordered_without_changing_physics() {
     disconnected[1].parent = Some(11);
     assert!(World::compile(opening).is_err());
 }
+
+#[test]
+fn responsive_actuator_applies_exactly_the_effort_needed_by_the_selected_branch() {
+    let run = |workers| {
+        rayon::ThreadPoolBuilder::new().num_threads(workers).build().unwrap().install(|| {
+            let mut state = world(16).snapshot();
+            state.catalog.components[0].max_input_force = 60;
+            state.catalog.components[0].load_feedback = true;
+            let requests: Vec<_> = (1..=16).map(|id| Experiment {
+                input_distance: 121 + id,
+                load_force: 20 + id * 2,
+                input_force: 100,
+                ..request(id, id, if id % 2 == 0 { 2 } else { 3 })
+            }).collect();
+            let mut world = World::compile(state.clone()).unwrap();
+            let draft = world.prepare(1, 99, &requests).unwrap();
+            let rows = world.commit(draft).unwrap();
+
+            state.catalog.components[0].load_feedback = false;
+            let direct = World::compile(state).unwrap();
+            for (request, row) in requests.into_iter().zip(&rows) {
+                assert_eq!(row.outcome, Outcome::Moved);
+                assert_eq!(row.input_force, 100);
+                let used = row.applied_input_force.unwrap();
+                assert!(used < 60);
+                let draft = direct.prepare(1, 99, &[Experiment { input_force: used, ..request }]).unwrap();
+                assert_eq!(draft.observations()[0].available_force, row.available_force);
+                let draft = direct.prepare(1, 99, &[Experiment { input_force: used - 1, ..request }]).unwrap();
+                assert_eq!(draft.observations()[0].outcome, Outcome::Stalled);
+                assert!(row.delivered_work <= u128::from(used) * u128::from(request.input_distance));
+            }
+            (world.snapshot(), rows)
+        })
+    };
+    assert_eq!(run(1), run(6));
+}
+
+#[test]
+fn output_strength_fails_only_the_parts_that_receive_the_overload() {
+    let mut state = world(1).snapshot();
+    state.catalog.components[1].max_output_force = std::num::NonZeroU64::new(20);
+    let mut world = World::compile(state).unwrap();
+    let request = request(1, 1, 2);
+    let draft = world.prepare(1, 25, &[request]).unwrap();
+    let rows = world.commit(draft).unwrap();
+    assert_eq!(rows[0].outcome, Outcome::Broken);
+    assert_eq!(rows[0].broken_parts, [12]);
+    let draft = world.prepare(1, 26, &[Experiment { output_part: 13, ..request }]).unwrap();
+    assert_eq!(draft.observations()[0].outcome, Outcome::Moved);
+}

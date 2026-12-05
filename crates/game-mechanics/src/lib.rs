@@ -1,6 +1,7 @@
 //! Deterministic, independently staged quasi-static apparatus experiments.
 pub mod inquiry;
 mod disassembly;
+mod feedback;
 mod replication;
 pub use disassembly::{Disassembly, DisassemblyDraft, DisassemblyOutcome};
 pub use replication::{MAX_REPLICATION_PARTS, Replica};
@@ -29,6 +30,11 @@ pub struct Component {
     pub force_ratio_denominator: u32,
     pub efficiency_per_mille: u16,
     pub max_input_force: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_output_force: Option<std::num::NonZeroU64>,
+    /// A source that reduces its effort to the minimum needed at the selected outlet.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub load_feedback: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_motion: Option<Motion>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -128,6 +134,8 @@ pub struct Observation {
     pub input_force: u64,
     #[serde(default)]
     pub input_distance: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub applied_input_force: Option<u64>,
     #[serde(default)]
     pub load_force: u64,
     pub outcome: Outcome,
@@ -771,6 +779,7 @@ impl World {
                             output_part: row.output_part,
                             input_force: row.input_force,
                             input_distance: row.input_distance,
+                            applied_input_force: None,
                             load_force: row.load_force,
                             outcome: Outcome::Contended,
                             available_force: 0,
@@ -866,6 +875,10 @@ fn evaluate(
         blocked: true,
         disconnected: false,
     };
+    let target_slot = machine.parts.binary_search_by_key(&request.output_part, |row| row.id).expect("validated output");
+    let applied_input_force = catalog.components[topology[0].component].load_feedback.then(|| {
+        feedback::applied_force(machine, topology, catalog, target_slot, request, missing)
+    });
     let mut readings = SmallVec::<[Reading; 8]>::from_elem(blocked, machine.parts.len());
     let mut broken_parts = Vec::new();
     for node in topology {
@@ -889,27 +902,23 @@ fn evaluate(
             }
         } else {
             Reading {
-                force: request.input_force,
+                force: applied_input_force.unwrap_or(request.input_force),
                 distance: request.input_distance,
                 blocked: false,
                 disconnected: false,
             }
         };
         let component = &catalog.components[node.component];
-        let failed = input.blocked || part.broken || input.force > component.max_input_force;
-        if !input.blocked && !part.broken && input.force > component.max_input_force {
-            let id = part.id;
-            Arc::make_mut(&mut machine.parts)[index].broken = true;
-            broken_parts.push(id);
-        }
-        if failed {
+        if input.blocked || part.broken {
             continue;
         }
-        let distance = u64::try_from(
-            u128::from(input.distance) * u128::from(component.force_ratio_denominator)
-                / u128::from(component.force_ratio_numerator),
-        )
-        .map_err(|_| "mechanical travel overflow")?;
+        let part_id = part.id;
+        if input.force > component.max_input_force {
+            Arc::make_mut(&mut machine.parts)[index].broken = true;
+            broken_parts.push(part_id);
+            continue;
+        }
+        let distance = feedback::output_distance(component, input.distance)?;
         let raw_force = u128::from(input.force)
             * u128::from(component.force_ratio_numerator)
             * u128::from(component.efficiency_per_mille)
@@ -923,6 +932,11 @@ fn evaluate(
         } else {
             raw_force.min(work / u128::from(distance))
         };
+        if component.max_output_force.is_some_and(|limit| force > u128::from(limit.get())) {
+            Arc::make_mut(&mut machine.parts)[index].broken = true;
+            broken_parts.push(part_id);
+            continue;
+        }
         readings[index] = Reading {
             force: force.min(u128::from(u64::MAX)) as u64,
             distance,
@@ -931,10 +945,7 @@ fn evaluate(
         };
     }
     broken_parts.sort_unstable();
-    let target = readings[machine
-        .parts
-        .binary_search_by_key(&request.output_part, |row| row.id)
-        .expect("validated output")];
+    let target = readings[target_slot];
     let outcome = if target.disconnected {
         Outcome::Stalled
     } else if target.blocked {
@@ -957,6 +968,7 @@ fn evaluate(
         output_part: request.output_part,
         input_force: request.input_force,
         input_distance: request.input_distance,
+        applied_input_force,
         load_force: request.load_force,
         outcome,
         available_force: target.force,
@@ -987,6 +999,8 @@ mod sparse_trials {
                                 force_ratio_denominator: 1,
                                 efficiency_per_mille: 1000,
                                 max_input_force: 100,
+                                max_output_force: None,
+                                load_feedback: false,
                                 input_motion: None,
                                 output_motion: None,
                             }],

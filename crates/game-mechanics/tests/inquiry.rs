@@ -9,6 +9,7 @@ fn trial(actor: u64, force: u64, load: u64, time: u128, outcome: Outcome) -> Obs
         output_part: 1002,
         input_force: force,
         input_distance: 100,
+        applied_input_force: None,
         load_force: load,
         outcome,
         available_force: 0,

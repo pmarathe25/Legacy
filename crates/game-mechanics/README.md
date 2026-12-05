@@ -8,6 +8,14 @@ remains broken. Competing experiments on one apparatus have a deterministic
 winner; the rest receive contention outcomes. Preparing a batch does not mutate
 state, and a stale draft cannot be published.
 
+A source component with `load_feedback = true` adjusts applied effort to the
+selected outlet's load, up to the operator's chosen limit. The owner calculates
+that effort by following the outlet path in reverse, preserving the same force
+sharing, efficiency, and integer rounding used in the forward calculation.
+Observations keep both the supplied limit and the applied force. A component
+can also specify `max_output_force` in addition to its input strength. An
+overloaded branch breaks at the physical part that exceeded its limit.
+
 The owner can also stage explicit assembly proposals, validating each proposed
 graph and arbitrating competing apparatus identifiers and parts in parallel.
 A proposal succeeds only if it wins every resource; it may lose resources to a
