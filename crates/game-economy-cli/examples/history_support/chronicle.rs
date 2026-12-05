@@ -859,11 +859,17 @@ pub(super) fn write_world(text: &mut String, chronicle: &Value) {
     if let Some(rows) = chronicle["cooperation_networks"].as_array().filter(|rows| !rows.is_empty()) {
         text.push_str("## Networks of recurring cooperation\n\n");
         for row in rows {
-            let people = row["people"].as_array().into_iter().flatten()
+            let names = |field: &str| row[field].as_array().into_iter().flatten()
                 .filter_map(Value::as_u64).map(|id| id.to_string()).collect::<Vec<_>>().join(", ");
-            writeln!(text,
-                "- People {people} were connected by recurring crew work, deliveries, or gifts from year {} through year {}. The final observed year had {} recurring links.",
-                row["first_year"], row["last_year"], row["latest_recurring_links"]).unwrap();
+            if row["roster_changes"].as_u64().is_some_and(|count| count > 0) {
+                writeln!(text, "- A network of recurring crew work, deliveries, or gifts began with people {} in year {} and was observed through year {}. Membership changed in {} annual observations. The network reached {} people at its largest. Its last observed members were {}, with {} recurring links.",
+                    names("founding_people"), row["first_year"], row["last_year"], row["roster_changes"],
+                    row["peak_size"], names("people"), row["latest_recurring_links"]).unwrap();
+            } else {
+                writeln!(text,
+                    "- People {} were connected by recurring crew work, deliveries, or gifts from year {} through year {}. The final observed year had {} recurring links.",
+                    names("founding_people"), row["first_year"], row["last_year"], row["latest_recurring_links"]).unwrap();
+            }
             if row["observed_through_latest_year"] == false {
                 text.push_str("  That group no longer appears in the latest complete year.\n");
             }
