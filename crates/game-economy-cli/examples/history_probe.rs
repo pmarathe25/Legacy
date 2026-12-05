@@ -368,7 +368,8 @@ fn run_steps(
                         rows.iter().filter(|row| row.accepted).count(),
                     ),
                     CoreRunEvent::MechanicalExperiments(rows) => ("experiments", rows.len()),
-                    CoreRunEvent::Repairs(rows) => ("site_repairs", rows.len()),
+                    CoreRunEvent::Repairs { events, .. } => ("site_repairs", events.len()),
+                    CoreRunEvent::Construction { events, .. } => ("construction", events.len()),
                     CoreRunEvent::ToolRepairs(rows) => ("tool_repairs", rows.len()),
                     CoreRunEvent::Boundary(row) => {
                         *counts.entry("spoilage_events").or_default() += row.spoiled.len() as u64;

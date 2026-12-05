@@ -789,7 +789,10 @@ pub enum CoreRunEvent {
         at_millis: u128,
         events: Vec<game_economy_family::FamilyEvent>,
     },
-    Repairs(Vec<game_economy_building::maintenance::Event>),
+    Repairs {
+        at_millis: u128,
+        events: Vec<game_economy_building::maintenance::Event>,
+    },
     ToolRepairs(Vec<game_economy_work::tool_wear::RepairEvent>),
     Deliveries(Vec<game_lots::TransactionOutcome>),
     PromiseTransfers {
@@ -816,7 +819,10 @@ pub enum CoreRunEvent {
     ReadPages(Vec<u64>),
     PracticedWriting(Vec<u64>),
     WrittenPages(Vec<u64>),
-    Construction(Vec<game_economy_building::Event>),
+    Construction {
+        at_millis: u128,
+        events: Vec<game_economy_building::Event>,
+    },
     LocalCarries(Vec<game_economy_local_transport::Event>),
     LocalWalking {
         at_millis: u128,
@@ -1943,7 +1949,10 @@ impl CoreHost {
                         meal_people.par_sort_unstable();
                         meal_people.dedup();
                         if !result.events.is_empty() {
-                            run.events.push(CoreRunEvent::Repairs(result.events));
+                            run.events.push(CoreRunEvent::Repairs {
+                                at_millis: self.core.simulated_millis(),
+                                events: result.events,
+                            });
                         }
                         self.schedule.as_mut().expect("active schedule").phase = if self
                             .tool_wear
@@ -3747,7 +3756,10 @@ impl CoreHost {
                         meal_people.par_sort_unstable();
                         meal_people.dedup();
                         if !result.events.is_empty() {
-                            run.events.push(CoreRunEvent::Construction(result.events));
+                            run.events.push(CoreRunEvent::Construction {
+                                at_millis: self.core.simulated_millis(),
+                                events: result.events,
+                            });
                         }
                         if !choices.is_empty() {
                             choices.par_sort_unstable_by_key(|event| event.actor);
@@ -3936,7 +3948,10 @@ impl CoreHost {
                         meal_people.par_sort_unstable();
                         meal_people.dedup();
                         if !result.events.is_empty() {
-                            run.events.push(CoreRunEvent::Repairs(result.events));
+                            run.events.push(CoreRunEvent::Repairs {
+                                at_millis: self.core.simulated_millis(),
+                                events: result.events,
+                            });
                         }
                         if !choices.is_empty() {
                             choices.par_sort_unstable_by_key(|event| event.actor);
@@ -4073,7 +4088,10 @@ impl CoreHost {
                         meal_people.par_sort_unstable();
                         meal_people.dedup();
                         if !result.events.is_empty() {
-                            run.events.push(CoreRunEvent::Construction(result.events));
+                            run.events.push(CoreRunEvent::Construction {
+                                at_millis: self.core.simulated_millis(),
+                                events: result.events,
+                            });
                         }
                         let next = self.after_construction(meal_people);
                         self.schedule.as_mut().expect("active schedule").phase = next;

@@ -118,7 +118,9 @@ fn observation(event: &CoreRunEvent, current_tick: &mut u64) -> Option<Value> {
         CoreRunEvent::Meals(rows) if !rows.is_empty() => Some(json!({"kind":"meals","events":rows})),
         CoreRunEvent::Treatments(rows) if !rows.is_empty() => Some(json!({"kind":"treatments","events":rows})),
         CoreRunEvent::Provisions(rows) if !rows.is_empty() => Some(json!({"kind":"provisions","events":rows})),
-        CoreRunEvent::Repairs(rows) if !rows.is_empty() => Some(json!({"kind":"site_repairs","events":rows})),
+        CoreRunEvent::Repairs { at_millis, events } if !events.is_empty() => Some(
+            json!({"kind":"site_repairs","at_millis":at_millis,"events":events})
+        ),
         CoreRunEvent::ToolRepairs(rows) if !rows.is_empty() => Some(json!({"kind":"tool_repairs","events":rows})),
         CoreRunEvent::Exchanges(rows) if !rows.is_empty() => Some(json!({"kind":"exchanges","people":rows})),
         CoreRunEvent::Offers(rows) if !rows.is_empty() => Some(json!({"kind":"offers","people":rows})),
@@ -130,7 +132,9 @@ fn observation(event: &CoreRunEvent, current_tick: &mut u64) -> Option<Value> {
         CoreRunEvent::StorageTemperature { at_millis, celsius } => Some(json!({"kind":"storage_temperature","at_millis":at_millis,"celsius":celsius})),
         CoreRunEvent::Maturation { at_millis, events } => Some(json!({"kind":"maturation","at_millis":at_millis,"events":events})),
         CoreRunEvent::Work(row) => Some(json!({"kind":"early_work","tick":row.tick,"finished":row.finished,"delivered":row.delivered,"interrupted":row.interrupted})),
-        CoreRunEvent::Construction(rows) if !rows.is_empty() => Some(json!({"kind":"construction","events":rows})),
+        CoreRunEvent::Construction { at_millis, events } if !events.is_empty() => Some(
+            json!({"kind":"construction","at_millis":at_millis,"events":events})
+        ),
         CoreRunEvent::LocalCarries(rows) if !rows.is_empty() => Some(json!({"kind":"local_carrying","events":rows})),
         CoreRunEvent::CrewStarts { at_millis, crew } => Some(json!({"kind":"crew_starts","at_millis":at_millis,"events":crew})),
         CoreRunEvent::PromiseTransfers { at_millis, transfers } => Some(json!({"kind":"promise_transfers","at_millis":at_millis,"events":transfers})),

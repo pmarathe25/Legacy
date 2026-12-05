@@ -4677,7 +4677,7 @@ fn cultivation_competes_with_other_personal_activities() {
             assert_eq!(selected.iter().find(|row| row.actor == 1).unwrap().key.domain, if farm_bias > 10 { 11 } else { 1 });
             let first = host.advance_continuous(1, &[]).unwrap();
             assert_eq!(first.failure, None);
-            let built = first.events.iter().any(|event| matches!(event, CoreRunEvent::Construction(rows) if rows.iter().any(|row| row.person == 1)));
+            let built = first.events.iter().any(|event| matches!(event, CoreRunEvent::Construction { events: rows, .. } if rows.iter().any(|row| row.person == 1)));
             assert_eq!(built, farm_bias < 10);
             assert_eq!(host.snapshot().schedule.as_ref().unwrap().pending_cultivation.len(), usize::from(farm_bias > 10));
             let result = host.advance_continuous(899_999, &[]).unwrap();
@@ -9688,7 +9688,7 @@ fn people_choose_between_competing_physical_actions_or_idleness() {
                 let result = host.advance_continuous(900_000, &[]).unwrap();
                 assert_eq!(result.failure, None);
                 assert!(result.events.iter().any(|event| matches!(event, CoreRunEvent::LocalCarries(rows) if rows.iter().any(|row| row.tick == 0 && row.person == 2 && row.from == carrying.from && Some(row.to) == carrying.to && row.good == carrying.good && row.quantity == carrying.quantity && row.moved))));
-                assert!(!result.events.iter().any(|event| matches!(event, CoreRunEvent::Construction(rows) if rows.iter().any(|row| row.tick == 0 && row.person == 3))));
+                assert!(!result.events.iter().any(|event| matches!(event, CoreRunEvent::Construction { events: rows, .. } if rows.iter().any(|row| row.tick == 0 && row.person == 3))));
                 let choices: Vec<_> = result
                     .events
                     .iter()
@@ -9837,7 +9837,7 @@ fn hungry_people_can_choose_construction_or_carrying_or_decline_both() {
                 let legacy_result = legacy.advance_continuous(1, &[]).unwrap();
                 assert_eq!(legacy_result.failure, None);
                 assert!(!legacy_result.events.iter().any(|event| match event {
-                    CoreRunEvent::Construction(rows) => rows.iter().any(|row| row.person == 1),
+                    CoreRunEvent::Construction { events: rows, .. } => rows.iter().any(|row| row.person == 1),
                     CoreRunEvent::LocalCarries(rows) => rows.iter().any(|row| row.person == 1),
                     _ => false,
                 }));
@@ -11431,7 +11431,9 @@ fn authored_builder_creates_a_site_from_physical_materials() {
         rayon::ThreadPoolBuilder::new().num_threads(workers).build().unwrap().install(||{
             let root=root();let mut host=game_economy_cli::core_scenario(&root.join("content/scenarios/economy-core-construction.toml"),&root.join("content")).unwrap();
             let result=host.advance_scheduled(0,&[]).unwrap();assert_eq!(result.failure,None);
-            assert!(result.events.iter().any(|event|matches!(event,game_economy::core_interval::CoreRunEvent::Construction(rows) if rows.iter().any(|row|row.person==1 && row.site==Some(1)))));
+            assert!(result.events.iter().any(|event| matches!(event,
+                game_economy::core_interval::CoreRunEvent::Construction { at_millis: 0, events: rows }
+                if rows.iter().any(|row| row.person == 1 && row.site == Some(1)))));
             let state=host.snapshot();assert_eq!(state.sites.as_ref().unwrap().facilities.sites.len(),1);
             let site=state.core.physical.custody.containers.iter().find(|row|row.place==game_lots::Place::Site(1)).unwrap();assert_eq!(site.lots.iter().map(|lot|lot.quantity).sum::<u64>(),1);
             assert_eq!(state.construction.as_ref().unwrap().materials.len(),1);

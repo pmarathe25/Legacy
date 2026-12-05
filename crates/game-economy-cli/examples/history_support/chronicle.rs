@@ -1,6 +1,8 @@
 //! Summaries of attributed actions in the archive, outside simulation state.
 #[path = "chronicle/crew_turnover.rs"]
 mod crew_turnover;
+#[path = "chronicle/infrastructure.rs"]
+mod infrastructure;
 #[path = "chronicle/technologies.rs"]
 mod technologies;
 use serde_json::{Value, json};
@@ -96,6 +98,7 @@ pub(super) struct Chronicle {
     expedition_participation: BTreeMap<u64, ExpeditionParticipation>,
     mechanical_findings: std::collections::VecDeque<Value>,
     technologies: technologies::Technologies,
+    infrastructure: infrastructure::Infrastructure,
 }
 
 #[derive(Clone, Copy)]
@@ -220,6 +223,26 @@ impl Chronicle {
             }
             return;
         }
+        if matches!(kind, "construction" | "site_repairs") {
+            for row in event["events"].as_array().into_iter().flatten() {
+                let label = if kind == "construction" && row["site"].as_u64().is_some() {
+                    "completed construction"
+                } else if kind == "site_repairs" && row["repaired"].as_bool() == Some(true) {
+                    "successful site repairs"
+                } else {
+                    continue;
+                };
+                if focus.is_none() {
+                    self.infrastructure.observe(kind, row, year);
+                }
+                self.record(event, row, year, focus, Receipt {
+                    label,
+                    actor: row["person"].as_u64(),
+                    other: None,
+                });
+            }
+            return;
+        }
         if kind == "site_changes" {
             for (field, label, accepted) in [
                 (
@@ -232,6 +255,13 @@ impl Chronicle {
             ] {
                 for row in event[field].as_array().into_iter().flatten() {
                     if accepted.is_none_or(|key| row[key].as_bool() == Some(true)) {
+                        if focus.is_none() {
+                            match field {
+                                "demolished" => self.infrastructure.observe("demolition", row, year),
+                                "salvaged" => self.infrastructure.observe("salvage", row, year),
+                                _ => {}
+                            }
+                        }
                         self.record(
                             event,
                             row,
@@ -296,6 +326,9 @@ impl Chronicle {
         if kind == "tactical" {
             for row in event["sites"].as_array().into_iter().flatten() {
                 let label = if row["collapsed"].as_bool() == Some(true) {
+                    if focus.is_none() {
+                        self.infrastructure.observe("collapse", row, year);
+                    }
                     "tactical strikes on collapsing sites"
                 } else {
                     "tactical strikes that damaged sites"
@@ -516,6 +549,7 @@ impl Chronicle {
             "cooperation_networks": self.coordination.networks(),
             "recent_mechanical_findings": self.mechanical_findings,
             "mechanical_apparatus": self.technologies.summary(),
+            "infrastructure": self.infrastructure.summary(),
             "lexicon": self.lexicon.summary(),
             "named_inherited_traits": self.inherited_traits.summary(),
             "recipe_transmission": transmissions.iter().map(|&(&id, learning)| json!({
@@ -969,6 +1003,7 @@ pub(super) fn write_world(text: &mut String, chronicle: &Value) {
         text.push('\n');
     }
     technologies::write_world(text, &chronicle["mechanical_apparatus"]);
+    infrastructure::write_world(text, &chronicle["infrastructure"]);
     if let Some(findings) = chronicle["recent_mechanical_findings"].as_array().filter(|rows| !rows.is_empty()) {
         text.push_str("## Recent mechanical findings\n\n");
         for row in findings {
@@ -1173,6 +1208,41 @@ mod tests {
         assert_eq!(personal[0]["actor"], 3);
         assert_eq!(personal[0]["other"], 1);
         assert_eq!(personal[0]["at_millis"], 17);
+    }
+
+    #[test]
+    fn site_history_connects_construction_upkeep_and_recovery_to_actual_people() {
+        let mut history = Chronicle::default();
+        let events = [
+            (1, json!({"kind":"construction","events":[
+                {"person":1,"site":10}, {"person":5,"site":null}
+            ]})),
+            (2, json!({"kind":"site_repairs","events":[
+                {"person":2,"site":10,"repaired":true}, {"person":5,"site":10,"repaired":false}
+            ]})),
+            (3, json!({"kind":"site_repairs","events":[{"person":3,"site":10,"repaired":true}]})),
+            (4, json!({"kind":"site_changes",
+                "demolished":[{"person":4,"site":10,"destroyed":true}],
+                "salvaged":[{"person":5,"site":10,"quantity":4,"recovered":true},
+                            {"person":6,"site":10,"quantity":9,"recovered":false}]
+            })),
+        ];
+        for (year, event) in events {
+            history.observe(&event, year, None);
+        }
+        let summary = history.summary();
+        let site = &summary["infrastructure"][0];
+        assert_eq!(site["site"], 10);
+        assert_eq!(site["activity"]["repaired_by"], json!({"2":1,"3":1}));
+        assert_eq!(site["activity"]["end"]["activity"], json!({"person":4,"year":4}));
+        assert_eq!(site["activity"]["recovered_units"], 4);
+        assert_eq!(summary["counts"]["completed construction"], 1);
+        assert_eq!(summary["counts"]["successful site repairs"], 2);
+        let mut narrative = String::new();
+        write_world(&mut narrative, &summary);
+        assert!(narrative.contains("Person 1 built it in year 1."));
+        assert!(narrative.contains("Person 4 demolished it in year 4."));
+        assert!(narrative.contains("4 units recovered from its debris."));
     }
 
     #[test]

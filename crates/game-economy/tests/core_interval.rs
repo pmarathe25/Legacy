@@ -11633,7 +11633,9 @@ fn completed_work_wears_a_site_and_real_repairs_reopen_it() {
                 host.enable_schedule(500, 1).unwrap();
                 let run = host.advance_scheduled(0, &[]).unwrap();
                 assert_eq!(run.failure, None);
-                assert!(run.events.iter().any(|event| matches!(event, game_economy::core_interval::CoreRunEvent::Repairs(repairs) if repairs.iter().any(|repair| repair.person == 2 && repair.repaired))));
+                assert!(run.events.iter().any(|event| matches!(event,
+                    game_economy::core_interval::CoreRunEvent::Repairs { at_millis: 500, events: repairs }
+                    if repairs.iter().any(|repair| repair.person == 2 && repair.repaired))));
                 let repaired = host.snapshot();
                 assert_eq!(
                     repaired
