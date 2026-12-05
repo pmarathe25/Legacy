@@ -72,6 +72,19 @@ syntax = { initiative = 700, demonstrate = true, role_marking = { initiative = 7
 person = 44
 syntax = { inference = 600, role_marking = { inference = 850, revision = 200 }, location = { inference = 750 }, report = { inference = 550 } }
 
+[[language.minds]]
+person = 47
+initiative = 1000
+
+[[language.minds]]
+person = 48
+adoption = 1000
+
+[[language_topic_profiles]]
+person = 47
+idle = 0
+preferences = [{ stocking = { store = 1, good = "barley", support = true }, enabled = true, value = 20 }]
+
 [[language_topic_profiles]]
 person = 1
 idle = 0
@@ -553,6 +566,7 @@ health = 100
 hunger = 0
 willing_to_work = false
 seek_meals = true
+goods = { barley = 10 }
 
 [[people]]
 id = 49
@@ -2161,6 +2175,31 @@ from = { kind = "store", id = 1 }
 to = { kind = "stock" }
 ticks = 15
 
+[[local_transport.walking.positions]]
+person = 47
+location = { kind = "at", region = 1, endpoint = { kind = "store", id = 1 } }
+
+[[local_transport.walking.positions]]
+person = 48
+location = { kind = "at", region = 1, endpoint = { kind = "store", id = 1 } }
+
+[[local_transport.stocking_interests]]
+person = 48
+store = 1
+good = "barley"
+retain_millis = 86400000
+support_at_least = 2
+consultation = { default_weight = 0, speakers = [{ speaker = 47, weight = 3 }], affinity_weight = 1 }
+
+[[local_transport.policies]]
+person = 48
+region = 1
+source = { kind = "person" }
+destination = { kind = "store", id = 1 }
+good = "barley"
+quantity = 10
+willing = false
+
 [[local_transport.policies]]
 person = 1
 region = 1
@@ -3098,7 +3137,7 @@ default_strength = 20
 missing_strength = 50
 
 [mechanics]
-catalog = "mechanics/basic.toml"
+catalog = "mechanics/history-integrated.toml"
 trial_setup_millis = 1200000
 
 [[mechanics.processes]]
@@ -3165,7 +3204,7 @@ max_distance = 100
 person = 3
 capacity = 8
 retain = true
-design = { inputs = [{ component = 1, value = 9 }], extra_part_value = 5, chain_value = 3, disassemble_broken_value = 4 }
+design = { inputs = [{ component = 1, value = 9 }], extra_part_value = 5, chain_value = 3, force_geometry_value = 12, travel_geometry_value = -4, disassemble_broken_value = 4 }
 reactions = { moved = 4, stalled = -11, broken = -6 }
 exploration = { moved = { load = 2 }, stalled = { load = -2, distance = 1 }, revisit_stall = { after_millis = 2592000000, change = { distance = -20, load = -100 }, value = 24 } }
 inquiry = { activity = 4, trial_limit = 8, capacity = 4, assessment = { likely_moved = 8, likely_stalled = -3, uncertain = 1 } }
@@ -3174,7 +3213,7 @@ inquiry = { activity = 4, trial_limit = 8, capacity = 4, assessment = { likely_m
 person = 4
 capacity = 8
 retain = true
-design = { inputs = [{ component = 2, value = 9 }], extra_part_value = -4, disassemble_broken_value = -6 }
+design = { inputs = [{ component = 4, value = 9 }], extra_part_value = -4, force_geometry_value = -4, travel_geometry_value = 10, disassemble_broken_value = -6 }
 reactions = { moved = 1, stalled = 3, broken = -5 }
 exploration = { moved = { load = 1 }, stalled = { force = 2, load = -1 } }
 

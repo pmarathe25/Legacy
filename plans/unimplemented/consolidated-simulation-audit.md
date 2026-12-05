@@ -22,6 +22,10 @@ to track rates, deadlines, and behavior under different advance sizes. The
   stock. The state and ordered event fingerprints matched at every worker
   count. The 48-hour minute world retained its exact earlier checkpoint and
   matched event and decision counts across worker counts and advance sizes.
+- The integrated minute scenario now exercises adjustable geometry and
+  weighted advice. A 48-hour replay retained a listener's heard proposal and
+  two physically adjusted parts. Its checkpoint and event and decision counts
+  matched across one-minute and ten-minute advances on four and one workers.
 
 - World generation can lay out a connected map, sample authored biomes, set
   local climates, and seed physical stocks in proportion to the people who
