@@ -6,7 +6,6 @@ mod processing;
 mod shared;
 pub use processing::MechanicalProcess;
 pub use shared::CoreSharedApparatus;
-use std::collections::HashMap;
 
 fn indexed<T>(rows: &[T], id: u64, key: impl Fn(&T) -> u64) -> Option<&T> {
     rows.first()
@@ -360,7 +359,6 @@ pub struct CoreMechanics {
 
 pub(super) struct Runtime {
     world: game_mechanics::World,
-    part_ids: Vec<u64>,
     materials: Vec<MechanicalMaterial>,
     materials_by_good: Vec<MechanicalMaterial>,
     load_materials: Vec<MechanicalLoadMaterial>,
@@ -663,19 +661,10 @@ impl CoreMechanics {
             return Err("invalid physical mechanics state".into());
         }
         let world = game_mechanics::World::compile(self.world)?;
-        let mut part_ids: Vec<_> = world
-            .apparatus()
-            .par_iter()
-            .flat_map_iter(|apparatus| apparatus.parts.iter().map(|part| part.id))
-            .collect();
-        if part_ids.par_windows(2).any(|rows| rows[0] > rows[1]) {
-            part_ids.par_sort_unstable();
-        }
         let mut materials_by_good = self.materials.clone();
         materials_by_good.sort_unstable_by_key(|row| (row.good, row.component));
         Ok(Runtime {
             world,
-            part_ids,
             materials: self.materials,
             materials_by_good,
             load_materials: self.load_materials,
@@ -692,7 +681,22 @@ impl CoreMechanics {
 
 impl Runtime {
     pub(super) fn owns_part(&self, id: u64) -> bool {
-        indexed(&self.part_ids, id, |row| *row).is_some()
+        self.world.part_owner(id).is_some()
+    }
+
+    fn apparatus_in<'a>(
+        &'a self,
+        holders: impl Iterator<Item = &'a game_lots::Container>,
+    ) -> impl Iterator<Item = &'a game_mechanics::Apparatus> {
+        let mut machines: Vec<_> = holders
+            .flat_map(|holder| &holder.lots)
+            .filter_map(|lot| self.world.part_owner(lot.item?))
+            .collect();
+        machines.sort_unstable();
+        machines.dedup();
+        machines
+            .into_iter()
+            .filter_map(|id| self.world.apparatus_by_id(id))
     }
     pub(super) fn snapshot(&self) -> CoreMechanics {
         CoreMechanics {
@@ -747,15 +751,13 @@ impl CoreHost {
         let custody = self.core.physical.custody(game_lots::Place::Person(person));
         let now = self.core.physical.lot_instant(self.core.physical.tick());
         owner
-            .world
-            .apparatus()
-            .par_iter()
+            .apparatus_in(custody.into_iter())
             .filter(|device| parts_present(custody, device, &owner.materials, now))
             .cloned()
             .collect()
     }
 
-    /// Assemble the controlled person's chosen arrangement of their physical parts.
+    /// Assemble the controlled person's chosen arrangement of reachable parts.
     pub fn assemble_controlled_apparatus(
         &mut self,
         person: u64,
@@ -1104,12 +1106,6 @@ impl CoreHost {
             .map(|row| row.job.worker)
             .collect();
         let now = self.core.simulated_millis();
-        let parts: HashMap<_, _> = owner
-            .world
-            .apparatus()
-            .par_iter()
-            .flat_map_iter(|machine| machine.parts.iter().map(move |part| (part.id, machine)))
-            .collect();
         Ok(people
             .par_iter()
             .flat_map_iter(|&actor| {
@@ -1138,11 +1134,8 @@ impl CoreHost {
                         }) => self.core.physical.custody(game_lots::Place::Inventory(id)),
                         _ => None,
                     };
-                    let mut trials: Vec<_> = container
-                        .lots
-                        .iter()
-                        .chain(shared.into_iter().flat_map(|holder| &holder.lots))
-                        .filter_map(|lot| parts.get(&lot.item?).copied())
+                    let trials = owner
+                        .apparatus_in(std::iter::once(container).chain(shared))
                         .filter_map(|machine| {
                             let mut experiment = game_mechanics::Experiment {
                                 actor,
@@ -1222,8 +1215,6 @@ impl CoreHost {
                                 })
                         })
                         .collect();
-                    trials.sort_unstable_by_key(|policy| policy.id);
-                    trials.dedup_by_key(|policy| policy.id);
                     Some(trials)
                 })()
                 .unwrap_or_default()
@@ -1231,8 +1222,8 @@ impl CoreHost {
             .collect())
     }
 
-    /// Assemble explicitly chosen designs from the actors' actual carried
-    /// identified parts. This does not grant access or choose for anyone.
+    /// Assemble chosen designs from identified parts held together in a person's
+    /// cargo or a reachable workshop. Existing custody stays with the holder.
     pub fn assemble_mechanical_apparatus(
         &mut self,
         requests: &[game_mechanics::Assembly],
@@ -1268,15 +1259,14 @@ impl CoreHost {
                 || occupied.binary_search(&request.actor).is_ok()
                 || active.contains(&request.actor)
                 || !parts_present(
-                    self.core
-                        .physical
-                        .custody(game_lots::Place::Person(request.actor)),
+                    self.mechanical_holder(request.actor, &request.apparatus)
+                        .and_then(|holder| self.core.physical.custody(holder)),
                     &request.apparatus,
                     &owner.materials,
                     self.core.physical.lot_instant(tick),
                 )
         }) {
-            return Err("assembly requires an available actor and carried identified parts".into());
+            return Err("assembly requires an available actor and identified parts together within reach".into());
         }
         if requests.par_iter().any(|request| {
             request.replica.as_ref().is_some_and(|replica| {
@@ -1289,25 +1279,10 @@ impl CoreHost {
         let draft = owner
             .world
             .prepare_assemblies_at(tick, self.core.decision_time_key(), self.core.seed, requests)?;
-        let accepted: HashSet<_> = draft
-            .outcomes()
-            .par_iter()
-            .filter(|row| row.accepted)
-            .map(|row| row.actor)
-            .collect();
-        let mut part_ids = owner.part_ids.clone();
-        part_ids.par_extend(
-            requests
-                .par_iter()
-                .filter(|row| accepted.contains(&row.actor))
-                .flat_map_iter(|row| row.apparatus.parts.iter().map(|part| part.id)),
-        );
-        part_ids.par_sort_unstable();
         let now = self.core.simulated_millis();
         let owner = self.mechanics.as_mut().expect("mechanics checked");
         let mut results = owner.world.commit_assemblies(draft)?;
         results.par_iter_mut().for_each(|result| result.at_millis = Some(now));
-        owner.part_ids = part_ids;
         Ok(results)
     }
 

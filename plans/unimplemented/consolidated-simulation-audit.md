@@ -14,6 +14,15 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- Mechanical assembly tracks physical part ownership in the mechanics owner.
+  Assembly prepares only its additions, and contention marks losing bids on
+  the actors involved. Personal trials find machines through reachable items.
+  In the development benchmark, one assembly among 50,000 existing machines
+  took about 0.44 ms on one worker versus about 38 ms previously. A batch of
+  100,000 independent assemblies took 340 ms on one worker and 177 ms on six,
+  compared with 538 ms and 266 ms previously. The new run produced identical
+  apparatus state across worker counts.
+
 - Work inclinations use the elapsed decision instant as the randomness key.
   The focused test compares a person who chooses through the general
   activity chooser with one who uses ordinary work planning. Both wait and
@@ -617,7 +626,7 @@ readiness.
 | Import and storage | The [catalog importer](../../crates/game-content-import/src/lib.rs) preserves authored capacities independently of recipe size. Explicit regional storage stays sparse as catalog goods are added. Older regions without explicit storage still use the scenario capacity for each good. Migrate more representative worlds and exercise additional transfer and production paths with sparse storage. |
 | Quantities and lot identity | Optional authored good footprints distinguish occupied capacity units from inventory quantities. Carrying, storage, stock contention, work reservations, and spoilage use the same physical rule. The weighted tests cover mixed goods, identified items, self-funded swaps, expiry, rollback, save validation, and deterministic concentration. Joint mass and volume constraints and individually identified perishable goods remain open. |
 | Production, knowledge, and work | Workshop recipes support several outputs or byproducts. Multiple recipes per character, specific recipe teaching, and practice across creative activities have interval slices. Extend choice and practice across work, and keep exact recipe knowledge distinct from skill and personal preferences. |
-| Reach and apparatus | Regional colocation is a coarse default and mechanically usable parts currently often have to be in one actor's custody. Use shared physical reach and access semantics for installed, carried, and jointly used equipment. Broaden bounded design generation beyond the first compatible component mapping. Preserve identity, wear, breakage, loads, and separate judgments about claims, permission, and cooperation. |
+| Reach and apparatus | People can assemble and operate equipment using identified parts that remain together in a reachable workshop. Assembly choices use a bounded set of available parts prepared for each visited store. Regional colocation remains the coarse default without local walking. Broaden design generation beyond the first compatible component mapping. Preserve identity, wear, breakage, loads, and separate judgments about claims, permission, and cooperation. |
 | Nutrition, diets, and crops | Content packs can add named nutrients with stable identities and authored reserve capacities, metabolism, and deficiency thresholds. An actual consumed portion credits the matching reserve immediately. The folate scenario checks that a refused meal creates no reserve, and verifies decay and physical deficiency across elapsed advances, settlement, and saves. Crops may yield several physical goods in one harvest. Long-straw grain yields both grain and straw, which can be woven into a mat. A denied output leaves the field ripe and produces nothing. The history records accepted bundles. Further dietary preferences and seed selection remain open. |
 | Genetics and expressive traits | Human families and wildlife support named diploid loci, with bindings for courtship desire, physical work vigor, and wildlife hardiness. Broaden expression to other abilities and developmental outcomes. Keep inheritance, mutation, and selection reproducible and retain compact storage and provenance. |
 | Time and system registration | Use explicit units and distinguish simulated time, the caller's advance size, physical deadlines, and decision cadence. Follow the [elapsed-time notes](../../docs/research/elapsed-time-migration.md) for save compatibility and hazard clocks. Reduce central enumerations and fixed-width domain masks where they make independent owner additions costly. Keep typed, batched owner boundaries and use efficient declared schedules or dispatch where useful. |

@@ -1,4 +1,4 @@
-//! Bounded, person-owned alternatives for combining carried components.
+//! Bounded, person-owned alternatives for combining physically reachable components.
 use super::*;
 use game_mechanics::{Apparatus, Assembly, Part};
 mod replication;
@@ -10,6 +10,45 @@ struct CandidatePart {
     rank: u64,
     item: u64,
     component: u32,
+}
+
+fn candidate_parts(
+    owner: &Runtime,
+    container: Option<&game_lots::Container>,
+    now: u64,
+    seed: u64,
+    round: u64,
+) -> Vec<CandidatePart> {
+    let mut parts = Vec::with_capacity(PART_SEARCH_LIMIT + 1);
+    for lot in container.into_iter().flat_map(|holder| &holder.lots) {
+        let Some(item) = lot.item.filter(|&item| !owner.owns_part(item)) else {
+            continue;
+        };
+        if lot.expires_at.is_some_and(|expires| expires <= now) {
+            continue;
+        }
+        let index = owner
+            .materials_by_good
+            .partition_point(|row| row.good < lot.good);
+        let Some(row) = owner
+            .materials_by_good
+            .get(index)
+            .filter(|row| row.good == lot.good)
+        else {
+            continue;
+        };
+        let candidate = CandidatePart {
+            rank: game_genetics::random(seed, item, round),
+            item,
+            component: row.component,
+        };
+        let position = parts.partition_point(|part| *part < candidate);
+        if position < PART_SEARCH_LIMIT {
+            parts.insert(position, candidate);
+            parts.truncate(PART_SEARCH_LIMIT);
+        }
+    }
+    parts
 }
 
 fn assemble(
@@ -76,6 +115,7 @@ impl CoreHost {
         };
         self.core.elapsed_millis().ok_or("no physical interval")?;
         let round = self.core.decision_time_key();
+        let now = self.core.physical.lot_instant(self.core.physical.tick());
         let rest = self.blocked_with_rest(occupied);
         let occupied = rest.as_deref().unwrap_or(occupied);
         let active: HashSet<_> = self
@@ -85,6 +125,26 @@ impl CoreHost {
             .par_iter()
             .filter(|row| row.phase == game_lot_runtime::Phase::Working)
             .map(|row| row.job.worker)
+            .collect();
+        let mut stores: Vec<_> = if self.walking().is_some() {
+            designers
+                .par_iter()
+                .filter_map(|&id| self.mechanical_workshop(id))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        stores.par_sort_unstable();
+        stores.dedup();
+        let workshop_parts: Vec<_> = stores
+            .into_par_iter()
+            .map(|id| {
+                let container = self.core.physical.custody(game_lots::Place::Inventory(id));
+                (
+                    id,
+                    candidate_parts(owner, container, now, self.core.seed ^ id, round),
+                )
+            })
             .collect();
         let mut designs: Vec<_> = designers
             .par_iter()
@@ -99,88 +159,69 @@ impl CoreHost {
                     {
                         return None;
                     }
-                    let container = self
-                        .core
-                        .physical
-                        .custody(game_lots::Place::Person(actor))?;
-                    let mut parts = Vec::with_capacity(PART_SEARCH_LIMIT + 1);
-                    for lot in &container.lots {
-                        let Some(item) = lot.item.filter(|&item| !owner.owns_part(item)) else {
-                            continue;
-                        };
-                        let index = owner
-                            .materials_by_good
-                            .partition_point(|row| row.good < lot.good);
-                        let Some(row) = owner
-                            .materials_by_good
-                            .get(index)
-                            .filter(|row| row.good == lot.good)
-                        else {
-                            continue;
-                        };
-                        let candidate = CandidatePart {
-                            rank: game_genetics::random(self.core.seed ^ actor, item, round),
-                            item,
-                            component: row.component,
-                        };
-                        let position = parts.partition_point(|part| *part < candidate);
-                        if position < PART_SEARCH_LIMIT {
-                            parts.insert(position, candidate);
-                            parts.truncate(PART_SEARCH_LIMIT);
-                        }
-                    }
+                    let container = self.core.physical.custody(game_lots::Place::Person(actor));
+                    let parts =
+                        candidate_parts(owner, container, now, self.core.seed ^ actor, round);
+                    let shared = (!workshop_parts.is_empty())
+                        .then(|| self.mechanical_workshop(actor))
+                        .flatten()
+                        .and_then(|id| indexed(&workshop_parts, id, |row| row.0))
+                        .map(|row| row.1.as_slice());
+                    let considers_chain = indexed(&owner.memories, actor, |row| row.person)
+                        .and_then(|memory| memory.design.as_ref())
+                        .is_some_and(|preferences| preferences.chain_value.is_some());
                     let mut designs = Vec::new();
-                    for &input in &parts {
-                        for &output in parts.iter().filter(|output| output.item != input.item) {
-                            designs.push(assemble(
-                                self.core.seed,
-                                round,
-                                actor,
-                                input,
-                                &[output],
-                                false,
-                            ));
-                        }
-                    }
-                    if let Some(parts) = parts.get(..3) {
-                        let considers_chain = indexed(&owner.memories, actor, |row| row.person)
-                            .and_then(|memory| memory.design.as_ref())
-                            .is_some_and(|preferences| preferences.chain_value.is_some());
+                    for parts in std::iter::once(parts.as_slice()).chain(shared) {
                         for &input in parts {
-                            let outputs: Vec<_> = parts
-                                .iter()
-                                .copied()
-                                .filter(|part| part.item != input.item)
-                                .collect();
-                            designs.push(assemble(
-                                self.core.seed,
-                                round,
-                                actor,
-                                input,
-                                &outputs,
-                                false,
-                            ));
-                            if considers_chain {
+                            for &output in parts.iter().filter(|output| output.item != input.item) {
+                                designs.push(assemble(
+                                    self.core.seed,
+                                    round,
+                                    actor,
+                                    input,
+                                    &[output],
+                                    false,
+                                ));
+                            }
+                        }
+                        if let Some(parts) = parts.get(..3) {
+                            for &input in parts {
+                                let outputs: Vec<_> = parts
+                                    .iter()
+                                    .copied()
+                                    .filter(|part| part.item != input.item)
+                                    .collect();
                                 designs.push(assemble(
                                     self.core.seed,
                                     round,
                                     actor,
                                     input,
                                     &outputs,
-                                    true,
+                                    false,
                                 ));
-                                designs.push(assemble(
-                                    self.core.seed,
-                                    round,
-                                    actor,
-                                    input,
-                                    &[outputs[1], outputs[0]],
-                                    true,
-                                ));
+                                if considers_chain {
+                                    designs.push(assemble(
+                                        self.core.seed,
+                                        round,
+                                        actor,
+                                        input,
+                                        &outputs,
+                                        true,
+                                    ));
+                                    designs.push(assemble(
+                                        self.core.seed,
+                                        round,
+                                        actor,
+                                        input,
+                                        &[outputs[1], outputs[0]],
+                                        true,
+                                    ));
+                                }
                             }
                         }
                     }
-                    if let Some(memory) = indexed(&owner.memories, actor, |row| row.person)
+                    if let Some(container) = container
+                        && let Some(memory) = indexed(&owner.memories, actor, |row| row.person)
                         && let Some(preferences) = &memory.design
                         && (preferences.copy_value.is_some()
                             || preferences.witnessed_copy_value.is_some())

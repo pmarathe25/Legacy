@@ -37,17 +37,30 @@ fn assemblies_reserve_all_parts_and_reject_stale_drafts() {
                 let outcomes = world.commit_assemblies(draft).unwrap();
                 assert_eq!(outcomes.iter().filter(|row| row.accepted).count(), 2);
                 assert!(outcomes[2].accepted);
+                assert_eq!(
+                    world.part_owner(21),
+                    Some(
+                        outcomes
+                            .iter()
+                            .find(|row| { row.actor <= 2 && row.accepted })
+                            .unwrap()
+                            .apparatus
+                    )
+                );
                 let after = world.snapshot();
                 assert!(world.commit_assemblies(stale).is_err());
                 assert_eq!(after, world.snapshot());
-                assert_eq!(
-                    World::compile(
-                        serde_json::from_str(&serde_json::to_string(&after).unwrap()).unwrap()
-                    )
-                    .unwrap()
-                    .snapshot(),
-                    after
-                );
+                let restored = World::compile(
+                    serde_json::from_str(&serde_json::to_string(&after).unwrap()).unwrap(),
+                )
+                .unwrap();
+                assert_eq!(restored.snapshot(), after);
+                for machine in &after.apparatus {
+                    for part in machine.parts.iter() {
+                        assert_eq!(restored.part_owner(part.id), Some(machine.id));
+                    }
+                    assert_eq!(restored.apparatus_by_id(machine.id), Some(machine));
+                }
                 (after, outcomes)
             })
     }
@@ -101,11 +114,15 @@ fn assembly_scaling() {
         .ok()
         .and_then(|v| v.parse::<u64>().ok())
         .unwrap_or(100_000);
+    let existing = std::env::var("LEGACY_ASSEMBLY_EXISTING")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(0);
     let contended = std::env::var_os("LEGACY_ASSEMBLY_CONTENDED").is_some();
     let requests: Vec<_> = (1..=count)
         .map(|actor| {
-            let mut apparatus = machine(if contended { 1 } else { actor });
-            apparatus.id = actor;
+            let mut apparatus = machine(existing + if contended { 1 } else { actor });
+            apparatus.id = existing + actor;
             Assembly {
                 actor,
                 apparatus,
@@ -121,7 +138,7 @@ fn assembly_scaling() {
             .unwrap();
         let mut times = Vec::new();
         for _ in 0..3 {
-            let mut world = world(0);
+            let mut world = world(existing);
             let start = std::time::Instant::now();
             let outcomes = pool.install(|| {
                 let draft = world.prepare_assemblies(1, 7, &requests).unwrap();
@@ -141,7 +158,7 @@ fn assembly_scaling() {
         }
         times.sort_unstable();
         eprintln!(
-            "{workers} workers: {:?} median for {count} assemblies; contended={contended}",
+            "{workers} workers: {:?} median for {count} assemblies with {existing} existing; contended={contended}",
             times[1]
         );
     }

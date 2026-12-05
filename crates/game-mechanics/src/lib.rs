@@ -5,9 +5,9 @@ pub use replication::{MAX_REPLICATION_PARTS, Replica};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use smallvec::SmallVec;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 static NEXT_WORLD: AtomicU64 = AtomicU64::new(1);
 
@@ -126,6 +126,7 @@ pub struct Observation {
 pub struct World {
     state: Snapshot,
     topology: Vec<Topology>,
+    part_owners: HashMap<u64, u64>,
     typed_connections: bool,
     instance: u64,
 }
@@ -166,9 +167,8 @@ pub struct AssemblyDraft {
     instance: u64,
     revision: u64,
     tick: u64,
-    apparatus: Vec<Apparatus>,
+    additions: Vec<(Apparatus, Topology)>,
     outcomes: Vec<AssemblyOutcome>,
-    topology: Vec<Topology>,
 }
 
 impl AssemblyDraft {
@@ -314,13 +314,14 @@ impl World {
             .par_iter()
             .map(|machine| prepare_topology(machine, &state.catalog, typed_connections))
             .collect::<Result<_, _>>()?;
-        let mut part_ids: Vec<_> = state
+        let parts: Vec<_> = state
             .apparatus
             .par_iter()
-            .flat_map_iter(|machine| machine.parts.iter().map(|part| part.id))
+            .flat_map_iter(|machine| machine.parts.iter().map(|part| (part.id, machine.id)))
             .collect();
-        part_ids.par_sort_unstable();
-        if part_ids.par_windows(2).any(|pair| pair[0] == pair[1]) {
+        let part_count = parts.len();
+        let part_owners: HashMap<_, _> = parts.into_par_iter().collect();
+        if part_owners.len() != part_count {
             return Err("duplicated physical part".into());
         }
         let instance = NEXT_WORLD
@@ -331,6 +332,7 @@ impl World {
         Ok(Self {
             state,
             topology,
+            part_owners,
             typed_connections,
             instance,
         })
@@ -342,6 +344,19 @@ impl World {
 
     pub fn apparatus(&self) -> &[Apparatus] {
         &self.state.apparatus
+    }
+
+    /// The current assembly containing this physical item, independent of custody.
+    pub fn part_owner(&self, item: u64) -> Option<u64> {
+        self.part_owners.get(&item).copied()
+    }
+
+    pub fn apparatus_by_id(&self, apparatus: u64) -> Option<&Apparatus> {
+        self.state
+            .apparatus
+            .binary_search_by_key(&apparatus, |row| row.id)
+            .ok()
+            .map(|slot| &self.state.apparatus[slot])
     }
 
     /// Check visible connection types before offering a proposed shape.
@@ -434,12 +449,6 @@ impl World {
                 )
             })
             .collect::<Result<_, _>>()?;
-        let used: HashSet<_> = self
-            .state
-            .apparatus
-            .par_iter()
-            .flat_map_iter(|machine| machine.parts.iter().map(|part| part.id))
-            .collect();
         let eligible: Vec<_> = requests
             .par_iter()
             .map(|request| {
@@ -451,53 +460,54 @@ impl World {
                         .apparatus
                         .parts
                         .iter()
-                        .all(|part| !used.contains(&part.id))
+                        .all(|part| !self.part_owners.contains_key(&part.id))
             })
             .collect();
-        let mut bids: Vec<_> = requests
-            .par_iter()
-            .zip(eligible.par_iter())
-            .filter(|(_, valid)| **valid)
-            .flat_map_iter(|(request, _)| {
-                std::iter::once((0u8, request.apparatus.id, request.actor)).chain(
-                    request
-                        .apparatus
-                        .parts
-                        .iter()
-                        .map(|part| (1u8, part.id, request.actor)),
-                )
-            })
-            .collect();
-        bids.par_sort_unstable();
-        let winners: HashMap<_, _> = bids
-            .par_chunk_by(|a, b| (a.0, a.1) == (b.0, b.1))
-            .map(|group| {
-                let priority = |row: &&(u8, u64, u64)| {
-                    (
-                        random(seed ^ round.rotate_left(17) ^ row.2.rotate_left(29)),
-                        row.2,
+        let denied: Vec<_> = (0..requests.len()).map(|_| AtomicBool::new(false)).collect();
+        if requests.len() > 1 {
+            let mut bids: Vec<_> = requests
+                .par_iter()
+                .zip(eligible.par_iter())
+                .enumerate()
+                .filter(|(_, (_, valid))| **valid)
+                .flat_map_iter(|(slot, (request, _))| {
+                    std::iter::once((0u8, request.apparatus.id, slot)).chain(
+                        request.apparatus.parts.iter().map(move |part| (1u8, part.id, slot)),
                     )
-                };
-                let winner = if group.len() >= 1024 {
-                    group.par_iter().min_by_key(priority)
-                } else {
-                    group.iter().min_by_key(priority)
-                }
-                .expect("nonempty assembly bids");
-                ((winner.0, winner.1), winner.2)
-            })
-            .collect();
+                })
+                .collect();
+            bids.par_sort_unstable();
+            bids.par_chunk_by(|a, b| (a.0, a.1) == (b.0, b.1))
+                .filter(|group| group.len() > 1)
+                .for_each(|group| {
+                    let priority = |row: &&(u8, u64, usize)| {
+                        let actor = requests[row.2].actor;
+                        (random(seed ^ round.rotate_left(17) ^ actor.rotate_left(29)), actor)
+                    };
+                    let winner = if group.len() >= 1024 {
+                        group.par_iter().min_by_key(priority)
+                    } else {
+                        group.iter().min_by_key(priority)
+                    }
+                    .expect("contended assembly bids");
+                    let deny = |row: &(u8, u64, usize)| {
+                        if row.2 != winner.2 {
+                            denied[row.2].store(true, Ordering::Relaxed);
+                        }
+                    };
+                    if group.len() >= 1024 {
+                        group.par_iter().for_each(deny);
+                    } else {
+                        group.iter().for_each(deny);
+                    }
+                });
+        }
         let mut outcomes: Vec<_> = requests
             .par_iter()
             .zip(eligible.par_iter())
-            .map(|(request, valid)| {
-                let accepted = *valid
-                    && winners.get(&(0, request.apparatus.id)) == Some(&request.actor)
-                    && request
-                        .apparatus
-                        .parts
-                        .iter()
-                        .all(|part| winners.get(&(1, part.id)) == Some(&request.actor));
+            .zip(denied.par_iter())
+            .map(|((request, valid), denied)| {
+                let accepted = *valid && !denied.load(Ordering::Relaxed);
                 AssemblyOutcome {
                     actor: request.actor,
                     apparatus: request.apparatus.id,
@@ -507,35 +517,20 @@ impl World {
                 }
             })
             .collect();
-        let accepted: HashSet<_> = outcomes
+        let additions = requests
             .par_iter()
-            .filter(|row| row.accepted)
-            .map(|row| row.actor)
+            .zip(prepared.into_par_iter())
+            .zip(outcomes.par_iter())
+            .filter(|(_, outcome)| outcome.accepted)
+            .map(|((request, topology), _)| (request.apparatus.clone(), topology))
             .collect();
-        let mut machines: Vec<_> = self
-            .state
-            .apparatus
-            .par_iter()
-            .cloned()
-            .zip(self.topology.par_iter().cloned())
-            .collect();
-        machines.par_extend(
-            requests
-                .par_iter()
-                .zip(prepared.into_par_iter())
-                .filter(|(request, _)| accepted.contains(&request.actor))
-                .map(|(request, topology)| (request.apparatus.clone(), topology)),
-        );
-        machines.par_sort_unstable_by_key(|(machine, _)| machine.id);
-        let (apparatus, topology) = machines.into_par_iter().unzip();
         outcomes.par_sort_unstable_by_key(|row| row.actor);
         Ok(AssemblyDraft {
             instance: self.instance,
             revision: self.state.revision,
             tick,
-            apparatus,
+            additions,
             outcomes,
-            topology,
         })
     }
 
@@ -549,7 +544,7 @@ impl World {
         {
             return Err("stale mechanical assembly draft".into());
         }
-        if draft.outcomes.iter().all(|outcome| !outcome.accepted) {
+        if draft.additions.is_empty() {
             return Ok(draft.outcomes);
         }
         let revision = self
@@ -557,11 +552,26 @@ impl World {
             .revision
             .checked_add(1)
             .ok_or("mechanics revision overflow")?;
-        let prior = std::mem::replace(&mut self.state.apparatus, draft.apparatus);
-        self.topology = draft.topology;
+        self.part_owners.extend(draft.additions.iter().flat_map(|(machine, _)| {
+            machine.parts.iter().map(|part| (part.id, machine.id))
+        }));
+        if draft.additions.len() <= 8 {
+            for (machine, topology) in draft.additions {
+                let slot = self.state.apparatus.partition_point(|row| row.id < machine.id);
+                self.state.apparatus.insert(slot, machine);
+                self.topology.insert(slot, topology);
+            }
+        } else {
+            let mut machines: Vec<_> = std::mem::take(&mut self.state.apparatus)
+                .into_par_iter()
+                .zip(std::mem::take(&mut self.topology).into_par_iter())
+                .collect();
+            machines.extend(draft.additions);
+            machines.par_sort_unstable_by_key(|(machine, _)| machine.id);
+            (self.state.apparatus, self.topology) = machines.into_par_iter().unzip();
+        }
         self.state.last_tick = Some(draft.tick);
         self.state.revision = revision;
-        prior.into_par_iter().for_each(drop);
         Ok(draft.outcomes)
     }
 

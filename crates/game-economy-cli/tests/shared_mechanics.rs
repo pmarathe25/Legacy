@@ -7,6 +7,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 fn scene() -> CoreHost {
+    workshop_scene(false, false)
+}
+
+fn workshop_scene(stored_parts: bool, autonomous: bool) -> CoreHost {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let authored =
         std::fs::read_to_string(root.join("content/scenarios/economy-core-personal-design.toml"))
@@ -70,6 +74,26 @@ to = { kind = "store", id = 9 }
 ticks = 120
 "#,
     );
+    if stored_parts {
+        source = source.replace(
+            "items = [{ id = 1001, good = \"timber\" }, { id = 1002, good = \"tool\" }]\n",
+            "",
+        );
+        source = source.replace("items = [{ id = 1003, good = \"tool\" }]", "items = [{ id = 1001, good = \"timber\" }, { id = 1002, good = \"tool\" }, { id = 1003, good = \"tool\" }]");
+    }
+    if autonomous {
+        source = source.replacen("controlled = true\n", "", 1).replace(
+            "{ domain = 6, enabled = true, bias = 10 }, ",
+            "",
+        );
+        source.push_str(
+            r#"
+[[local_transport.walking.positions]]
+person = 1
+location = { kind = "at", region = 1, endpoint = { kind = "store", id = 9 } }
+"#,
+        );
+    }
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let path = std::env::temp_dir().join(format!(
         "legacy-shared-mechanics-{}-{}.toml",
@@ -80,6 +104,55 @@ ticks = 120
     let loaded = game_economy_cli::core_scenario(&path, &root.join("content"));
     std::fs::remove_file(path).unwrap();
     loaded.unwrap()
+}
+
+#[test]
+fn workshop_assembly_can_be_chosen_without_taking_custody() {
+    let run = |workers| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut host = workshop_scene(true, true);
+                let mut designs = host.preview_mechanical_designs(&[1], &[]).unwrap();
+                assert!(!designs.is_empty());
+                let rival = designs.pop().unwrap().apparatus;
+                assert!(Player::new(&mut host, 2).unwrap().assemble(rival).is_err());
+
+                let run = host.advance_continuous(1, &[]).unwrap();
+                assert_eq!(run.failure, None);
+                assert!(run.events.iter().any(|event| matches!(event,
+                    game_economy::core_interval::CoreRunEvent::MechanicalAssemblies(rows)
+                        if rows.iter().any(|row| row.actor == 1 && row.accepted)
+                )));
+                {
+                    let mut visitor = Player::new(&mut host, 2).unwrap();
+                    visitor.walk(LocalEndpoint::Store { id: 9 }).unwrap();
+                }
+                assert_eq!(host.advance_continuous(120, &[]).unwrap().failure, None);
+                let visitor = Player::new(&mut host, 2).unwrap();
+                let view = visitor.view().unwrap();
+                assert!(view.possessions.is_empty());
+                assert_eq!(view.shared_apparatus.len(), 2);
+                assert!(view.shared_apparatus.iter().any(|row| {
+                    row.store == 9
+                        && row
+                            .apparatus
+                            .parts
+                            .iter()
+                            .map(|part| part.id)
+                            .eq([1001, 1002])
+                }));
+                let snapshot = host.snapshot();
+                assert_eq!(
+                    CoreHost::resume(snapshot.clone()).unwrap().snapshot(),
+                    snapshot
+                );
+                snapshot
+            })
+    };
+    assert_eq!(run(1), run(6));
 }
 
 #[test]
@@ -181,9 +254,11 @@ fn a_reachable_shared_machine_uses_its_real_parts_and_arbitrates_simultaneous_tr
                         &[],
                     )
                     .unwrap();
-                assert!(independent.iter().all(|row| {
-                    row.outcome == Outcome::Moved && row.at_millis == Some(360)
-                }));
+                assert!(
+                    independent
+                        .iter()
+                        .all(|row| { row.outcome == Outcome::Moved && row.at_millis == Some(360) })
+                );
                 let mut visitor = Player::new(&mut host, 2).unwrap();
                 assert!(visitor.move_apparatus(7, 9, false).unwrap());
                 assert_eq!(visitor.view().unwrap().carried_apparatus, [apparatus]);

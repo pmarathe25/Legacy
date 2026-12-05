@@ -110,6 +110,8 @@ Continuing can also draw on the helper's own fear (domain `44`) or felt obligati
 
 A `[[mechanics.memories]]` entry can set `exploration.revisit_stall` with `after_millis`, signed `change` values for force, distance or load, and a signed `value`. Once a personally observed stall is old enough, the character can weigh a changed trial against their usual approach and other activities. Trying it still requires reachable apparatus and the character's physical ability.
 
+A person can assemble identified parts together in their cargo or a reachable local store. With local walking enabled, people at a store can consider designs from its unassigned parts through personal choice domain `13`. The parts stay in that store. A design cannot mix parts from separate holders.
+
 `economy-core-exchange.toml` describes personal exchange policies and offers using named goods. Each `[[market.policies]]` entry has a person, `enabled`, `propose`, and `request_help` choices, optional minimum gain and help value, a `values` table keyed by good name, and optional personal influences. `[[market.offers]]` entries name a proposer and recipient and use `give` and `receive` tables keyed by good name. Offers do not reserve the stated goods.
 
 `economy-core-writing.toml` demonstrates a personal text author, a reader, script knowledge, text retention preferences, and physical paper and ink. Writing creates an identified page in the author's custody; reading depends on a person's own script knowledge and possession. Another person independently practices the known script using their own supplies.

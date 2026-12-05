@@ -12,24 +12,26 @@ The owner can also stage explicit assembly proposals, validating each proposed
 graph and arbitrating competing apparatus identifiers and parts in parallel.
 A proposal succeeds only if it wins every resource; it may lose resources to a
 proposal that itself loses another resource. The interval host verifies that an
-available actor actually carries each correctly typed identified part before it
-commits. An opted-in person can also compare a generated two-part design with
-other activities and idleness in the shared choice round. The host retains the
-exact selected parts and revalidates before assembly. Assembly currently has no
-duration or disassembly, and design search, experimentation and learning are
-still rudimentary.
+available actor can reach each correctly typed identified part in the same
+container before it commits. Parts can stay in a workshop throughout assembly.
+An opted-in person at the workshop can compare generated designs with other
+activities and idleness. The host retains the exact selected parts and
+revalidates before assembly. Assembly currently has no duration or disassembly.
 
 The ignored `assembly_scaling` benchmark stages and commits 100,000 proposals.
 Median times at one, two, four and six workers were 86.1, 59.3, 44.9 and
 40.3 ms for independent parts, and 57.4, 31.9, 20.7 and 17.3 ms when all
 proposals competed for the same parts. Results matched across worker counts;
 these timings exclude physical-custody and personal-choice processing.
+Set `LEGACY_ASSEMBLY_EXISTING` to include an established apparatus population
+and `LEGACY_ASSEMBLIES` to specify the number of new proposals. Part ownership
+is indexed at runtime and each draft stages only its accepted additions.
 
 The caller supplies actual chosen experiments and is responsible for verifying
 people's locations, effort, part custody and access. The interval host offers an
-explicit experiment API that checks actors' carried identified items and effort
+explicit experiment API that checks reachable identified items and effort
 limits. A person without authored trial policies can consider one generated
-trial for each carried apparatus; their own remembered outcomes can influence
+trial for each carried or workshop apparatus. Their remembered outcomes can influence
 the value of each candidate. Optional `exploration` on a person's mechanical
 memory adjusts the next trial's force, distance, and load from their latest
 personally observed trial of that apparatus. Adjustments are signed and chosen

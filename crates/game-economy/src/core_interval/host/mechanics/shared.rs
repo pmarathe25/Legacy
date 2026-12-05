@@ -10,6 +10,16 @@ pub struct CoreSharedApparatus {
 }
 
 impl CoreHost {
+    pub(super) fn mechanical_workshop(&self, person: u64) -> Option<u64> {
+        match self.local_location(person) {
+            Some(Location::At {
+                endpoint: Endpoint::Store { id },
+                ..
+            }) if self.mechanical_store_reachable(person, id) => Some(id),
+            _ => None,
+        }
+    }
+
     pub(super) fn mechanical_store_reachable(&self, person: u64, store: u64) -> bool {
         let Some(person_row) = self.core.person(person) else {
             return false;
@@ -56,27 +66,34 @@ impl CoreHost {
             return Vec::new();
         };
         let now = self.core.physical.lot_instant(self.core.physical.tick());
-        owner
-            .world
-            .apparatus()
-            .par_iter()
-            .filter_map(|apparatus| {
-                let place = self.mechanical_holder(person, apparatus)?;
-                let Place::Inventory(store) = place else {
-                    return None;
-                };
-                parts_present(
-                    self.core.physical.custody(place),
-                    apparatus,
-                    &owner.materials,
-                    now,
-                )
-                .then(|| CoreSharedApparatus {
+        let in_store = |store| {
+            let holder = self.core.physical.custody(Place::Inventory(store));
+            owner
+                .apparatus_in(holder.into_iter())
+                .filter(move |machine| parts_present(holder, machine, &owner.materials, now))
+                .map(move |machine| CoreSharedApparatus {
                     store,
-                    apparatus: apparatus.clone(),
+                    apparatus: machine.clone(),
                 })
-            })
-            .collect()
+        };
+        if self.walking().is_some() {
+            return self
+                .mechanical_workshop(person)
+                .into_iter()
+                .flat_map(in_store)
+                .collect();
+        }
+        let Some(transport) = &self.local_transport else {
+            return Vec::new();
+        };
+        let mut shared: Vec<_> = transport
+            .stores
+            .par_iter()
+            .filter(|store| self.mechanical_store_reachable(person, store.id))
+            .flat_map_iter(|store| in_store(store.id))
+            .collect();
+        shared.par_sort_unstable_by_key(|row| row.apparatus.id);
+        shared
     }
 
     /// Move all parts together so that the apparatus remains usable in its new custody.
