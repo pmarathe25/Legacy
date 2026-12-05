@@ -36,8 +36,8 @@ to track rates, deadlines, and behavior under different advance sizes. The
   ten-minute advances with one worker. The projected physiology and saved
   interval tests also passed.
 
-- Ordinary work and assistance use recipe-specific physical capabilities when
-  that owner is enabled. A younger but stronger individual can perform work
+- Ordinary work, assistance, and takeover of unfinished jobs use recipe-specific
+  physical capabilities when that owner is enabled. A younger but stronger individual can perform work
   that a weaker adult cannot do. Carrying limits belong to individual custody
   holders. The same load can be denied for one person and accepted for another.
 - Workers can pause without spending their reserved inputs or losing progress.
@@ -570,7 +570,7 @@ readiness.
 | Teaching and language | Personal choice profiles can independently decline or rank practice lessons during encounters. Extend this to competition with other activities, comprehension, and incidental learning. Preserve exact recipe knowledge separately. Keep phoneme mappings and written marks personal and revisable, with choices about whether to explain, adopt, or modify them. |
 | Interpretation and relationships | Ordinary and pressured encounters support signed trust and affinity responses by person and directed relationship. People can ask acquaintances for food, and prospective donors can keep different reserves or part with them under their own pressure preferences. Promise outcomes and help have shared fallbacks and personal and directed overrides. Extend signed and neutral interpretation to more actions, preserving the ability to enjoy harm, feel no obligation, distrust a helpful person, and help from affection, fear, or obligation. |
 | Family and learned inclinations | Either participant can initiate a subjective mating opportunity using inherited desire. Each person weighs their own feelings and circumstances. A match can occur outside a partnership. Legacy automatic pairing still uses pedigree exclusions. Personal childhood familiarity comes from actual meetings with peers or visits from caregivers. Signed preferences can change adult choices in opposite directions. Other ways of learning family relationships remain open. Review the single reciprocal partner field and the feature policies copied from a parent, retaining genetic dispositions while allowing experience and upbringing to change behavior. |
-| Dependent care | Directed personal preferences let parents and non-parents choose care based on affinity, fear, felt obligation, and hunger. A recent, personally interpreted signal can also motivate a visit and a real food transfer to a child with no prior care relationship. The receipt attributes the sound and the caregiver's interpretation. Visits, food transfers, and neglect can run on independent elapsed deadlines. Each child can develop a different disposition to feeling obligated from the care they experience. Broader casual discovery and comparisons with other activities remain open. |
+| Dependent care | Directed personal preferences let parents and non-parents choose care based on affinity, fear, felt obligation, and hunger. A recent, personally interpreted signal can also motivate a visit and a real food transfer to a child with no prior care relationship. The receipt attributes the sound and the caregiver's interpretation. Visits, food transfers, and neglect can run on independent elapsed deadlines. Each child can develop a different disposition to feeling obligated from the care they experience. An optional personal work value lets a caregiver compare the visit with continuing their current job. They can leave the job or keep it paused for a later choice. Broader casual discovery and comparisons beyond work remain open. |
 | Trade and agreements | Recipients rank physically feasible offers using their own values and social incentives before arbitration. Personal incentives can assign signed weights to affinity, fear, trust, and obligation. Expand bounded known counterparties and decisions based on perceived feasibility. Refusal and withdrawal are available. An actor can claim to have goods or make a promise without verified custody. Actual settlement requires the goods and respects capacity and conservation. |
 | Observation and testimony | A remembered food estimate can remain private. A person can choose to share it or respond to their own pressure threshold. They may deliberately misstate a quantity for an individual listener. The receiver can apply their own trust policy. Records preserve the witness, observation time, counting scope, and immediate speaker. Extend comparable perception and evidence to other resources and physical situations. |
 | Meals, search, and travel | The personal choice round ranks foods, profiled local walks, and profiled food-seeking departures. Optional on-site meals let people choose accessible stock portions that their cargo cannot fit. Food seekers can weigh personal evidence and reconsider at waypoints. Extend activity competition to other regional motives and exposure risks. Older meal and search policies still have shared defaults. Keep physical progress, route closures, and observations of failures. |
@@ -619,7 +619,11 @@ Source entry points for rechecking these behaviors include the
    hours in one-minute advances preserved identical state and event digests at
    one, two, four, six, and eight workers. The mixed 20,000-person workload
    reached 2.28× at eight workers. The 5,100-person shared-stock workload
-   peaked at 1.58× at six workers. Both ran on a loaded host.
+   peaked at 1.58× at six workers. Revision `07e961d6` preserved identical state
+   and event digests within each of those workloads as well. Its development
+   build reached 2.90× at eight workers for the mixed world and 2.05× at six
+   for the shared stock. Timings were measured on a loaded host. The
+   simulation and development profiles have different compiler settings.
 5. Keep the long-running milestone integrated. Run a representative scenario
    with the available features and suitable tick granularity before interpreting
    centuries of output. Stream causal events for narrative histories of people,
