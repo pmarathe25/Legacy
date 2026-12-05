@@ -193,7 +193,23 @@ impl Goals {
     }
 
     pub fn policies_at(&self, base: &Autowork, tick: u64, now: Option<u128>) -> Autowork {
-        let mut occupied: Vec<_> = base.policies.par_iter().map(|p| p.person).collect();
+        self.policies_for(base, tick, now, |_| true)
+    }
+
+    pub fn policies_for(
+        &self,
+        base: &Autowork,
+        tick: u64,
+        now: Option<u128>,
+        selected: impl Fn(u64) -> bool + Sync,
+    ) -> Autowork {
+        let mut policies: Vec<_> = base
+            .policies
+            .par_iter()
+            .filter(|row| selected(row.person))
+            .cloned()
+            .collect();
+        let mut occupied: Vec<_> = policies.par_iter().map(|row| row.person).collect();
         if occupied.par_windows(2).any(|pair| pair[0] > pair[1]) {
             occupied.par_sort_unstable();
         }
@@ -201,7 +217,8 @@ impl Goals {
             .people
             .par_iter()
             .filter(|g| {
-                g.enabled
+                selected(g.person)
+                    && g.enabled
                     && g.progress < g.target
                     && self.ready_at(g, tick, now)
                     && occupied.binary_search(&g.person).is_err()
@@ -237,7 +254,6 @@ impl Goals {
         } else {
             goals.par_iter().map(|goal| policy(goal)).collect()
         };
-        let mut policies: Vec<_> = base.policies.par_iter().cloned().collect();
         policies.extend(picked);
         Autowork {
             next_id: base.next_id,

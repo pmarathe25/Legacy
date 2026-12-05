@@ -2563,7 +2563,13 @@ impl CoreHost {
         blocked: &[u64],
         rate: u64,
     ) -> Result<Vec<game_autowork::Opportunity>, String> {
-        self.preview_work_with_hunger_limit(blocked, rate, self.ordinary_work_hunger_limit(), false)
+        self.preview_work_with_hunger_limit(
+            blocked,
+            rate,
+            self.ordinary_work_hunger_limit(),
+            false,
+            None,
+        )
     }
 
     fn ordinary_work_hunger_limit(&self) -> u32 {
@@ -2580,6 +2586,7 @@ impl CoreHost {
         rate: u64,
         max_hunger: u32,
         personal: bool,
+        actors: Option<&[u64]>,
     ) -> Result<Vec<game_autowork::Opportunity>, String> {
         if rate == 0 || blocked.par_windows(2).any(|rows| rows[0] >= rows[1]) {
             return Err("invalid occupied people or work rate".into());
@@ -2597,7 +2604,10 @@ impl CoreHost {
         } else if let Some(personality) = &self.personality {
             busy.par_extend(personality.work_refusals(self.core.seed, tick));
         }
-        if !personal && self.work_capabilities.is_none() && let Some(family) = &self.family {
+        if !personal
+            && self.work_capabilities.is_none()
+            && let Some(family) = &self.family
+        {
             busy.par_extend(game_economy_work::underage_at(
                 family,
                 Some(self.core.simulated_millis()),
@@ -2605,8 +2615,21 @@ impl CoreHost {
         }
         busy.par_sort_unstable();
         busy.dedup();
-        let effective = self.effective_autonomous_work(&busy)?;
-        let effective = effective.policy.as_ref().unwrap_or(owner);
+        let selected = |person| actors.is_none_or(|ids| ids.binary_search(&person).is_ok());
+        let scoped = actors.map(|_| Autowork {
+            next_id: owner.next_id,
+            policies: owner
+                .policies
+                .par_iter()
+                .filter(|row| selected(row.person))
+                .cloned()
+                .collect(),
+            requests: None,
+        });
+        let base = scoped.as_ref().unwrap_or(owner);
+        let effective = self.work_goal_policies(base, selected);
+        let effective = self.plan_work_goal_inputs(base, effective)?;
+        let effective = effective.as_ref().unwrap_or(base);
         // Learned recipes add opportunities only to the personal chooser. An
         // existing explicit policy, including a disabled one, takes precedence.
         let expanded = if personal {
@@ -2622,6 +2645,7 @@ impl CoreHost {
                     let additions: Vec<_> = knowledge
                         .minds
                         .par_iter()
+                        .filter(|mind| selected(mind.person))
                         .flat_map_iter(|mind| {
                             mind.known.iter().filter_map(|&recipe| {
                                 (!existing.contains(&(mind.person, recipe))).then_some(
@@ -2784,17 +2808,27 @@ impl CoreHost {
         Ok(outcomes)
     }
 
-    /// Prepare the same goal-derived policy for inspection and admission.
-    fn effective_autonomous_work(&self, blocked: &[u64]) -> Result<EffectiveWork, String> {
-        let mut effective = self
-            .goals
-            .as_ref()
-            .zip(self.autowork.as_ref())
-            .map(|(goals, owner)| goals.policies_at(owner, self.core.physical.tick(), Some(self.core.simulated_millis())));
-        let candidates = self.goal_work_candidates(blocked, effective.as_ref());
-        if let (Some(goals), Some(base), Some(planned)) = (
+    fn work_goal_policies(
+        &self,
+        base: &Autowork,
+        selected: impl Fn(u64) -> bool + Sync,
+    ) -> Option<Autowork> {
+        let goals = self.goals.as_ref()?;
+        Some(goals.policies_for(
+            base,
+            self.core.physical.tick(),
+            Some(self.core.simulated_millis()),
+            selected,
+        ))
+    }
+
+    fn plan_work_goal_inputs(
+        &self,
+        base: &Autowork,
+        mut effective: Option<Autowork>,
+    ) -> Result<Option<Autowork>, String> {
+        if let (Some(goals), Some(planned)) = (
             self.goals.as_ref().filter(|goals| goals.plan_inputs),
-            self.autowork.as_ref(),
             effective.as_mut(),
         ) {
             let tick = self.core.physical.tick();
@@ -2818,9 +2852,22 @@ impl CoreHost {
                 goals.review_ordinal(self.core.simulated_millis(), tick),
             );
         }
+        Ok(effective)
+    }
+
+    fn effective_autonomous_work(&self, blocked: &[u64]) -> Result<EffectiveWork, String> {
+        let Some(base) = &self.autowork else {
+            return Ok(EffectiveWork {
+                policy: None,
+                goal_candidates: Vec::new(),
+            });
+        };
+        let effective = self.work_goal_policies(base, |_| true);
+        let goal_candidates = self.goal_work_candidates(blocked, effective.as_ref());
+        let policy = self.plan_work_goal_inputs(base, effective)?;
         Ok(EffectiveWork {
-            policy: effective,
-            goal_candidates: candidates,
+            policy,
+            goal_candidates,
         })
     }
     fn start_autonomous_work_inner(

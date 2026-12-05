@@ -762,13 +762,15 @@ impl CoreHost {
         } else {
             Vec::new()
         };
-        let effective = self.effective_autonomous_work(blocked)?;
+        let chosen_workers: std::collections::HashSet<_> =
+            intents.par_iter().map(|row| row.actor).collect();
+        let effective = self.work_goal_policies(owner, |person| chosen_workers.contains(&person));
         let selected: std::collections::HashSet<_> = intents
             .par_iter()
             .map(|row| (row.actor, row.key.action as u32))
             .collect();
-        let candidates: Vec<_> = effective
-            .goal_candidates
+        let candidates: Vec<_> = self
+            .goal_work_candidates(blocked, effective.as_ref())
             .into_par_iter()
             .filter(|row| selected.contains(row))
             .collect();
@@ -1429,7 +1431,7 @@ impl CoreHost {
                 })
             {
                 Ok(self
-                    .preview_work_with_hunger_limit(&busy, schedule.work_rate, u32::MAX, true)?
+                    .preview_work_with_hunger_limit(&busy, schedule.work_rate, u32::MAX, true, actors)?
                     .into_par_iter()
                     .map(|opportunity| CoreChoiceIntent {
                         food_trip: None,
