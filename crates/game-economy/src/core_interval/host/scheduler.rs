@@ -4119,6 +4119,18 @@ impl CoreHost {
                             choices.par_sort_unstable_by_key(|event| event.actor);
                             self.record_personal_choices(&mut run, choices);
                         }
+                        let (helpers, choices) = attempt!('run,
+                            self.assist_newly_started_work(&busy, &intents, &starts, people)
+                        );
+                        if !choices.is_empty() {
+                            self.record_personal_choices(&mut run, choices);
+                        }
+                        if !helpers.is_empty() {
+                            meal_people.par_extend(helpers.par_iter().copied());
+                            meal_people.par_sort_unstable();
+                            meal_people.dedup();
+                            self.record_crew_starts(&mut run, helpers);
+                        }
                         let next = if let Some(remaining) = remaining {
                             self.after_selected_batch(meal_people, intents, remaining)
                         } else if construction_after {

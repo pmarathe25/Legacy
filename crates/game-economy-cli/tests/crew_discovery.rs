@@ -3,6 +3,48 @@ use game_production::Start;
 use std::path::Path;
 
 #[test]
+fn people_can_choose_to_join_jobs_opened_after_their_first_review() {
+    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let opening = game_economy_cli::core_scenario(
+        &content.join("scenarios/economy-crew-discovery.toml"),
+        &content,
+    )
+    .unwrap()
+    .snapshot();
+    let run = |workers, spans: &[u64]| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut host = CoreHost::resume(opening.clone()).unwrap();
+                let mut admitted = Vec::new();
+                for &span in spans {
+                    let run = host.advance_continuous(span, &[]).unwrap();
+                    assert_eq!(run.failure, None);
+                    for event in run.events {
+                        if let CoreRunEvent::CrewStarts { at_millis, crew } = event {
+                            admitted.extend(
+                                crew.into_iter()
+                                    .map(|row| (at_millis, row.helper, row.lead)),
+                            );
+                        }
+                    }
+                    let saved = serde_json::to_vec(&host.snapshot()).unwrap();
+                    host = CoreHost::resume(serde_json::from_slice(&saved).unwrap()).unwrap();
+                }
+                admitted.sort_unstable();
+                assert_eq!(
+                    admitted,
+                    [(0, 3, 1), (0, 4, 2), (300_000, 3, 1), (300_000, 4, 2)]
+                );
+                (host.snapshot(), admitted)
+            })
+    };
+    assert_eq!(run(1, &[300_001]), run(6, &[13, 299_987, 1]));
+}
+
+#[test]
 fn each_helper_can_find_and_rank_local_crews_on_their_own() {
     let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
     let opening = game_economy_cli::core_scenario(

@@ -221,15 +221,60 @@ impl CoreHost {
         blocked: &[u64],
         allowed: impl Fn(u64) -> bool + Sync,
     ) -> Result<Vec<u64>, String> {
-        if self
-            .shared_work
-            .as_ref()
-            .is_some_and(|owner| !owner.sessions.is_empty())
-        {
-            return Err("helper assignments are already active".into());
-        }
         let candidates = self.assistance_candidates(blocked, false, None, |person, _| allowed(person))?;
         self.admit_assistance(candidates)
+    }
+
+    /// An idle person can reconsider a job that opened after their earlier review.
+    pub(super) fn assist_newly_started_work(
+        &mut self,
+        blocked: &[u64],
+        intents: &[CoreChoiceIntent],
+        starts: &[(u64, u64, bool)],
+        profiles: &[game_personal_choice::Person],
+    ) -> Result<(Vec<u64>, Vec<CoreChoiceEvent>), String> {
+        use game_personal_choice::{Key, rank};
+        let Some(owner) = self.shared_work.as_ref().filter(|owner| !owner.owner.discovery.is_empty()) else {
+            return Ok((Vec::new(), Vec::new()));
+        };
+        let mut jobs: Vec<_> = starts.par_iter().filter_map(|&(_, job, accepted)| accepted.then_some(job)).collect();
+        if jobs.is_empty() {
+            return Ok((Vec::new(), Vec::new()));
+        }
+        jobs.par_sort_unstable();
+        let mut busy = blocked.to_vec();
+        busy.par_extend(intents.par_iter().map(|intent| intent.actor));
+        busy.par_sort_unstable();
+        busy.dedup();
+        let looking: HashSet<_> = owner.owner.discovery.par_iter().map(|profile| profile.person).collect();
+        let mut candidates = self.assistance_candidates(&busy, true, None, |person, job| {
+            jobs.binary_search(&job).is_ok() && looking.contains(&person)
+        })?;
+        candidates.par_sort_unstable_by_key(|row| (row.person, row.job));
+        let round = self.core.decision_time_key();
+        let select: Vec<_> = candidates.par_chunk_by(|a, b| a.person == b.person).filter_map(|offers| {
+            let index = profiles.binary_search_by_key(&offers[0].person, |row| row.id).ok()?;
+            let profile = &profiles[index];
+            offers.iter().filter_map(|offer| {
+                let key = Key { domain: personal_choice::ASSIST, action: offer.job };
+                rank(profile, key, offer.value, self.core.seed, round).map(|rank| (rank, offer))
+            }).max_by_key(|row| row.0).map(|(_, offer)| offer.clone())
+        }).collect();
+        let attempts: Vec<_> = select.par_iter().map(|offer| (offer.person, offer.job)).collect();
+        let admitted = self.admit_assistance(select)?;
+        let offset_millis = self.core.elapsed_millis().ok_or("no physical interval")?;
+        let choices = attempts.into_par_iter().map(|(actor, job)| CoreChoiceEvent {
+            tick: self.core.physical.tick(),
+            offset_millis,
+            actor,
+            key: Some(Key { domain: personal_choice::ASSIST, action: job }),
+            outcome: if admitted.binary_search(&actor).is_ok() {
+                CoreChoiceOutcome::Accepted
+            } else {
+                CoreChoiceOutcome::Denied
+            },
+        }).collect();
+        Ok((admitted, choices))
     }
 
     pub(super) fn assist_selected_work(
