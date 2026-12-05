@@ -2,7 +2,9 @@
 use super::*;
 mod design;
 mod inquiry;
+mod processing;
 mod shared;
+pub use processing::MechanicalProcess;
 pub use shared::CoreSharedApparatus;
 use std::collections::HashMap;
 
@@ -78,6 +80,8 @@ pub struct MechanicalLoadRequest {
     pub input_distance: u64,
     pub required_travel: u64,
     pub movement: game_lots::Movement,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,6 +93,7 @@ pub enum MechanicalLoadOutcome {
     Broken,
     InsufficientTravel,
     Moved,
+    Processed,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -97,6 +102,8 @@ pub struct MechanicalLoadResult {
     pub actor: u64,
     pub outcome: MechanicalLoadOutcome,
     pub observation: Option<game_mechanics::Observation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process: Option<u32>,
 }
 
 /// One person's optional inclination to attempt an exact physical load action.
@@ -291,6 +298,8 @@ pub struct CoreMechanics {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub load_materials: Vec<MechanicalLoadMaterial>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub processes: Vec<MechanicalProcess>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub load_policies: Vec<MechanicalLoadPolicy>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub watch_policies: Vec<MechanicalWatchPolicy>,
@@ -309,6 +318,7 @@ pub(super) struct Runtime {
     materials: Vec<MechanicalMaterial>,
     materials_by_good: Vec<MechanicalMaterial>,
     load_materials: Vec<MechanicalLoadMaterial>,
+    processes: Vec<MechanicalProcess>,
     load_policies: Vec<MechanicalLoadPolicy>,
     watch_policies: Vec<MechanicalWatchPolicy>,
     capabilities: Vec<MechanicalCapability>,
@@ -335,6 +345,18 @@ impl CoreMechanics {
                 .load_materials
                 .par_windows(2)
                 .any(|rows| rows[0].good >= rows[1].good)
+            || self.processes.par_windows(2).any(|rows| rows[0].id >= rows[1].id)
+            || self.processes.par_iter().any(|row| {
+                row.id == 0
+                    || row.input == row.output
+                    || row.input_quantity == 0
+                    || row.output_quantity == 0
+                    || row.required_force == 0
+                    || row.required_travel == 0
+                    || [row.input, row.output].iter().any(|id| {
+                        core.physical.goods().binary_search_by_key(id, |good| good.id).is_err()
+                    })
+            })
             || self.load_policies.par_windows(2).any(|rows| {
                 (rows[0].request.actor, rows[0].id) >= (rows[1].request.actor, rows[1].id)
             })
@@ -368,7 +390,7 @@ impl CoreMechanics {
                     || request.movement.id != 0
                     || request.movement.quantity == 0
                     || request.movement.to.is_none()
-                    || request.movement.to == Some(request.movement.from)
+                    || (request.process.is_none() && request.movement.to == Some(request.movement.from))
                     || !request.movement.from.accepts(request.movement.good)
                     || request
                         .movement
@@ -381,10 +403,7 @@ impl CoreMechanics {
                         .people
                         .binary_search_by_key(&request.actor, |person| person.id)
                         .is_err()
-                    || self
-                        .load_materials
-                        .binary_search_by_key(&request.movement.good, |row| row.good)
-                        .is_err()
+                    || processing::load_force(&request, &self.load_materials, &self.processes).is_none()
                     || self
                         .world
                         .apparatus
@@ -614,6 +633,7 @@ impl CoreMechanics {
             materials: self.materials,
             materials_by_good,
             load_materials: self.load_materials,
+            processes: self.processes,
             load_policies: self.load_policies,
             watch_policies: self.watch_policies,
             capabilities: self.capabilities,
@@ -633,6 +653,7 @@ impl Runtime {
             world: self.world.snapshot(),
             materials: self.materials.clone(),
             load_materials: self.load_materials.clone(),
+            processes: self.processes.clone(),
             load_policies: self.load_policies.clone(),
             watch_policies: self.watch_policies.clone(),
             capabilities: self.capabilities.clone(),
@@ -1294,17 +1315,11 @@ impl CoreHost {
                     game_lots::Place::Inventory(id) => self.mechanical_store_reachable(request.actor, id),
                     _ => false,
                 };
-                let Some(material) = indexed(
+                let Some(force) = processing::load_force(
+                    &request,
                     &owner.load_materials,
-                    u64::from(request.movement.good),
-                    |row| u64::from(row.good),
+                    &owner.processes,
                 ) else {
-                    return false;
-                };
-                let Some(force) = material
-                    .force_per_unit
-                    .checked_mul(request.movement.quantity)
-                else {
                     return false;
                 };
                 let experiment = game_mechanics::Experiment {
@@ -1329,9 +1344,37 @@ impl CoreHost {
                             index.allows(request.actor, region, request.movement.good)
                         }))
                     && owner.eligible(self, &experiment, occupied, &active)
+                    && (request.process.is_none() || processing::available(self, request.movement))
             })
             .copied()
             .collect())
+    }
+
+    pub fn controlled_mechanical_operations(
+        &self,
+        person: u64,
+    ) -> Result<&[MechanicalLoadPolicy], String> {
+        self.controlled_person(person)?;
+        let Some(owner) = &self.mechanics else {
+            return Ok(&[]);
+        };
+        let first = owner.load_policies.partition_point(|row| row.request.actor < person);
+        let last = owner.load_policies.partition_point(|row| row.request.actor <= person);
+        Ok(&owner.load_policies[first..last])
+    }
+
+    pub fn operate_controlled_mechanics(
+        &mut self,
+        person: u64,
+        operation: u64,
+    ) -> Result<MechanicalLoadResult, String> {
+        let policies = self.controlled_mechanical_operations(person)?;
+        let index = policies.binary_search_by_key(&operation, |row| row.id)
+            .map_err(|_| "unknown personal mechanical operation")?;
+        let request = policies[index].request;
+        let occupied = self.choice_busy(&self.assisting_people());
+        let mut results = self.move_mechanical_loads(&[request], &occupied)?;
+        Ok(results.remove(0))
     }
 
     /// Inspect personally willing experiment opportunities without executing them.
@@ -1529,6 +1572,7 @@ impl CoreHost {
         if requests.is_empty() {
             return Ok(Vec::new());
         }
+        let processing = requests.par_iter().any(|request| request.process.is_some());
         let tick = self.core.physical.tick();
         let offset = self.core.elapsed_millis().ok_or("no physical interval")?;
         if offset >= self.core.physical.tick_millis()
@@ -1575,18 +1619,12 @@ impl CoreHost {
                 let destination = movement
                     .to
                     .ok_or("mechanical load requires a destination")?;
-                let material = indexed(&owner.load_materials, u64::from(movement.good), |row| {
-                    u64::from(row.good)
-                })
-                .ok_or("unknown mechanical load material")?;
-                let force = material
-                    .force_per_unit
-                    .checked_mul(movement.quantity)
-                    .ok_or("mechanical load force overflow")?;
+                let force = processing::load_force(request, &owner.load_materials, &owner.processes)
+                    .ok_or("invalid mechanical load or processing operation")?;
                 if movement.id != 0
                     || movement.quantity == 0
                     || request.required_travel == 0
-                    || movement.from == destination
+                    || (request.process.is_none() && movement.from == destination)
                     || !local(movement.from, request.actor, region)
                     || !local(destination, request.actor, region)
                     || (matches!(movement.from, game_lots::Place::Stock { .. })
@@ -1615,13 +1653,23 @@ impl CoreHost {
                     .checked_add(1)
                     .ok_or("mechanical load action overflow")?;
                 let mut movement = movement;
-                movement.id = action;
+                movement.id = if processing {
+                    action.checked_mul(2).and_then(|id| id.checked_sub(1))
+                        .ok_or("mechanical operation leg overflow")?
+                } else {
+                    action
+                };
+                let creations = request.process
+                    .and_then(|id| processing::find(&owner.processes, id))
+                    .map(|operation| processing::stage(self, operation, &mut movement))
+                    .transpose()?
+                    .into_iter().collect();
                 Ok((
                     experiment,
                     game_lots::Transaction {
                         id: action,
                         movements: vec![movement],
-                        creations: vec![],
+                        creations,
                     },
                     region,
                     request.required_travel,
@@ -1629,10 +1677,14 @@ impl CoreHost {
             })
             .collect::<Result<_, String>>()?;
         let actions: Vec<_> = prepared.par_iter().map(|row| row.1.clone()).collect();
-        let access = self
-            .core
-            .physical
-            .prepare_interval_transfer(&actions, self.core.seed)?;
+        let stage = |actions: &[game_lots::Transaction]| {
+            if processing {
+                self.core.physical.prepare_interval_transformations(actions, self.core.seed)
+            } else {
+                self.core.physical.prepare_interval_transfer(actions, self.core.seed)
+            }
+        };
+        let access = stage(&actions)?;
         if access
             .item_updates()
             .par_iter()
@@ -1658,6 +1710,7 @@ impl CoreHost {
                     actor: request.actor,
                     outcome: MechanicalLoadOutcome::Unavailable,
                     observation: None,
+                    process: request.process,
                 })
                 .collect());
         }
@@ -1680,10 +1733,7 @@ impl CoreHost {
         let physical = if moved.is_empty() {
             None
         } else {
-            let draft = self
-                .core
-                .physical
-                .prepare_interval_transfer(&moved, self.core.seed)?;
+            let draft = stage(&moved)?;
             if draft
                 .item_updates()
                 .par_iter()
@@ -1771,6 +1821,9 @@ impl CoreHost {
                         game_mechanics::Outcome::Moved if row.travel < request.required_travel => {
                             MechanicalLoadOutcome::InsufficientTravel
                         }
+                        game_mechanics::Outcome::Moved if request.process.is_some() => {
+                            MechanicalLoadOutcome::Processed
+                        }
                         game_mechanics::Outcome::Moved => MechanicalLoadOutcome::Moved,
                     },
                 };
@@ -1778,6 +1831,7 @@ impl CoreHost {
                     actor: request.actor,
                     outcome,
                     observation,
+                    process: request.process,
                 }
             })
             .collect();

@@ -60,7 +60,7 @@ pub use host::{
     MechanicalCommunication, MechanicalDesignInput, MechanicalDesignPreferences,
     MechanicalExploration, MechanicalLoadMaterial, MechanicalLoadOutcome, MechanicalLoadPolicy,
     MechanicalLoadRequest, MechanicalLoadResult, MechanicalMaterial, MechanicalMemory,
-    MechanicalPolicy, MechanicalReactions, MechanicalTestimony, MechanicalTrialChange,
+    MechanicalPolicy, MechanicalProcess, MechanicalReactions, MechanicalTestimony, MechanicalTrialChange,
     MechanicalWatchPolicy, MechanicalWitnessRequest, PersonalAttackPolicy, PersonalDefensePolicy,
     PersonalHarm, PersonalStrikeReaction, StrikeCapability, StrikeFeeling, StrikeInterpretation,
     WitnessedMechanicalResult, WoundCarePolicy, WoundTreatment,

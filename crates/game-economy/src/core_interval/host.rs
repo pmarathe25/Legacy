@@ -96,7 +96,7 @@ pub use mechanics::{
     CoreMechanics, CoreSharedApparatus, MechanicalCapability, MechanicalCommunication, MechanicalDesignInput,
     MechanicalDesignPreferences, MechanicalExploration, MechanicalLoadMaterial,
     MechanicalLoadOutcome, MechanicalLoadPolicy, MechanicalLoadRequest, MechanicalLoadResult,
-    MechanicalMaterial, MechanicalMemory, MechanicalPolicy, MechanicalReactions,
+    MechanicalMaterial, MechanicalMemory, MechanicalPolicy, MechanicalProcess, MechanicalReactions,
     MechanicalTestimony, MechanicalTrialChange, MechanicalWatchPolicy, MechanicalWitnessRequest,
     WitnessedMechanicalResult,
 };

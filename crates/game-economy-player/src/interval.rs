@@ -150,6 +150,19 @@ impl<'a> Player<'a> {
             .assemble_controlled_apparatus(self.person, apparatus)
     }
 
+    pub fn mechanical_operations(
+        &self,
+    ) -> Result<&[game_economy::core_interval::MechanicalLoadPolicy], String> {
+        self.host.controlled_mechanical_operations(self.person)
+    }
+
+    pub fn operate_mechanics(
+        &mut self,
+        operation: u64,
+    ) -> Result<game_economy::core_interval::MechanicalLoadResult, String> {
+        self.host.operate_controlled_mechanics(self.person, operation)
+    }
+
     pub fn experiment(
         &mut self,
         request: MechanicalExperiment,

@@ -383,6 +383,58 @@ impl Runtime {
             custody,
         })
     }
+
+    /// Stage authorized material transformations alongside ordinary local
+    /// transfers. The feature owner supplies the operation's validated yield.
+    pub fn prepare_interval_transformations(
+        &self,
+        actions: &[Transaction],
+        seed: u64,
+    ) -> Result<IntervalConsumptionDraft, String> {
+        let interval = self.work_interval.as_ref().ok_or("no physical work interval")?;
+        if interval.tick != self.tick()
+            || interval.custody_revision != self.store.revision()
+            || interval.elapsed_millis >= self.tick_millis
+        {
+            return Err("material processing requires a valid partial interval".into());
+        }
+        let now = self.lot_instant(interval.tick);
+        if actions.par_iter().any(|action| {
+            let [movement] = action.movements.as_slice() else {
+                return true;
+            };
+            if !self.catalog.contains(movement.good) {
+                return true;
+            }
+            match action.creations.as_slice() {
+                [] => matches!(movement.from, Place::JobInput(_) | Place::JobOutput(_))
+                    || movement.to.is_none_or(|place| {
+                        matches!(place, Place::JobInput(_) | Place::JobOutput(_))
+                    }),
+                [creation] => movement.to.is_some()
+                    || !matches!(movement.from, Place::Person(_))
+                    || creation.to != movement.from
+                    || creation.lot.good == movement.good
+                    || self.catalog.fresh(creation.lot.good, creation.lot.quantity, now)
+                        .as_ref() != Ok(&creation.lot),
+                _ => true,
+            }
+        }) {
+            return Err("invalid material transformation custody".into());
+        }
+        self.epoch.checked_add(1).ok_or("physical work revision overflow")?;
+        let custody = self.store.prepare_transactions_now(seed, actions)?;
+        if !custody.spoiled().is_empty() {
+            return Err("material processing cannot publish pending spoilage".into());
+        }
+        Ok(IntervalConsumptionDraft {
+            epoch: self.epoch,
+            tick: interval.tick,
+            offset_millis: interval.elapsed_millis,
+            custody,
+        })
+    }
+
     /// Stage construction, including conditional custody for retained site material.
     pub fn prepare_interval_construction(
         &self,

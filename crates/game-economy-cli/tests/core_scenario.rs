@@ -3682,6 +3682,7 @@ fn mechanical_loads_follow_personal_claim_choices_and_record_use() {
             input_force: 100,
             input_distance: 100,
             required_travel: 10,
+            process: None,
             movement: Movement {
                 id: 0,
                 from: Place::Stock { region: 1, good },
@@ -3777,6 +3778,7 @@ fn chosen_mechanical_loads_use_real_custody_and_physics() {
                     input_force: 100,
                     input_distance: 100,
                     required_travel: if case == "short" { 100 } else { 10 },
+                    process: None,
                     movement,
                 };
                 let requests = if case == "contested" {

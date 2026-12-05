@@ -1,0 +1,111 @@
+# Two people can choose to use the same apparatus. Real bark becomes paper.
+seed = 147
+tick_millis = 900000
+decision_period_millis = 3600000
+stock_capacity = 100
+food_relief_divisor = 20
+
+[rules]
+hunger_per_tick = 0
+meal_threshold = 5
+starvation_threshold = 50
+starvation_damage = 1
+max_health = 100
+carrying_capacity = 20
+max_work_hunger = 20
+
+[[regions]]
+id = 1
+stock = { linen-thread = 1 }
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+goods = { bark = 8 }
+
+[[people]]
+id = 2
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+goods = { bark = 8 }
+
+[local_transport]
+[[local_transport.stores]]
+id = 1
+region = 1
+name = "Workshop"
+capacity = 20
+items = [{ id = 1001, good = "timber" }, { id = 1002, good = "tool" }]
+
+[mechanics]
+catalog = "mechanics/basic.toml"
+materials = [{ component = 1, good = "timber" }, { component = 2, good = "tool" }]
+capabilities = [
+    { person = 1, max_force = 200, max_distance = 200 },
+    { person = 2, max_force = 200, max_distance = 200 },
+]
+
+[[mechanics.apparatus]]
+id = 1
+parts = [
+    { id = 1001, component = 1, share_per_mille = 1000 },
+    { id = 1002, component = 2, parent = 1001, share_per_mille = 1000 },
+]
+
+[[mechanics.processes]]
+id = 1
+input = "bark"
+input_quantity = 8
+output = "paper"
+output_quantity = 8
+required_force = 150
+required_travel = 10
+
+[[mechanics.load_policies]]
+id = 1
+person = 1
+process = 1
+apparatus = 1
+output_part = 1002
+input_force = 100
+input_distance = 100
+required_travel = 10
+region = 1
+good = "bark"
+quantity = 8
+source = { kind = "person" }
+destination = { kind = "person" }
+willing = true
+
+[[mechanics.load_policies]]
+id = 1
+person = 2
+process = 1
+apparatus = 1
+output_part = 1002
+input_force = 100
+input_distance = 100
+required_travel = 10
+region = 1
+good = "bark"
+quantity = 8
+source = { kind = "person" }
+destination = { kind = "person" }
+willing = true
+
+[[personal_choices]]
+id = 1
+idle = 0
+preferences = [{ domain = 12, enabled = true, bias = 10 }]
+
+[[personal_choices]]
+id = 2
+idle = 0
+preferences = [{ domain = 12, enabled = true, bias = 10 }]

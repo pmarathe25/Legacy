@@ -15,6 +15,7 @@ struct ApparatusHistory {
     last_test: Option<u64>,
     trials: u64,
     transfers: u64,
+    processed_batches: u64,
     largest_moved_load: Option<u64>,
 }
 
@@ -71,6 +72,9 @@ impl Technologies {
         if kind == "mechanical_loads" && row["outcome"].as_str() == Some("moved") {
             history.transfers = history.transfers.saturating_add(1);
         }
+        if kind == "mechanical_loads" && row["outcome"].as_str() == Some("processed") {
+            history.processed_batches = history.processed_batches.saturating_add(1);
+        }
     }
 
     pub(super) fn summary(&self) -> Vec<Value> {
@@ -86,6 +90,7 @@ impl Technologies {
             (
                 Reverse(peers(history)),
                 Reverse(history.transfers),
+                Reverse(history.processed_batches),
                 Reverse(history.trials),
                 id,
             )
@@ -104,6 +109,7 @@ impl Technologies {
                     "apparatus": id, "assembly": assembly, "experimenters": history.users,
                     "first_test_year": history.first_test, "last_test_year": history.last_test,
                     "trials": history.trials, "actual_transfers": history.transfers,
+                    "processed_batches": history.processed_batches,
                     "largest_moved_load_force": history.largest_moved_load,
                 })
             })
@@ -164,6 +170,10 @@ pub(super) fn write_world(text: &mut String, rows: &Value) {
             )
             .unwrap();
         }
+        if let Some(count) = row["processed_batches"].as_u64().filter(|&count| count > 0) {
+            let noun = if count == 1 { "batch" } else { "batches" };
+            write!(text, " People used it to process {count} {noun} of material.").unwrap();
+        }
         text.push('\n');
     }
     text.push('\n');
@@ -217,6 +227,7 @@ mod tests {
             [json!({
                 "apparatus":7,"assembly":{"person":1,"year":2,"copied_from":6},"experimenters":[1,3,4],
                 "first_test_year":2,"last_test_year":4,"trials":3,"actual_transfers":1,
+                "processed_batches":0,
                 "largest_moved_load_force":8,
             })]
         );

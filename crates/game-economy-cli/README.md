@@ -18,6 +18,11 @@ choose a different world and provide `--seed N` or
 `deposit STORE GOOD QUANTITY` or `take-from-store STORE GOOD QUANTITY`
 to move goods by their catalog IDs.
 
+`operations` lists a character's authored mechanical operations. Use
+`operate OPERATION` to attempt one with the specified apparatus. An authored
+material operation consumes the carried input and produces the intended
+ingredient when the apparatus delivers enough force and travel.
+
 Use `help` for available actions and `look` for the character's view.
 `wait MILLISECONDS` advances time. `work`, `eat`, `rest`, `walk`,
 and `move` are choices checked against actual supplies and reach. A traveler

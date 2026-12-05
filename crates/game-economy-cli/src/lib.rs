@@ -240,6 +240,8 @@ struct MechanicsConfig {
     #[serde(default)]
     load_materials: Vec<MechanicsLoadMaterialConfig>,
     #[serde(default)]
+    processes: Vec<MechanicsProcessConfig>,
+    #[serde(default)]
     load_policies: Vec<MechanicsLoadPolicyConfig>,
     #[serde(default)]
     watch_policies: Vec<game_economy::core_interval::MechanicalWatchPolicy>,
@@ -265,6 +267,18 @@ struct MechanicsLoadMaterialConfig {
     force_per_unit: u64,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MechanicsProcessConfig {
+    id: u32,
+    input: String,
+    input_quantity: u64,
+    output: String,
+    output_quantity: u64,
+    required_force: u64,
+    required_travel: u64,
+}
+
 fn default_mechanical_load_value() -> i64 {
     1
 }
@@ -282,6 +296,7 @@ struct MechanicsLoadPolicyConfig {
     region: u64,
     good: String,
     quantity: u64,
+    process: Option<u32>,
     source: game_economy::LocalEndpoint,
     destination: game_economy::LocalEndpoint,
     #[serde(default)]
@@ -1716,18 +1731,29 @@ pub fn core_scenario_with_options(
             })
             .collect::<Result<_, _>>()?;
         load_materials.sort_unstable_by_key(|row| row.good);
+        let mechanical_good = |name: &str| {
+            snapshot.core.physical.goods.iter()
+                .find(|good| good.name == name)
+                .map(|good| good.id)
+                .ok_or_else(|| format!("unknown mechanical good {name}"))
+        };
+        let mut processes: Vec<_> = mechanics.processes.into_iter().map(|row| {
+            Ok(game_economy::core_interval::MechanicalProcess {
+                id: row.id,
+                input: mechanical_good(&row.input)?,
+                input_quantity: row.input_quantity,
+                output: mechanical_good(&row.output)?,
+                output_quantity: row.output_quantity,
+                required_force: row.required_force,
+                required_travel: row.required_travel,
+            })
+        }).collect::<Result<_, String>>()?;
+        processes.sort_unstable_by_key(|row| row.id);
         let mut load_policies: Vec<_> = mechanics
             .load_policies
             .into_iter()
             .map(|row| {
-                let good = snapshot
-                    .core
-                    .physical
-                    .goods
-                    .iter()
-                    .find(|good| good.name == row.good)
-                    .map(|good| good.id)
-                    .ok_or_else(|| format!("unknown mechanical load good {}", row.good))?;
+                let good = mechanical_good(&row.good)?;
                 let place = |endpoint| match endpoint {
                     game_economy::LocalEndpoint::Stock => game_lots::Place::Stock {
                         region: row.region,
@@ -1747,6 +1773,7 @@ pub fn core_scenario_with_options(
                         input_force: row.input_force,
                         input_distance: row.input_distance,
                         required_travel: row.required_travel,
+                        process: row.process,
                         movement: game_lots::Movement {
                             id: 0,
                             from: place(row.source),
@@ -1788,6 +1815,7 @@ pub fn core_scenario_with_options(
             },
             materials,
             load_materials,
+            processes,
             load_policies,
             watch_policies,
             capabilities: mechanics.capabilities,

@@ -93,6 +93,7 @@ force_per_unit = 10
             input_force: 100,
             input_distance: 100,
             required_travel: 10,
+            process: None,
             movement: Movement {
                 id: 0,
                 from: Place::Stock { region: 1, good },

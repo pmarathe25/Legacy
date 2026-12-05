@@ -587,7 +587,13 @@ impl CoreSchedule {
                                     || load.input_force == 0 || load.input_distance == 0 || load.required_travel == 0
                                     || load.movement.id != 0 || load.movement.quantity == 0 || load.movement.to.is_none()
                                     || !load.movement.from.accepts(load.movement.good)
-                                    || load.movement.to.is_some_and(|to| !to.accepts(load.movement.good) || to == load.movement.from)
+                                    || load.movement.to.is_some_and(|to| !to.accepts(load.movement.good))
+                                    || match load.process {
+                                        Some(process) => process == 0
+                                            || load.movement.from != game_lots::Place::Person(load.actor)
+                                            || load.movement.to != Some(load.movement.from),
+                                        None => load.movement.to == Some(load.movement.from),
+                                    }
                                     || load.movement.item == Some(0) || load.movement.batch == Some(0)
                                     || (load.movement.item.is_some() && load.movement.quantity != 1)
                             }
