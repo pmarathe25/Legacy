@@ -557,6 +557,15 @@ impl Language {
                     .copied()
                     .find(|meaning| matches!(meaning, Meaning::Place(_)))
                     .expect("validated place");
+                let located = selected.and_then(|(speaker, topic, observed)| {
+                    if !observed || !matches!(topic, Meaning::Object(_)) {
+                        return None;
+                    }
+                    let index = self.minds.binary_search_by_key(&speaker, |mind| mind.person).ok()?;
+                    let profile = self.minds[index].syntax.as_ref()?.location.as_ref()?;
+                    let Meaning::Place(place) = place else { return None };
+                    (profile.initiative > 0).then_some((speaker, place))
+                });
                 let grounded = selected.is_none_or(|(_, meaning, observed)| {
                     observed
                         && match meaning {
@@ -577,6 +586,7 @@ impl Language {
                     },
                     selected.map(|row| row.0),
                     grounded,
+                    located,
                 )
             })
             .collect();
@@ -591,7 +601,11 @@ impl Language {
             affinity,
             Some(&grounded),
         )?;
-        syntax::extend_grounded_objects(self, &mut next, seed);
+        let mut places: Vec<_> = selected.par_iter().filter_map(|row| row.3).collect();
+        places.par_sort_unstable_by_key(|row| row.0);
+        syntax::extend_grounded_objects(self, &mut next, seed, |person| {
+            places.binary_search_by_key(&person, |row| row.0).ok().map(|index| places[index].1)
+        });
         Ok(next)
     }
 

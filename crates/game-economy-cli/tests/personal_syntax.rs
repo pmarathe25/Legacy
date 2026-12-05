@@ -256,3 +256,166 @@ fn speakers_coin_role_particles_and_listeners_choose_a_personal_mapping() {
         );
     }
 }
+
+#[test]
+fn three_part_phrases_have_a_personally_learned_location_word_order() {
+    use game_language::syntax::location::Placement;
+
+    let simulate = |workers, split, inference, reverse, demonstrates| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+                let mut state = game_economy_cli::core_scenario(
+                    &root.join("content/scenarios/economy-core-language-topics.toml"),
+                    &root.join("content"),
+                )
+                .unwrap()
+                .snapshot();
+                let good = |name| {
+                    state
+                        .core
+                        .physical
+                        .goods
+                        .iter()
+                        .find(|good| good.name == name)
+                        .unwrap()
+                        .id
+                };
+                let (grain, paper) = (good("grain"), good("paper"));
+                let talk = language_mut(&mut state);
+                let speaker = talk.minds[0].syntax.as_mut().unwrap();
+                speaker.demonstrate = demonstrates;
+                speaker.order = Some(Order::HolderFirst);
+                speaker.location = Some(
+                    serde_json::from_value(serde_json::json!({
+                        "initiative": 1000, "placement": "last"
+                    }))
+                    .unwrap(),
+                );
+                let listener = talk.minds[1].syntax.as_mut().unwrap();
+                listener.order = Some(Order::HolderFirst);
+                listener.location = Some(
+                    serde_json::from_value(serde_json::json!({
+                        "inference": inference, "reverse_on_adoption": reverse
+                    }))
+                    .unwrap(),
+                );
+                for mind in &mut talk.minds {
+                    mind.words = vec![
+                        Word {
+                            meaning: Meaning::Object(grain),
+                            sounds: vec![0],
+                        },
+                        Word {
+                            meaning: Meaning::Object(paper),
+                            sounds: vec![1],
+                        },
+                        Word {
+                            meaning: Meaning::Person(1),
+                            sounds: vec![2],
+                        },
+                        Word {
+                            meaning: Meaning::Place(1),
+                            sounds: vec![2, 1],
+                        },
+                    ];
+                    mind.words.sort_unstable_by_key(|word| word.meaning);
+                }
+
+                let mut host = CoreHost::resume(state).unwrap();
+                let advance = |host: &mut CoreHost, duration| {
+                    if split {
+                        assert_eq!(host.advance_continuous(311_013, &[]).unwrap().failure, None);
+                        let saved = serde_json::to_vec(&host.snapshot()).unwrap();
+                        *host = CoreHost::resume(serde_json::from_slice(&saved).unwrap()).unwrap();
+                        assert_eq!(
+                            host.advance_continuous(duration - 311_013, &[])
+                                .unwrap()
+                                .failure,
+                            None
+                        );
+                    } else {
+                        assert_eq!(
+                            host.advance_continuous(duration, &[]).unwrap().failure,
+                            None
+                        );
+                    }
+                };
+                advance(&mut host, 900_001);
+                let first = host.snapshot();
+                let first_clause = language(&first).events[0].clause.as_ref().unwrap();
+                let first_phrase = first_clause.location.as_ref().unwrap();
+                assert_eq!(first_phrase.parts, [vec![2], vec![0], vec![2, 1]]);
+                assert_eq!(first_phrase.place, 1);
+                assert_eq!(first_phrase.interpreted, None);
+                assert_eq!(first_phrase.adopted_placement, None);
+
+                advance(&mut host, 900_000);
+                let mut repeat = host.snapshot();
+                assert!(
+                    language(&repeat).minds[1]
+                        .syntax
+                        .as_ref()
+                        .unwrap()
+                        .location
+                        .unwrap()
+                        .placement
+                        .is_none()
+                );
+                language_mut(&mut repeat).minds[0]
+                    .topic_policy
+                    .as_mut()
+                    .unwrap()
+                    .preferences[0]
+                    .meaning = Meaning::Object(paper);
+                let mut host = CoreHost::resume(repeat).unwrap();
+                advance(&mut host, 900_000);
+                let next = host.snapshot();
+                let expected = (inference != 0 && demonstrates).then_some(if reverse {
+                    Placement::First
+                } else {
+                    Placement::Last
+                });
+                assert_eq!(
+                    language(&next).events[0]
+                        .clause
+                        .as_ref()
+                        .unwrap()
+                        .location
+                        .as_ref()
+                        .unwrap()
+                        .adopted_placement,
+                    expected
+                );
+                advance(&mut host, 900_000);
+                let final_state = host.snapshot();
+                let clause = language(&final_state).events[0].clause.as_ref().unwrap();
+                let phrase = clause.location.as_ref().unwrap();
+                assert_eq!(phrase.parts, [vec![2], vec![1], vec![2, 1]]);
+                assert_eq!(
+                    phrase.interpreted,
+                    (expected == Some(Placement::Last)).then_some(
+                        game_language::syntax::location::Scene {
+                            holding: clause.intended,
+                            place: 1
+                        }
+                    )
+                );
+                phrase.clone()
+            })
+    };
+    for (inference, reverse, demonstrates) in [
+        (1000, false, true),
+        (1000, true, true),
+        (0, false, true),
+        (1000, false, false),
+    ] {
+        assert_eq!(
+            simulate(1, false, inference, reverse, demonstrates),
+            simulate(6, true, inference, reverse, demonstrates),
+        );
+    }
+}

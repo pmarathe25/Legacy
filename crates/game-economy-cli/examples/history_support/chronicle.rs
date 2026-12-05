@@ -571,10 +571,21 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
         });
     }
     if kind == "language_events" {
-        let marker = row.pointer("/clause/role_marker")?.as_object()?;
-        let adopted = marker.get("adopted").is_some_and(Value::is_object);
+        let location = &row["clause"]["location"];
+        let marker = &row["clause"]["role_marker"];
+        let (label, adopted) = if location["adopted_placement"].is_string() {
+            ("personal place-word orders adopted", true)
+        } else if marker["adopted"].is_object() {
+            ("personal role particles adopted", true)
+        } else if location.is_object() {
+            ("three-word phrases spoken about a place", false)
+        } else if marker.is_object() {
+            ("role-marked phrases spoken", false)
+        } else {
+            return None;
+        };
         return Some(Receipt {
-            label: if adopted { "personal role particles adopted" } else { "role-marked phrases spoken" },
+            label,
             actor: row[if adopted { "listener" } else { "speaker" }].as_u64(),
             other: row[if adopted { "speaker" } else { "listener" }].as_u64(),
         });

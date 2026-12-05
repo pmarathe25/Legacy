@@ -1,4 +1,5 @@
 //! Personal constructions learned during physical demonstrations.
+pub mod location;
 pub mod roles;
 use super::{Event, Language, Meaning, random};
 use rayon::prelude::*;
@@ -65,6 +66,8 @@ pub struct Mind {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role_marking: Option<roles::Mind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<location::Mind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     example: Option<Example>,
 }
 
@@ -86,6 +89,7 @@ impl Mind {
                 .role_marking
                 .as_ref()
                 .is_none_or(|mind| mind.valid(sounds))
+            && self.location.as_ref().is_none_or(location::Mind::valid)
             && self.example.is_none_or(|example| {
                 self.order.is_none() && example.scene.holder != 0 && example.scene.object != 0
             })
@@ -96,6 +100,10 @@ impl Mind {
             .is_none_or(|example| example.scene.valid(people))
             && self
                 .role_marking
+                .as_ref()
+                .is_none_or(|mind| mind.knows_examples(people))
+            && self
+                .location
                 .as_ref()
                 .is_none_or(|mind| mind.knows_examples(people))
     }
@@ -132,6 +140,8 @@ pub struct Clause {
     pub adopted_order: Option<Order>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role_marker: Option<roles::Use>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<location::Phrase>,
 }
 
 impl Clause {
@@ -153,6 +163,10 @@ impl Clause {
             && self
                 .role_marker
                 .is_none_or(|marker| marker.valid(event.heard, self.demonstrated, sounds))
+            && self
+                .location
+                .as_ref()
+                .is_none_or(|phrase| phrase.valid(self, event.heard, people, sounds))
     }
 }
 
@@ -172,7 +186,12 @@ fn reading(mind: &super::Mind, parts: &[Vec<u8>; 2], order: Order) -> Option<Hol
 
 /// Object topics come from the speaker deliberately showing an object in their
 /// physical custody. Assertions without a physical scene cannot use this path.
-pub(super) fn extend_grounded_objects(opening: &Language, next: &mut Language, seed: u64) {
+pub(super) fn extend_grounded_objects(
+    opening: &Language,
+    next: &mut Language,
+    seed: u64,
+    meeting_place: impl Fn(u64) -> Option<u64> + Sync,
+) {
     if !opening.minds.par_iter().any(|mind| {
         mind.syntax
             .as_ref()
@@ -236,9 +255,6 @@ pub(super) fn extend_grounded_objects(opening: &Language, next: &mut Language, s
                         adopted: None,
                     })
                 });
-                if source_changed {
-                    changes[0] = Some((event.speaker, source_syntax.clone()));
-                }
                 let parts = order.arrange(
                     source.words[known_holder].sounds.clone(),
                     event.sounds.clone(),
@@ -247,13 +263,35 @@ pub(super) fn extend_grounded_objects(opening: &Language, next: &mut Language, s
                     holder: event.speaker,
                     object,
                 };
+                let location = source_syntax.location.as_mut().and_then(|profile| {
+                    let place = meeting_place(event.speaker)?;
+                    let index = source
+                        .words
+                        .binary_search_by_key(&Meaning::Place(place), |word| word.meaning)
+                        .ok()?;
+                    let before = *profile;
+                    let phrase = profile.speak(
+                        place,
+                        &source.words[index].sounds,
+                        &parts,
+                        random(chance ^ 0x6c6f636174696f6e),
+                        random(seed ^ event.speaker.rotate_left(29)),
+                    )?;
+                    source_changed |= *profile != before;
+                    Some(phrase)
+                });
+                let demonstrated = source_syntax.demonstrate;
+                if source_changed {
+                    changes[0] = Some((event.speaker, source_syntax));
+                }
                 let mut clause = Clause {
                     parts,
                     intended: scene,
-                    demonstrated: source_syntax.demonstrate,
+                    demonstrated,
                     interpreted: None,
                     adopted_order: None,
                     role_marker,
+                    location,
                 };
                 if event.heard
                     && let Some(target) = mind(event.listener)
@@ -309,6 +347,29 @@ pub(super) fn extend_grounded_objects(opening: &Language, next: &mut Language, s
                             );
                             listener_changed |= *mind != before;
                         }
+                    }
+                    if let Some(phrase) = &mut clause.location
+                        && let Some(profile) = &mut syntax.location
+                    {
+                        let before = *profile;
+                        let current_order = clause
+                            .role_marker
+                            .as_ref()
+                            .and_then(|used| {
+                                let marker = syntax.role_marking?.marker?;
+                                (marker.sound == used.sound)
+                                    .then(|| marker.role.order_at(used.noun))
+                            })
+                            .or(syntax.order);
+                        profile.hear(
+                            phrase,
+                            target,
+                            current_order,
+                            scene,
+                            clause.demonstrated && target.learn,
+                            random(chance ^ event.listener.rotate_left(50)),
+                        );
+                        listener_changed |= *profile != before;
                     }
                     if listener_changed {
                         changes[1] = Some((event.listener, syntax));
