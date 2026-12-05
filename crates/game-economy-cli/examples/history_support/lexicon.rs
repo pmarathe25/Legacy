@@ -18,10 +18,7 @@ impl LexiconHistory {
         else {
             return;
         };
-        let living: BTreeSet<_> = rows(&state["core"]["people"])
-            .filter(|person| person["health"].as_u64().is_some_and(|health| health > 0))
-            .filter_map(|person| person["id"].as_u64())
-            .collect();
+        let living = living_people(state);
         let is_living = |mind: &&Value| {
             mind["person"]
                 .as_u64()
@@ -60,17 +57,7 @@ impl LexiconHistory {
             .iter()
             .take(8)
             .map(|&((meaning, form), count)| {
-                let palette = &language["rules"]["sounds"];
-                let symbols = form
-                    .iter()
-                    .map(|&sound| {
-                        palette
-                            .get(sound as usize)
-                            .and_then(Value::as_str)
-                            .map_or_else(|| format!("#{sound}"), str::to_owned)
-                    })
-                    .collect::<Vec<_>>()
-                    .join(".");
+                let symbols = pronunciation(form, &language["rules"]["sounds"]);
                 json!({"referent":meaning,"sounds":form,"pronunciation":symbols,"people":count})
             })
             .collect();
@@ -91,6 +78,50 @@ impl LexiconHistory {
     pub(super) fn summary(&self) -> Value {
         json!({"first": self.first, "latest": self.latest})
     }
+}
+
+/// Render personal names from the living people who held each spoken form.
+pub(super) fn personal_forms(state: &Value, person: u64) -> Vec<Value> {
+    let language = &state["social"]["language"];
+    if !language.is_object() {
+        return Vec::new();
+    }
+    let living = living_people(state);
+    let palette = &language["rules"]["sounds"];
+    let mut uses = BTreeMap::<Vec<u64>, usize>::new();
+    for mind in rows(&language["minds"]).filter(|mind| {
+        mind["person"].as_u64().is_some_and(|id| living.contains(&id))
+    }) {
+        for word in rows(&mind["words"]) {
+            let meaning = &word["meaning"];
+            if meaning["kind"].as_str() == Some("person") && meaning["id"].as_u64() == Some(person)
+                && let Some(form) = ids(&word["sounds"])
+            {
+                *uses.entry(form).or_default() += 1;
+            }
+        }
+    }
+    let mut forms: Vec<_> = uses.into_iter().collect();
+    forms.sort_unstable_by(|(a, n), (b, m)| (Reverse(n), a).cmp(&(Reverse(m), b)));
+    forms.into_iter().map(|(form, people)| json!({
+        "sounds": form,
+        "pronunciation": pronunciation(&form, palette),
+        "people": people,
+    })).collect()
+}
+
+fn living_people(state: &Value) -> BTreeSet<u64> {
+    rows(&state["core"]["people"])
+        .filter(|person| person["health"].as_u64().is_some_and(|health| health > 0))
+        .filter_map(|person| person["id"].as_u64())
+        .collect()
+}
+
+fn pronunciation(form: &[u64], palette: &Value) -> String {
+    form.iter().map(|&sound| {
+        palette.get(sound as usize).and_then(Value::as_str)
+            .map_or_else(|| format!("#{sound}"), str::to_owned)
+    }).collect::<Vec<_>>().join(".")
 }
 
 fn rows(value: &Value) -> impl Iterator<Item = &Value> {

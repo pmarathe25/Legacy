@@ -434,6 +434,7 @@ fn inspect(path: &Path, focus: Focus, through_year: Option<u64>) -> Result<Value
     let mut focal_incapacitations = Vec::new();
     let mut focal_opinions = Vec::new();
     let mut focal_language = Vec::new();
+    let mut focal_names = Vec::new();
     let mut focal_signals = Vec::new();
     let mut focal_signal_learning = Vec::new();
     let mut focal_recipe_learning = Vec::new();
@@ -682,6 +683,10 @@ fn inspect(path: &Path, focus: Focus, through_year: Option<u64>) -> Result<Value
                 }
                 match focus {
                     Focus::Person(person) => {
+                        let forms = lexicon::personal_forms(state, person);
+                        if !forms.is_empty() {
+                            focal_names.push(json!({"year":year,"forms":forms}));
+                        }
                         if let Some(individual) = state
                             .pointer("/core/people")
                             .and_then(Value::as_array)
@@ -752,7 +757,7 @@ fn inspect(path: &Path, focus: Focus, through_year: Option<u64>) -> Result<Value
                 return Err(format!("person {person} was not found in this history"));
             }
             Ok(
-                json!({"scope":scope,"person":person,"first_observed_year":focal_first,"last_year_alive":focal_last_alive,"last_recorded_person_state":focal_person_state,"last_recorded_family_state":focal_last,"family_events":focal_events,"incapacitations":focal_incapacitations,"opinion_changes":focal_opinions,"language_events":focal_language,"signal_events":focal_signals,"signal_learning":focal_signal_learning,"recipe_learning":focal_recipe_learning,"personal_choices":focal_choices,"mechanical_experiments":focal_mechanics,"personal_strikes":focal_strikes,"recorded_meetings":focal_meetings,"chronicle":chronicle.selected()}),
+                json!({"scope":scope,"person":person,"first_observed_year":focal_first,"last_year_alive":focal_last_alive,"last_recorded_person_state":focal_person_state,"last_recorded_family_state":focal_last,"family_events":focal_events,"incapacitations":focal_incapacitations,"opinion_changes":focal_opinions,"language_events":focal_language,"spoken_name_samples":focal_names,"signal_events":focal_signals,"signal_learning":focal_signal_learning,"recipe_learning":focal_recipe_learning,"personal_choices":focal_choices,"mechanical_experiments":focal_mechanics,"personal_strikes":focal_strikes,"recorded_meetings":focal_meetings,"chronicle":chronicle.selected()}),
             )
         }
         Focus::Animal(animal) => {
@@ -872,6 +877,18 @@ fn narrative(report: &Value, focus: Focus) -> String {
         Focus::Person(person) => {
             writeln!(text, "# Person {person}\n").unwrap();
             observed_life(&mut text, report);
+            if let Some(years) = report["spoken_name_samples"].as_array().filter(|years| !years.is_empty()) {
+                text.push_str("## Spoken names in annual records\n\n");
+                for year in years {
+                    let forms: Vec<_> = year["forms"].as_array().into_iter().flatten().filter_map(|form| {
+                        let holders = form["people"].as_u64()?;
+                        let label = if holders == 1 { "living holder" } else { "living holders" };
+                        Some(format!("**{}** ({holders} {label})", form["pronunciation"].as_str()?))
+                    }).collect();
+                    writeln!(text, "- Year {}. {}.", year["year"], forms.join(", ")).unwrap();
+                }
+                text.push('\n');
+            }
             let incapacitations = report["incapacitations"]
                 .as_array()
                 .map_or(&[][..], Vec::as_slice);
@@ -1158,6 +1175,11 @@ mod tests {
             if row["kind"] == "year" && row["year"] == 1 {
                 row["snapshot"]["family"]["totals"]["conceptions"] = json!(2);
                 row["snapshot"]["family"]["totals"]["pregnancy_losses"] = json!(0);
+                row["snapshot"]["social"]["language"] = json!({
+                    "rules":{"sounds":["k","u"]},
+                    "minds":[{"person":1,"words":[{"meaning":{"kind":"person","id":1},"sounds":[0,1]}]},
+                        {"person":2,"words":[{"meaning":{"kind":"person","id":1},"sounds":[1]}]}]
+                });
                 row["observations"].as_array_mut().unwrap().push(json!({
                     "kind":"recipe_learning", "events":[{"teacher":1,"student":2,"recipe":3,"tick":1}]
                 }));
@@ -1208,6 +1230,8 @@ mod tests {
         );
         let person = inspect(&path, Focus::Person(1), None).unwrap();
         let life = narrative(&person, Focus::Person(1));
+        assert!(life.contains("Year 1. **k.u** (1 living holder)."));
+        assert_eq!(person["spoken_name_samples"][0]["forms"].as_array().unwrap().len(), 1);
         assert!(life.contains("formed a partnership with person 2"));
         assert!(life.contains("died from starvation"));
         assert!(life.contains("recorded the outcome `moved`"));
