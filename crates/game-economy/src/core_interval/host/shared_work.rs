@@ -47,6 +47,22 @@ pub struct CoreAssistSession {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub began_at_millis: Option<u128>,
 }
+
+impl CoreAssistSession {
+    fn record(&self, tick: u64, period: u64, finished: bool, interrupted: bool) -> Option<CoreAssistRecord> {
+        if self.elapsed_millis == 0 {
+            return None;
+        }
+        let mut event = self.event.clone();
+        event.tick = tick;
+        event.progress = (u128::from(event.offered) * u128::from(self.elapsed_millis)
+            / u128::from(period)).min(u128::from(u64::MAX)) as u64;
+        event.finished = finished;
+        event.interrupted = interrupted;
+        Some(CoreAssistRecord { event, elapsed_millis: self.elapsed_millis })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CoreAssistRecord {
@@ -62,6 +78,13 @@ pub struct CoreSharedWork {
     #[serde(default)]
     pub records: Vec<CoreAssistRecord>,
 }
+
+pub(super) struct SharedBoundaryStage {
+    tick: u64,
+    ended: Vec<usize>,
+    records: Vec<CoreAssistRecord>,
+}
+
 impl Clone for CoreSharedWork {
     fn clone(&self) -> Self {
         Self {
@@ -548,19 +571,10 @@ impl CoreSharedWork {
         let mut records: Vec<_> = self
             .sessions
             .par_iter()
-            .filter(|session| selected(session) && session.elapsed_millis > 0)
-            .map(|session| {
-                let mut event = session.event.clone();
-                event.tick = tick;
-                event.progress = ((u128::from(event.progress) * u128::from(session.elapsed_millis))
-                    / u128::from(period))
-                .min(u128::from(u64::MAX)) as u64;
-                event.finished = completed.binary_search(&event.job).is_ok();
-                event.interrupted = interrupted && !event.finished;
-                CoreAssistRecord {
-                    event,
-                    elapsed_millis: session.elapsed_millis,
-                }
+            .filter(|session| selected(session))
+            .filter_map(|session| {
+                let finished = completed.binary_search(&session.event.job).is_ok();
+                session.record(tick, period, finished, interrupted && !finished)
             })
             .collect();
         records.par_sort_unstable_by_key(|record| (record.event.job, record.event.person));
@@ -673,22 +687,7 @@ impl CoreHost {
         let records: Vec<_> = selected
             .par_iter()
             .filter_map(|&(index, _)| {
-                let session = &next.sessions[index];
-                if session.elapsed_millis > 0 {
-                    let mut event = session.event.clone();
-                    event.tick = self.core.physical.tick();
-                    event.progress = ((u128::from(event.offered)
-                        * u128::from(session.elapsed_millis))
-                        / u128::from(period))
-                    .min(u128::from(u64::MAX)) as u64;
-                    event.interrupted = true;
-                    Some(CoreAssistRecord {
-                        event,
-                        elapsed_millis: session.elapsed_millis,
-                    })
-                } else {
-                    None
-                }
+                next.sessions[index].record(self.core.physical.tick(), period, false, true)
             })
             .collect();
         next.owner
@@ -783,17 +782,9 @@ impl CoreHost {
             }
         });
         let tick = self.core.physical.tick();
-        let period = u128::from(self.core.physical.work_rate_period_millis());
+        let period = self.core.physical.work_rate_period_millis();
         let records: Vec<_> = selected.par_iter().filter_map(|(session, change)| {
-            if session.elapsed_millis == 0 {
-                return None;
-            }
-            let mut event = session.event.clone();
-            event.tick = tick;
-            event.progress = (u128::from(event.offered) * u128::from(session.elapsed_millis) / period)
-                .min(u128::from(u64::MAX)) as u64;
-            event.interrupted = change.interrupted;
-            Some(CoreAssistRecord { event, elapsed_millis: session.elapsed_millis })
+            session.record(tick, period, false, change.interrupted)
         }).collect();
         self.core.physical.replace_interval_rates(&rates)?;
         let owner = self.shared_work.as_mut().expect("shared work checked");
@@ -980,16 +971,14 @@ impl CoreHost {
             .map(|work| work.job.id)
             .collect();
         completed.par_sort_unstable();
-        let mut next = owner.clone();
-        next.finish(
+        self.core.physical.replace_interval_rates(&rates)?;
+        self.shared_work.as_mut().expect("checked shared work").finish(
             |_| true,
             &completed,
             false,
             self.core.physical.tick(),
             self.core.physical.work_rate_period_millis(),
         );
-        self.core.physical.replace_interval_rates(&rates)?;
-        self.shared_work = Some(next);
         self.work_checked_revision = None;
         Ok(())
     }
@@ -1009,26 +998,12 @@ impl CoreHost {
         finished: &[u64],
         interrupted: &[u64],
         carry: Option<(&[Person], &[u64])>,
-    ) -> Option<CoreSharedWork> {
+    ) -> Option<SharedBoundaryStage> {
         let owner = self.shared_work.as_ref()?;
         if owner.sessions.is_empty() && owner.owner.events.is_empty() && owner.records.is_empty() {
             return None;
         }
-        let mut next = owner.clone();
         let tick = self.core.physical.tick();
-        next.owner.events = owner
-            .owner
-            .events
-            .par_iter()
-            .filter(|event| event.tick == tick)
-            .cloned()
-            .collect();
-        next.records = owner
-            .records
-            .par_iter()
-            .filter(|record| record.event.tick == tick)
-            .cloned()
-            .collect();
         let keep = |session: &CoreAssistSession| {
             let event = &session.event;
             session.began_at_millis.is_some()
@@ -1050,21 +1025,44 @@ impl CoreHost {
                     available(event.person) && available(event.lead)
                 })
         };
-        next.finish(
-            |session| !keep(session),
-            finished,
-            false,
-            tick,
-            self.core.physical.work_rate_period_millis(),
-        );
-        next.owner
-            .events
-            .par_iter_mut()
-            .for_each(|event| event.interrupted |= interrupted.binary_search(&event.job).is_ok());
-        next.records.par_iter_mut().for_each(|record| {
-            record.event.interrupted |= interrupted.binary_search(&record.event.job).is_ok()
-        });
-        Some(next)
+        let ended: Vec<_> = owner.sessions.par_iter().enumerate()
+            .filter_map(|(i, session)| (!keep(session)).then_some(i))
+            .collect();
+        let period = self.core.physical.work_rate_period_millis();
+        let records = ended.par_iter().filter_map(|&i| {
+            let session = &owner.sessions[i];
+            let job = &session.event.job;
+            session.record(tick, period, finished.binary_search(job).is_ok(), interrupted.binary_search(job).is_ok())
+        }).collect();
+        Some(SharedBoundaryStage { tick, ended, records })
+    }
+
+    pub(super) fn publish_shared_boundary(&mut self, stage: SharedBoundaryStage, interrupted: &[u64]) {
+        let owner = self.shared_work.as_mut().expect("staged shared work");
+        let mark_interrupted = |event: &mut game_economy_work::shared::Event| {
+            event.interrupted |= interrupted.binary_search(&event.job).is_ok();
+        };
+        owner.owner.events = std::mem::take(&mut owner.owner.events).into_par_iter()
+            .filter(|event| event.tick == stage.tick)
+            .map(|mut event| {
+                mark_interrupted(&mut event);
+                event
+            })
+            .collect();
+        owner.records = std::mem::take(&mut owner.records).into_par_iter()
+            .filter(|row| row.event.tick == stage.tick)
+            .map(|mut row| {
+                mark_interrupted(&mut row.event);
+                row
+            })
+            .collect();
+        owner.owner.events.par_extend(stage.records.par_iter().map(|row| row.event.clone()));
+        owner.records.par_extend(stage.records);
+        if !stage.ended.is_empty() {
+            owner.sessions = std::mem::take(&mut owner.sessions).into_par_iter().enumerate()
+                .filter_map(|(i, session)| stage.ended.binary_search(&i).is_err().then_some(session))
+                .collect();
+        }
     }
 
     pub(super) fn apply_carried_helper_rates(&self, rates: &mut [(u64, u64)]) {

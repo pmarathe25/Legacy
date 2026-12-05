@@ -3788,8 +3788,8 @@ impl CoreHost {
             self.writing = Some(writing);
         }
         self.publish_request_resolution(requests);
-        if let Some(owner) = shared_work {
-            self.shared_work = Some(owner);
+        if let Some(shared_work) = shared_work {
+            self.publish_shared_boundary(shared_work, &interrupted);
         }
         if !events.interrupted.is_empty() || !events.abandoned.is_empty() {
             self.prune_elapsed_vacancies();
