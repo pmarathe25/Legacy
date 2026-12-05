@@ -1,11 +1,10 @@
-use game_economy::core_interval::CoreHost;
+use game_economy::core_interval::{CoreHost, CoreHostSnapshot, ExpeditionEventKind};
 use game_economy_player::interval::Player;
 use std::path::Path;
 use std::sync::Arc;
 
-#[test]
-fn a_traveler_can_pause_midroute_and_resume_from_the_same_position() {
-    let path = std::env::temp_dir().join(format!("legacy-paused-travel-{}.toml", std::process::id()));
+fn scene(label: &str) -> CoreHostSnapshot {
+    let path = std::env::temp_dir().join(format!("legacy-travel-{label}-{}.toml", std::process::id()));
     std::fs::write(&path, r#"
 seed = 7
 tick_millis = 1000
@@ -31,9 +30,20 @@ stock = {}
 [[regions]]
 id = 2
 stock = {}
+[[regions]]
+id = 3
+stock = {}
 [[routes]]
 source = 1
 destination = 2
+ticks = 5
+[[routes]]
+source = 2
+destination = 1
+ticks = 5
+[[routes]]
+source = 2
+destination = 3
 ticks = 5
 
 [[people]]
@@ -56,11 +66,20 @@ rest_at = 15
 resume_at = 5
 exhaustion_at = 25
 exhaustion_damage = 1
+
+[missions]
+next_id = 1
+entries = []
 "#).unwrap();
     let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
     let loaded = game_economy_cli::core_scenario(&path, &content);
     std::fs::remove_file(path).unwrap();
-    let opening = loaded.unwrap().snapshot();
+    loaded.unwrap().snapshot()
+}
+
+#[test]
+fn a_traveler_can_pause_midroute_and_resume_from_the_same_position() {
+    let opening = scene("pause");
     let run = |workers, pauses: &[u64]| {
         rayon::ThreadPoolBuilder::new().num_threads(workers).build().unwrap().install(|| {
             let mut host = CoreHost::resume(opening.clone()).unwrap();
@@ -121,4 +140,36 @@ exhaustion_damage = 1
         })
     };
     assert_eq!(choose_rest(1), choose_rest(6));
+}
+
+#[test]
+fn a_traveler_can_choose_to_end_an_expedition_midway_and_return_via_a_waypoint() {
+    let opening = scene("turnaround");
+    let run = |workers| {
+        rayon::ThreadPoolBuilder::new().num_threads(workers).build().unwrap().install(|| {
+            let mut host = CoreHost::resume(opening.clone()).unwrap();
+            let mut traveler = Player::new(&mut host, 1).unwrap();
+            traveler.plan_expedition(3, 500, None).unwrap();
+            let departure = traveler.continue_expedition().unwrap();
+            assert!(departure.iter().any(|event| event.kind == ExpeditionEventKind::OutboundLeg && event.region == 2));
+            assert_eq!(traveler.advance(125).unwrap().failure, None);
+            let decision = traveler.return_from_expedition().unwrap();
+            assert!(decision.iter().any(|event| event.kind == ExpeditionEventKind::ReturnChosen && event.at_millis == 125));
+            assert!(decision.iter().all(|event| event.kind != ExpeditionEventKind::ReturnLeg));
+            assert_eq!(traveler.view().unwrap().journey.unwrap().destination, 2);
+            let saved = serde_json::to_vec(&host.snapshot()).unwrap();
+            let mut host = CoreHost::resume(serde_json::from_slice(&saved).unwrap()).unwrap();
+            let mut traveler = Player::new(&mut host, 1).unwrap();
+            assert_eq!(traveler.advance(375).unwrap().failure, None);
+            assert_eq!(traveler.view().unwrap().person.region, Some(2));
+            let returning = traveler.continue_expedition().unwrap();
+            assert!(returning.iter().any(|event| event.kind == ExpeditionEventKind::ReturnLeg && event.region == 1));
+            assert_eq!(traveler.advance(500).unwrap().failure, None);
+            let returned = traveler.view().unwrap();
+            assert_eq!(returned.person.region, Some(1));
+            assert!(returned.expedition.is_none());
+            host.snapshot()
+        })
+    };
+    assert_eq!(run(1), run(6));
 }

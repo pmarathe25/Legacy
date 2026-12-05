@@ -76,6 +76,7 @@ pub enum EventKind {
     RouteUnavailable,
     ReachedDestination,
     VisitElapsed,
+    ReturnChosen,
     ReachedOrigin,
     Abandoned,
     Died,
@@ -531,10 +532,14 @@ impl Expeditions {
             .iter_mut()
             .find(|row| row.person == person && row.stage.active())
             .ok_or("no active itinerary")?;
-        if row.stage.at_destination() {
-            row.stage = Stage::ReadyToReturn;
-        } else if row.stage != Stage::Returning {
-            return Err("the itinerary has not reached its destination".into());
+        match row.stage {
+            Stage::Outbound => {
+                row.stage = Stage::Returning;
+                row.rendezvous = None;
+            }
+            Stage::Visiting { .. } | Stage::ReadyToReturn => row.stage = Stage::ReadyToReturn,
+            Stage::Returning => {}
+            _ => return Err("return requires an expedition already underway".into()),
         }
         row.head_home = true;
         Ok(())

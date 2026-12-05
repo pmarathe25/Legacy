@@ -2,7 +2,7 @@
 use super::*;
 use game_economy_expeditions::{
     Objective,
-    elapsed::{Delivery, Event, Itinerary, Plan, TravelContext},
+    elapsed::{Delivery, Event, EventKind, Itinerary, Plan, TravelContext},
     rendezvous::Rendezvous,
 };
 use game_lots::Place;
@@ -507,11 +507,20 @@ impl CoreHost {
     }
 
     pub fn return_controlled_expedition(&mut self, person: u64) -> Result<Vec<Event>, String> {
-        self.controlled_person(person)?;
-        self.expeditions
-            .as_mut()
-            .ok_or("expeditions are disabled")?
-            .choose_return(person)?;
+        let actor = self.controlled_person(person)?;
+        if actor.health == 0 {
+            return Err("the traveler cannot choose to return".into());
+        }
+        let region = actor.region.unwrap_or(0);
+        let at_millis = self.core.simulated_millis();
+        let owner = self.expeditions.as_mut().ok_or("expeditions are disabled")?;
+        let itinerary = owner.active(person).ok_or("no active itinerary")?;
+        let note = Event {
+            at_millis, itinerary: itinerary.id, person, region, kind: EventKind::ReturnChosen,
+            food_observed: None,
+        };
+        owner.choose_return(person)?;
+        owner.pending_events.push(note);
         self.continue_controlled_expedition(person)
     }
 

@@ -14,6 +14,10 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- A traveler can choose to return before reaching the expedition destination.
+  The current physical leg finishes before the traveler can take a route home.
+  Tests cover a save between the decision and the next arrival and compare
+  results across worker counts.
 - People can express support or opposition to stocking a local store. A
   listener can remember how they understood the words and use distinct,
   recent statements as a reason to carry real goods. The tests cover private

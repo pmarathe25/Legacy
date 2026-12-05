@@ -122,6 +122,8 @@ A language topic can set `stocking = { store = 1, good = "grain", support = true
 
 Controlled travelers can use `pause-travel` and `resume-travel` along a regional route. An autonomous traveler with personal rest and resume preferences in domains `21` and `22` can choose to stop and rest during a journey. A pause preserves the traveler's fractional progress while simulation time and their physical needs continue.
 
+A controlled traveler can also choose to return from an expedition during the outbound leg. They finish that physical leg, then can continue the expedition toward home from the place they reached.
+
 `economy-core-exchange.toml` describes personal exchange policies and offers using named goods. Each `[[market.policies]]` entry has a person, `enabled`, `propose`, and `request_help` choices, optional minimum gain and help value, a `values` table keyed by good name, and optional personal influences. `[[market.offers]]` entries name a proposer and recipient and use `give` and `receive` tables keyed by good name. Offers do not reserve the stated goods.
 
 `economy-core-writing.toml` demonstrates a personal text author, a reader, script knowledge, text retention preferences, and physical paper and ink. Writing creates an identified page in the author's custody; reading depends on a person's own script knowledge and possession. Another person independently practices the known script using their own supplies.
