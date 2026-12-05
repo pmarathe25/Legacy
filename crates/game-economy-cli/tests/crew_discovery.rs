@@ -134,3 +134,121 @@ fn each_helper_can_find_and_rank_local_crews_on_their_own() {
     assert_eq!(run(1, &[17], false), run(6, &[0, 3, 14], false));
     run(4, &[17], true);
 }
+
+#[test]
+fn a_new_opening_is_visible_among_many_older_jobs() {
+    use game_lots::{Container, Lot, Place};
+    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let mut state = game_economy_cli::core_scenario(
+        &content.join("scenarios/economy-crew-discovery.toml"),
+        &content,
+    )
+    .unwrap()
+    .snapshot();
+    let recipe = state
+        .core
+        .physical
+        .recipes
+        .iter()
+        .find(|row| row.name == "fixture-tool")
+        .unwrap()
+        .id;
+    let timber = state
+        .core
+        .physical
+        .goods
+        .iter()
+        .find(|row| row.name == "timber")
+        .unwrap()
+        .id;
+    let stock = Place::Stock {
+        region: 1,
+        good: timber,
+    };
+    let inventory = state
+        .core
+        .physical
+        .custody
+        .containers
+        .binary_search_by_key(&stock, |row| row.place)
+        .unwrap();
+    state.core.physical.custody.containers[inventory] = Container::new(
+        stock,
+        1000,
+        vec![Lot {
+            batch: None,
+            item: None,
+            good: timber,
+            quantity: 500,
+            freshness: Default::default(),
+            expires_at: None,
+        }],
+    )
+    .unwrap();
+    state.sites.as_mut().unwrap().facilities.sites[0].capacity = 100;
+    let old_people = 100..140;
+    for id in old_people.clone() {
+        let mut person = state.core.people[0].clone();
+        person.id = id;
+        person.willing_to_work = false;
+        state.core.people.push(person);
+        state
+            .core
+            .physical
+            .custody
+            .containers
+            .push(Container::new(Place::Person(id), 100, Vec::new()).unwrap());
+    }
+    state
+        .core
+        .physical
+        .custody
+        .containers
+        .sort_by_key(|row| row.place);
+    let previous: Vec<_> = old_people
+        .map(|person| {
+            (
+                Start {
+                    id: person,
+                    worker: person,
+                    region: 1,
+                    recipe,
+                    units: 1,
+                },
+                1,
+            )
+        })
+        .collect();
+    let run = |workers: usize| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut host = CoreHost::resume(state.clone()).unwrap();
+                assert!(
+                    host.start_chosen_work(&previous)
+                        .unwrap()
+                        .iter()
+                        .all(|row| row.1)
+                );
+                let result = host.advance_continuous(1, &[]).unwrap();
+                assert_eq!(result.failure, None);
+                let crews: Vec<_> = result
+                    .events
+                    .into_iter()
+                    .filter_map(|event| match event {
+                        CoreRunEvent::CrewStarts { crew, .. } => Some(crew),
+                        _ => None,
+                    })
+                    .flatten()
+                    .collect();
+                assert!(crews.iter().any(|row| row.helper == 4
+                    && row.lead == 2
+                    && row.job >= 140
+                    && row.pressured));
+                (host.snapshot(), crews)
+            })
+    };
+    assert_eq!(run(1), run(6));
+}

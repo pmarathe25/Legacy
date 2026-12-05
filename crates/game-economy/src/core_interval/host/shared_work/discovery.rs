@@ -9,40 +9,60 @@ pub(super) fn find(
     host: &CoreHost,
     profiles: &[Discovery],
     busy: &[u64],
-    selected: Option<&[(u64, u64)]>,
+    scope: CrewScope<'_>,
     allowed: &(impl Fn(u64, u64) -> bool + Sync),
 ) -> Vec<DiscoveredWork> {
-    if profiles.is_empty() {
+    let available: Vec<_> = profiles
+        .par_iter()
+        .filter_map(|profile| {
+            let person = host.core.person(profile.person)?;
+            let region = person.region?;
+            (!person.controlled && person.health > 0 && busy.binary_search(&person.id).is_err())
+                .then_some((profile, person, region))
+        })
+        .collect();
+    if available.is_empty() {
         return Vec::new();
     }
     let work = host.core.physical.work();
-    let mut visible: Vec<_> = if selected.is_none() {
-        work.par_iter()
-            .filter(|row| row.phase == Phase::Working)
-            .collect()
-    } else {
-        Vec::new()
+    let by_id = |job: &u64| {
+        work.binary_search_by_key(job, |row| row.job.id)
+            .ok()
+            .map(|index| &work[index])
     };
     let category = |job: &Work| (job.job.region, job.job.recipe);
+    let running = |job: &&Work| {
+        job.phase == Phase::Working
+            && job.job.remaining > 0
+            && !host.work_is_voluntarily_paused(job.job.id)
+    };
+    let mut visible: Vec<_> = match scope {
+        CrewScope::Local => {
+            let mut regions: Vec<_> = available
+                .par_iter()
+                .map(|&(profile, _, region)| (region, profile.recipe))
+                .collect();
+            regions.par_sort_unstable();
+            regions.dedup();
+            work.par_iter()
+                .filter(running)
+                .filter(|job| regions.binary_search(&category(job)).is_ok())
+                .collect()
+        }
+        CrewScope::Opened(jobs) => jobs.par_iter().filter_map(by_id).filter(running).collect(),
+        CrewScope::Selected(_) => Vec::new(),
+    };
     visible.par_sort_unstable_by_key(|job| (category(job), job.job.id));
     let opinions = host.opinions.as_ref().map(game_opinions::Opinions::index);
     let round = host.core.decision_time_key();
-    profiles
+    available
         .par_iter()
-        .flat_map_iter(|profile| {
+        .flat_map_iter(|&(profile, person, region)| {
             let mut choices = Vec::new();
-            let Some(person) = host.core.person(profile.person).filter(|person| {
-                !person.controlled && person.health > 0 && busy.binary_search(&person.id).is_err()
-            }) else {
-                return choices;
-            };
-            let Some(region) = person.region else {
-                return choices;
-            };
             let mut consider = |job: &Work| {
                 let lead = job.job.worker;
                 if lead == person.id
-                    || job.phase != Phase::Working
+                    || !running(&job)
                     || category(job) != (region, profile.recipe)
                     || !allowed(person.id, job.job.id)
                     || !host.same_local_endpoint(person.id, lead)
@@ -69,16 +89,13 @@ pub(super) fn find(
                     value: value.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64,
                 });
             };
-            if let Some(selected) = selected {
-                if let Some(index) = selected
+            if let CrewScope::Selected(selected) = scope {
+                if let Some(job) = selected
                     .binary_search_by_key(&person.id, |row| row.0)
                     .ok()
-                    .and_then(|index| {
-                        work.binary_search_by_key(&selected[index].1, |row| row.job.id)
-                            .ok()
-                    })
+                    .and_then(|index| by_id(&selected[index].1))
                 {
-                    consider(&work[index]);
+                    consider(job);
                 }
             } else {
                 let first = visible.partition_point(|job| category(job) < (region, profile.recipe));

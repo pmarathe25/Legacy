@@ -2471,7 +2471,7 @@ impl CoreHost {
             };
             if people.par_iter().any(|profile| preferred(profile.id)) {
                 let offers =
-                    self.assistance_candidates(&busy, true, None, |person, _| preferred(person))?;
+                    self.assistance_candidates(&busy, true, super::shared_work::CrewScope::Local, |person, _| preferred(person))?;
                 intents.par_extend(offers.into_par_iter().map(|candidate| CoreChoiceIntent {
                     actor: candidate.person,
                     key: Key {

@@ -12,6 +12,13 @@ pub struct CoreCrewStart {
     pub pressured: bool,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum CrewScope<'a> {
+    Local,
+    Selected(&'a [(u64, u64)]),
+    Opened(&'a [u64]),
+}
+
 type FatalAssistanceStage = (Vec<(u64, u64)>, Option<CoreSharedWork>);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -221,7 +228,7 @@ impl CoreHost {
         blocked: &[u64],
         allowed: impl Fn(u64) -> bool + Sync,
     ) -> Result<Vec<u64>, String> {
-        let candidates = self.assistance_candidates(blocked, false, None, |person, _| allowed(person))?;
+        let candidates = self.assistance_candidates(blocked, false, CrewScope::Local, |person, _| allowed(person))?;
         self.admit_assistance(candidates)
     }
 
@@ -247,7 +254,7 @@ impl CoreHost {
         busy.par_sort_unstable();
         busy.dedup();
         let looking: HashSet<_> = owner.owner.discovery.par_iter().map(|profile| profile.person).collect();
-        let mut candidates = self.assistance_candidates(&busy, true, None, |person, job| {
+        let mut candidates = self.assistance_candidates(&busy, true, CrewScope::Opened(&jobs), |person, job| {
             jobs.binary_search(&job).is_ok() && looking.contains(&person)
         })?;
         candidates.par_sort_unstable_by_key(|row| (row.person, row.job));
@@ -285,7 +292,7 @@ impl CoreHost {
         if selections.is_empty() {
             return Ok((Vec::new(), Vec::new()));
         }
-        let candidates = self.assistance_candidates(blocked, true, Some(selections), |person, job| {
+        let candidates = self.assistance_candidates(blocked, true, CrewScope::Selected(selections), |person, job| {
             selections.binary_search(&(person, job)).is_ok()
         })?;
         let mut available: Vec<_> = candidates.par_iter().map(|c| c.person).collect();
@@ -297,7 +304,7 @@ impl CoreHost {
         &self,
         blocked: &[u64],
         personal: bool,
-        selected: Option<&[(u64, u64)]>,
+        scope: CrewScope<'_>,
         allowed: impl Fn(u64, u64) -> bool + Sync,
     ) -> Result<Vec<game_economy_work::shared::Candidate>, String> {
         if blocked.par_windows(2).any(|pair| pair[0] >= pair[1]) {
@@ -361,7 +368,7 @@ impl CoreHost {
             .map(|crew| (crew[0].event.job, crew.len()))
             .collect();
         let found = if personal {
-            discovery::find(self, &owner.owner.discovery, &busy, selected, &allowed)
+            discovery::find(self, &owner.owner.discovery, &busy, scope, &allowed)
         } else {
             Vec::new()
         };
