@@ -55,6 +55,10 @@ impl CoreHost {
             .collect();
         conclusions
             .par_sort_unstable_by_key(|row| (row.at_millis, row.person, row.evidence.conditions));
+        self.appraise_completions(
+            game_purpose::EMPIRICAL_FINDING,
+            conclusions.par_iter().map(|row| row.person),
+        );
         conclusions
     }
 }

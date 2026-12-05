@@ -100,6 +100,7 @@ fn a_completed_chosen_reflection_concludes_only_from_observed_comparable_trials(
                 assert!(Player::new(&mut host, 1).unwrap().start_pastime(1).unwrap());
                 assert_eq!(host.advance_continuous(1000, &[]).unwrap().failure, None);
                 assert!(Player::new(&mut host, 1).unwrap().stop_pastime().unwrap());
+                assert_eq!(host.snapshot().purpose.unwrap().owner.people[0].deprivation, 20);
                 assert!(
                     host.mechanical_comparisons_controlled(1)
                         .unwrap()
@@ -131,6 +132,7 @@ fn a_completed_chosen_reflection_concludes_only_from_observed_comparable_trials(
                     host.mechanical_comparisons_controlled(1).unwrap(),
                     vec![conclusions[0].evidence]
                 );
+                assert_eq!(host.snapshot().purpose.unwrap().owner.people[0].deprivation, 14);
                 conclusions
             })
     };

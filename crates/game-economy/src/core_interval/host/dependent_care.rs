@@ -138,6 +138,10 @@ impl CoreHost {
             .as_mut()
             .expect("checked elapsed clock")
             .last_millis = Some(at);
+        self.appraise_completions(
+            game_purpose::CARE_VISIT,
+            events.par_iter().filter_map(|visit| visit.caregiver),
+        );
         let recognized = self.develop_after_care();
         self.work_checked_revision = None;
         Ok(CoreCareVisit {

@@ -2,6 +2,10 @@
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
+
+pub const CARE_VISIT: u32 = 35;
+pub const EMPIRICAL_FINDING: u32 = 36;
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rules {

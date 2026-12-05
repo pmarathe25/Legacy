@@ -150,3 +150,22 @@ person = 4
 idle = 0
 attention = 0
 expressions = [{ form = 1, intended = 1, recipient = 2, enabled = true, value = 10 }]
+
+[purpose.rules]
+max = 100
+per_tick = 0
+elapsed_period_millis = 300
+blocked_increase = 0
+completion_relief = 0
+damage_threshold = 100
+damage = 0
+
+[[purpose.people]]
+person = 1
+deprivation = 15
+appraisal = { actions = [{ domain = 35, completed = 6 }] }
+
+[[purpose.people]]
+person = 2
+deprivation = 15
+appraisal = { actions = [{ domain = 35, completed = 6 }] }

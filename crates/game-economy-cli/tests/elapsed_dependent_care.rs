@@ -4,13 +4,17 @@ use game_economy::core_interval::{CoreHost, CoreRunEvent};
 fn an_unrelated_caregiver_acts_on_their_own_recent_interpretation() {
     let content = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
     let scenario = content.join("scenarios/economy-care-signals.toml");
-    let simulate = |workers, durations: &[u64]| {
+    let simulate = |workers, durations: &[u64], relief: i32| {
         rayon::ThreadPoolBuilder::new()
             .num_threads(workers)
             .build()
             .unwrap()
             .install(|| {
-                let mut host = game_economy_cli::core_scenario(&scenario, &content).unwrap();
+                let mut opening = game_economy_cli::core_scenario(&scenario, &content)
+                    .unwrap().snapshot();
+                opening.purpose.as_mut().unwrap().owner.people[0]
+                    .appraisal.as_mut().unwrap().actions[0].completed = relief;
+                let mut host = CoreHost::resume(opening).unwrap();
                 let mut visits = Vec::new();
                 for &duration in durations {
                     let advanced = host.advance_continuous(duration, &[]).unwrap();
@@ -42,10 +46,15 @@ fn an_unrelated_caregiver_acts_on_their_own_recent_interpretation() {
                 assert_eq!(next.at_millis, 274);
                 assert!(next.events.iter().all(|row| row.caregiver.is_none()));
                 assert!(next.transfers.is_empty());
-                (host.snapshot(), visits)
+                let final_state = host.snapshot();
+                let purpose = &final_state.purpose.as_ref().unwrap().owner.people;
+                assert_eq!(purpose[0].deprivation, (15 - relief) as u32);
+                assert_eq!(purpose[1].deprivation, 15);
+                (final_state, visits)
             })
     };
-    assert_eq!(simulate(1, &[274]), simulate(6, &[101, 31, 97, 45]));
+    assert_eq!(simulate(1, &[274], 6), simulate(6, &[101, 31, 97, 45], 6));
+    simulate(4, &[137, 137], -6);
 }
 
 #[test]

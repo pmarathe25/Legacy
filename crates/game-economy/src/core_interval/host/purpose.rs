@@ -26,6 +26,28 @@ impl CorePurpose {
 }
 
 impl CoreHost {
+    pub(super) fn appraise_completions(
+        &mut self,
+        domain: u32,
+        actors: impl ParallelIterator<Item = u64>,
+    ) {
+        let Some(owner) = &mut self.purpose else {
+            return;
+        };
+        let tick = self.core.physical.tick();
+        let people = &self.core.people;
+        let experiences: Vec<_> = actors
+            .filter(|&person| alive(people, person))
+            .map(|person| game_purpose::Experience {
+                person,
+                domain,
+                outcome: game_purpose::ActionOutcome::Completed,
+                tick,
+            })
+            .collect();
+        owner.owner.appraise(&experiences);
+    }
+
     pub(super) fn next_purpose(&self) -> Option<u64> {
         let period = self.purpose.as_ref()?.owner.rules.elapsed_period_millis?;
         let offset = (self.core.simulated_millis() % u128::from(period)) as u64;

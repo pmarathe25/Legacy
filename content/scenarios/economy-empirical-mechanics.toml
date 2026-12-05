@@ -77,3 +77,17 @@ preferences = [{ domain = 6, enabled = true, bias = 0 }]
 [pastimes]
 catalogs = ["pastimes/daily.toml"]
 activities = { "compare-trials" = 1 }
+
+[purpose.rules]
+max = 100
+per_tick = 0
+elapsed_period_millis = 900000
+blocked_increase = 0
+completion_relief = 0
+damage_threshold = 100
+damage = 0
+
+[[purpose.people]]
+person = 1
+deprivation = 20
+appraisal = { actions = [{ domain = 36, completed = 6 }] }
