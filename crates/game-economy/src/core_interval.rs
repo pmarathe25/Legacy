@@ -36,6 +36,7 @@ pub use game_economy_expeditions::elapsed_invitations::{
     Response as ExpeditionReplyKind,
 };
 pub use game_economy_expeditions::rendezvous::Rendezvous as ExpeditionRendezvous;
+pub use game_economy_expeditions::rendezvous::ReturnPreference as ExpeditionReturnRendezvous;
 pub use game_economy_knowledge::episodes::{Cue as EpisodeCue, Recall as RecalledEpisode};
 pub use game_mechanics::{
     Apparatus as MechanicalApparatus, Experiment as MechanicalExperiment,

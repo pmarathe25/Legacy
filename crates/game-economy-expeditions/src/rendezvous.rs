@@ -11,6 +11,25 @@ pub struct Rendezvous {
     pub wait_until_millis: u128,
 }
 
+/// A person's preferred company and maximum wait when their visit ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReturnPreference {
+    pub group: u64,
+    pub minimum_companions: u32,
+    pub wait_millis: u64,
+}
+
+impl ReturnPreference {
+    pub(super) fn at(self, now: u128) -> Rendezvous {
+        Rendezvous {
+            group: self.group,
+            minimum_companions: self.minimum_companions,
+            wait_until_millis: now.saturating_add(u128::from(self.wait_millis)),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct RouteGroup {
     pub group: u64,

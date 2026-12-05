@@ -97,3 +97,21 @@ person = 3
 group = 7
 minimum_companions = 5
 wait_millis = 2500
+
+[[expedition_return_rendezvous]]
+person = 1
+group = 17
+minimum_companions = 2
+wait_millis = 3500
+
+[[expedition_return_rendezvous]]
+person = 2
+group = 17
+minimum_companions = 1
+wait_millis = 2200
+
+[[expedition_return_rendezvous]]
+person = 3
+group = 17
+minimum_companions = 0
+wait_millis = 0

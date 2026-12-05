@@ -123,6 +123,29 @@ fn a_player_can_join_or_change_their_own_rendezvous() {
 }
 
 #[test]
+fn independently_chosen_return_appointments_wait_for_later_arrivals() {
+    let run = |workers, quantum, chunks: &[u64]| {
+        rayon::ThreadPoolBuilder::new().num_threads(workers).build().unwrap().install(|| {
+            let mut host = scene(quantum, "return", false);
+            let mut events = Vec::new();
+            for &chunk in chunks {
+                events.extend(advance(&mut host, chunk));
+                let saved = serde_json::to_vec(&host.snapshot()).unwrap();
+                host = CoreHost::resume(serde_json::from_slice(&saved).unwrap()).unwrap();
+            }
+            events
+        })
+    };
+    let events = run(1, 701, &[15_001]);
+    assert_eq!(events, run(6, 3001, &[100, 12_899, 700, 1_302]));
+    let returned: Vec<_> = events.iter().filter(|event| matches!(event.kind,
+        ExpeditionEventKind::CompanionsDeparted { group: 17, companions: 2 }
+    )).map(|event| (event.person, event.at_millis, event.region)).collect();
+    assert_eq!(returned, [(1, 14_000, 1), (2, 14_000, 1), (3, 14_000, 1)]);
+    assert_eq!(events.iter().filter(|event| event.kind == ExpeditionEventKind::ReachedOrigin).count(), 3);
+}
+
+#[test]
 fn the_archive_counts_joint_departure_only_after_actual_physical_admission() {
     let mut host = scene(3001, "closed", true);
     let events = advance(&mut host, 2001);

@@ -1,6 +1,6 @@
 //! Personal itineraries driven by accepted travel, observations, and elapsed time.
 use crate::elapsed_invitations::{Invitations, Offer, Response};
-use crate::rendezvous::{self, Proposal, Rendezvous, RouteGroup};
+use crate::rendezvous::{self, Proposal, Rendezvous, ReturnPreference, RouteGroup};
 use crate::{DeliveryAcquisition, DeliveryPreference, Missions, Objective};
 use game_economy_person::{Person, travel};
 use rayon::prelude::*;
@@ -42,6 +42,8 @@ pub struct Itinerary {
     pub depart_after_millis: Option<u128>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rendezvous: Option<Rendezvous>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub return_rendezvous: Option<ReturnPreference>,
     pub go_on: bool,
     pub head_home: bool,
     pub stage: Stage,
@@ -173,6 +175,7 @@ impl Itinerary {
             visit_millis: plan.visit_millis,
             depart_after_millis: plan.depart_after_millis,
             rendezvous: None,
+            return_rendezvous: None,
             go_on: true,
             head_home: plan.head_home,
             stage: Stage::Ready,
@@ -264,6 +267,7 @@ impl Expeditions {
                     visit_millis,
                     depart_after_millis: None,
                     rendezvous: None,
+                    return_rendezvous: None,
                     go_on: true,
                     head_home: true,
                     stage: Stage::Ready,
@@ -315,7 +319,8 @@ impl Expeditions {
                     || row.origin == row.destination
                     || !regions.contains(&row.origin)
                     || !regions.contains(&row.destination)
-                    || row.rendezvous.is_some_and(|plan| plan.group == 0 || row.stage != Stage::Ready)
+                    || row.rendezvous.is_some_and(|plan| plan.group == 0 || !row.stage.active())
+                    || row.return_rendezvous.is_some_and(|plan| plan.group == 0)
                     || row.delivery_preference.is_some_and(|preference| {
                         !matches!(row.objective, Some(Objective::Deliver { .. }))
                             || preference.pressure_threshold == Some(0)
@@ -541,12 +546,19 @@ impl Expeditions {
     pub fn visit_deadlines(&mut self, now: u128) -> Vec<Event> {
         self.itineraries
             .par_iter_mut()
-            .filter_map(|row| {
+            .flat_map_iter(|row| {
                 if !matches!(row.stage, Stage::Visiting { until_millis } if now >= until_millis) {
-                    return None;
+                    return [None, None].into_iter().flatten();
                 }
                 row.stage = Stage::ReadyToReturn;
-                Some(row.event(now, row.destination, EventKind::VisitElapsed))
+                let mut appointment = None;
+                if row.head_home && row.rendezvous.is_none()
+                    && let Some(choice) = row.return_rendezvous
+                {
+                    row.rendezvous = Some(choice.at(now));
+                    appointment = Some(row.event(now, row.destination, EventKind::RendezvousChanged { rendezvous: row.rendezvous }));
+                }
+                [Some(row.event(now, row.destination, EventKind::VisitElapsed)), appointment].into_iter().flatten()
             })
             .collect()
     }
@@ -620,9 +632,7 @@ impl Expeditions {
                     .binary_search_by_key(&row.person, |person| person.id)
                     .ok()?];
                 let source = person.region?;
-                let rendezvous = row.rendezvous.filter(|_| {
-                    controlled.is_none() && row.stage == Stage::Ready && source == row.origin
-                });
+                let rendezvous = row.rendezvous.filter(|_| controlled.is_none());
                 if person.health == 0
                     || (person.controlled && controlled.is_none() && rendezvous.is_none())
                     || source == target
@@ -660,10 +670,22 @@ impl Expeditions {
             return Err("a rendezvous requires a positive group identifier".into());
         }
         let row = self.itineraries.iter_mut()
-            .find(|row| row.person == person && row.stage == Stage::Ready)
-            .ok_or("the traveler has no itinerary awaiting departure")?;
+            .find(|row| row.person == person && row.stage.active())
+            .ok_or("the traveler has no active itinerary")?;
         row.rendezvous = choice;
-        Ok(row.event(now, row.origin, EventKind::RendezvousChanged { rendezvous: choice }))
+        let region = if row.stage.at_destination() { row.destination } else { row.origin };
+        Ok(row.event(now, region, EventKind::RendezvousChanged { rendezvous: choice }))
+    }
+
+    pub fn set_return_rendezvous(&mut self, person: u64, preference: ReturnPreference) -> Result<(), String> {
+        if preference.group == 0 {
+            return Err("a return rendezvous requires a positive group identifier".into());
+        }
+        let row = self.itineraries.iter_mut()
+            .find(|row| row.person == person && row.stage.active())
+            .ok_or("the traveler has no active itinerary")?;
+        row.return_rendezvous = Some(preference);
+        Ok(())
     }
 
     pub fn record_departures(
@@ -694,6 +716,7 @@ impl Expeditions {
                     EventKind::OutboundLeg
                 } else {
                     row.stage = Stage::Returning;
+                    row.rendezvous = None;
                     EventKind::ReturnLeg
                 };
                 let companion_event = companions.binary_search_by_key(&row.person, |row| row.0)
@@ -733,6 +756,7 @@ impl Expeditions {
                     }
                     Stage::ReadyToReturn | Stage::Returning if region == row.origin => {
                         row.stage = Stage::Completed;
+                        row.rendezvous = None;
                         EventKind::ReachedOrigin
                     }
                     _ => return None,

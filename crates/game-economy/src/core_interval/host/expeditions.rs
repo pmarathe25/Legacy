@@ -503,13 +503,15 @@ impl CoreHost {
         if actor.health == 0 {
             return Err("person cannot choose a rendezvous".into());
         }
+        let region = actor.region.ok_or("choose a rendezvous at a waypoint")?;
         let now = self.core.simulated_millis();
         let rendezvous = choice.map(|(group, minimum_companions, wait)| {
             let wait_until_millis = now.checked_add(u128::from(wait)).ok_or("rendezvous instant overflow")?;
             Ok::<_, &str>(Rendezvous { group, minimum_companions, wait_until_millis })
         }).transpose()?;
         let owner = self.expeditions.as_mut().ok_or("expeditions are disabled")?;
-        let event = owner.set_rendezvous(person, rendezvous, now)?;
+        let mut event = owner.set_rendezvous(person, rendezvous, now)?;
+        event.region = region;
         owner.pending_events.push(event);
         Ok(event)
     }

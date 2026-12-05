@@ -85,6 +85,8 @@ struct Scenario {
     expedition_visit_unit_millis: Option<u64>,
     #[serde(default)]
     expedition_rendezvous: Vec<ScenarioExpeditionRendezvous>,
+    #[serde(default)]
+    expedition_return_rendezvous: Vec<ScenarioExpeditionRendezvous>,
     stock_capacity: u64,
     food_relief_divisor: u32,
     rules: Rules,
@@ -1288,6 +1290,7 @@ pub fn core_scenario_with_options(
     let departures = std::mem::take(&mut authored.expedition_departures);
     let expedition_visit_unit_millis = authored.expedition_visit_unit_millis;
     let rendezvous = std::mem::take(&mut authored.expedition_rendezvous);
+    let return_rendezvous = std::mem::take(&mut authored.expedition_return_rendezvous);
     let on_site_meals = authored.on_site_meals;
     let fatigue_rate_period_millis = authored.fatigue_rate_period_millis;
     let elapsed_fatigue = authored.elapsed_fatigue;
@@ -1439,6 +1442,20 @@ pub fn core_scenario_with_options(
                 wait_until_millis: u128::from(row.wait_millis),
             }), 0)?;
             owner.pending_events.push(event);
+        }
+    }
+    if !return_rendezvous.is_empty() {
+        let owner = snapshot.expeditions.as_mut().ok_or("return rendezvous requires expeditions")?;
+        let mut travelers = HashSet::new();
+        for row in return_rendezvous {
+            if !travelers.insert(row.person) {
+                return Err("duplicate return rendezvous".into());
+            }
+            owner.set_return_rendezvous(row.person, game_economy::core_interval::ExpeditionReturnRendezvous {
+                group: row.group,
+                minimum_companions: row.minimum_companions,
+                wait_millis: row.wait_millis,
+            })?;
         }
     }
     if let Some(config) = work_capabilities {
