@@ -2357,6 +2357,20 @@ good = "grain-seed"
 batch = 21
 quantity = 30
 
+[[cultivation.seed_profiles]]
+person = 6
+idle = 0
+harvest_reaction = 1
+planting_denial_reaction = -2
+preferences = [{ batch = 11, enabled = true, value = 10 }, { batch = 12, enabled = true, value = 6 }]
+
+[[cultivation.seed_profiles]]
+person = 49
+idle = 0
+harvest_reaction = 2
+planting_denial_reaction = -1
+preferences = [{ batch = 21, enabled = true, value = 8 }]
+
 [cultivation.soil]
 capacity = 100
 loss_per_harvest = 10

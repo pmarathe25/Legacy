@@ -286,7 +286,9 @@ impl CoreHost {
             .collect();
         outcomes.par_sort_unstable_by_key(|row| row.0);
         let moved_material = outcomes.par_iter().any(|row| row.1);
-        if plan.advances_review() || moved_material {
+        if plan.advances_review() || moved_material
+            || self.agriculture.as_ref().is_some_and(|owner| owner.observes_planting_denials(&events))
+        {
             let (farm, claims) = self.stage_cultivation(Some(plan), &events, &[])?;
             if moved_material {
                 self.core.physical.commit_interval_consumption(draft)?;

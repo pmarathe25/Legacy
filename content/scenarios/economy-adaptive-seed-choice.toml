@@ -1,0 +1,94 @@
+seed = 42
+tick_millis = 37
+decision_period_millis = 50
+stock_capacity = 100
+food_relief_divisor = 20
+
+[rules]
+hunger_rate = { units = 0, per_millis = 60000 }
+meal_threshold = 20
+starvation_threshold = 50
+max_health = 100
+max_work_hunger = 30
+carrying_capacity = 20
+
+[cultivation]
+policies = []
+max_hunger = 30
+growth_unit_millis = 1000
+track_seed_batches = true
+
+
+[[regions]]
+id = 1
+stock = { grain-seed = 10 }
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+
+[[cultivation.fields]]
+id = 1
+region = 1
+crop = "grain"
+
+[[cultivation.seed_batches]]
+region = 1
+good = "grain-seed"
+batch = 11
+quantity = 10
+
+[[cultivation.seed_profiles]]
+person = 1
+idle = 0
+planting_denial_reaction = -9
+preferences = [
+    { batch = 11, enabled = true, value = 4 },
+    { batch = 12, enabled = true, value = 10 },
+]
+
+[[personal_choices]]
+id = 1
+idle = 0
+preferences = [{ domain = 11, enabled = true, bias = 10, weight = 0 }]
+
+[[regions]]
+id = 2
+stock = { grain-seed = 10 }
+
+[[people]]
+id = 2
+region = 2
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+
+[[cultivation.fields]]
+id = 2
+region = 2
+crop = "grain"
+
+[[cultivation.seed_batches]]
+region = 2
+good = "grain-seed"
+batch = 21
+quantity = 10
+
+[[cultivation.seed_profiles]]
+person = 2
+idle = 0
+planting_denial_reaction = 2
+preferences = [
+    { batch = 21, enabled = true, value = 4 },
+    { batch = 12, enabled = true, value = 10 },
+]
+
+[[personal_choices]]
+id = 2
+idle = 0
+preferences = [{ domain = 11, enabled = true, bias = 10, weight = 0 }]

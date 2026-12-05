@@ -25,6 +25,9 @@ pub struct SeedProfile {
     /// Optional personal change in value for seed from one's own harvest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub harvest_reaction: Option<i64>,
+    /// How this person reevaluates an exact batch after a rejected sowing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planting_denial_reaction: Option<i64>,
     #[serde(default)]
     pub preferences: Vec<SeedPreference>,
 }
@@ -241,6 +244,71 @@ impl Provenance {
         Ok(())
     }
 
+    pub(crate) fn observes_planting_denials(&self, events: &Events) -> bool {
+        self.profiles.par_iter().any(|profile| {
+            profile
+                .planting_denial_reaction
+                .is_some_and(|change| change != 0)
+        }) && events.physical_movements.par_iter().any(|row| {
+            !row.movement.accepted && row.request.batch.is_some() && row.request.to.is_none()
+        })
+    }
+
+    pub(crate) fn reconsider_rejected_plantings(
+        &mut self,
+        changes: &[(u64, u64, Phase, u32)],
+        actors: &[u64],
+        events: &Events,
+    ) {
+        if !self.observes_planting_denials(events) {
+            return;
+        }
+        let batches: std::collections::HashMap<_, _> = events
+            .physical_movements
+            .par_iter()
+            .filter_map(|row| {
+                let batch = row.request.batch?;
+                (!row.movement.accepted && row.request.to.is_none()).then_some((row.action, batch))
+            })
+            .collect();
+        if batches.is_empty() {
+            return;
+        }
+        let mut attempts: Vec<_> = changes
+            .par_iter()
+            .zip(actors)
+            .filter_map(|((_, id, phase, _), &actor)| {
+                let batch = (*phase == Phase::Growing)
+                    .then(|| batches.get(id))
+                    .flatten()?;
+                Some((actor, *batch))
+            })
+            .collect();
+        attempts.par_sort_unstable();
+        if !attempts.is_empty() {
+            Arc::make_mut(&mut self.profiles)
+                .par_iter_mut()
+                .for_each(|profile| {
+                    let Some(reaction) = profile.planting_denial_reaction else {
+                        return;
+                    };
+                    let first = attempts.partition_point(|row| row.0 < profile.person);
+                    for &(_, batch) in attempts[first..]
+                        .iter()
+                        .take_while(|row| row.0 == profile.person)
+                    {
+                        if let Ok(index) = profile
+                            .preferences
+                            .binary_search_by_key(&batch, |row| row.batch)
+                        {
+                            let preference = &mut profile.preferences[index];
+                            preference.value = preference.value.saturating_add(reaction);
+                        }
+                    }
+                });
+        }
+    }
+
     /// Stage from accepted physical receipts; no simulator state is mutated.
     pub(crate) fn stage(
         &self,
@@ -409,6 +477,7 @@ impl Provenance {
                             idle: profile.idle,
                             act_on_tie: profile.act_on_tie,
                             harvest_reaction: profile.harvest_reaction,
+                            planting_denial_reaction: profile.planting_denial_reaction,
                             preferences: merged,
                         }
                     })

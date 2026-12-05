@@ -164,6 +164,10 @@ pub fn enroll(
 }
 
 impl Agriculture {
+    pub fn observes_planting_denials(&self, events: &Events) -> bool {
+        self.provenance.as_ref().is_some_and(|owner| owner.observes_planting_denials(events))
+    }
+
     pub fn set_choice(
         &self,
         people: &[Person],
@@ -1116,13 +1120,15 @@ impl Plan {
             .provenance
             .as_ref()
             .map(|provenance| {
-                provenance.stage(
+                let mut next = provenance.stage(
                     &self.changes,
                     &self.actors,
                     events,
                     &decisions,
                     planted_at_millis,
-                )
+                )?;
+                next.reconsider_rejected_plantings(&self.changes, &self.actors, events);
+                Ok::<_, String>(next)
             })
             .transpose()?;
         let provenance = match (provenance, self.maturations) {

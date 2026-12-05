@@ -165,6 +165,7 @@ mod tests {
                     idle: 0,
                     act_on_tie: false,
                     harvest_reaction: None,
+                    planting_denial_reaction: None,
                     preferences: vec![crate::provenance::SeedPreference {
                         batch: 17,
                         enabled: true,
