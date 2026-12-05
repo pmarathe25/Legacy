@@ -2,6 +2,127 @@ use game_economy::core_interval::{CoreHost, CoreRunEvent};
 use std::path::Path;
 
 #[test]
+fn a_crafted_item_can_supply_the_actual_part_for_a_new_apparatus() {
+    use game_lots::{Movement, Place, Transaction};
+    use game_mechanics::{Apparatus, Assembly, Experiment, Outcome, Part};
+
+    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let mut opening = game_economy_cli::core_scenario(
+        &content.join("scenarios/economy-core-mechanics.toml"),
+        &content,
+    )
+    .unwrap()
+    .snapshot();
+    let good = |name| {
+        opening
+            .core
+            .physical
+            .goods
+            .iter()
+            .find(|row| row.name == name)
+            .unwrap()
+            .id
+    };
+    let tool = good("tool");
+    let timber = good("timber");
+    let recipe = opening
+        .core
+        .physical
+        .recipes
+        .iter()
+        .find(|row| row.name == "fixture-tool")
+        .unwrap()
+        .id;
+    opening.tool_wear = Some(serde_json::from_value(serde_json::json!({
+        "next_item":5000,
+        "rules":[{"good":tool,"durability":100,"wear":1,"repair_good":timber,"repair_quantity":1}],
+        "conditions":[{"item":1002,"good":tool,"damage":0}]
+    })).unwrap());
+    let mut host = CoreHost::resume(opening).unwrap();
+    let work = game_production::Start {
+        id: 1,
+        worker: 1,
+        region: 1,
+        recipe,
+        units: 1,
+    };
+    assert_eq!(
+        host.start_chosen_work(&[(work, 3_600_000)]).unwrap(),
+        [(1, true)]
+    );
+    assert_eq!(host.advance_continuous(900_001, &[]).unwrap().failure, None);
+    let saved = host.snapshot();
+    let (source, made) = saved
+        .core
+        .physical
+        .custody
+        .containers
+        .iter()
+        .find_map(|holder| {
+            let part = holder
+                .lots
+                .iter()
+                .find_map(|lot| lot.item.filter(|&id| id >= 5000 && lot.good == tool))?;
+            Some((holder.place, part))
+        })
+        .expect("the physical recipe output has an identified tool");
+    assert!(
+        saved
+            .tool_wear
+            .as_ref()
+            .unwrap()
+            .conditions
+            .iter()
+            .any(|row| row.item == made)
+    );
+
+    let actions = [Transaction {
+        id: 1,
+        movements: vec![Movement {
+            id: 1,
+            from: source,
+            to: Some(Place::Person(1)),
+            good: tool,
+            quantity: 1,
+            batch: None,
+            item: Some(made),
+        }],
+        creations: vec![],
+    }];
+    if source != Place::Person(1) {
+        assert!(host.transfer_goods(&actions).unwrap().transactions[0].accepted);
+    }
+    let request = Assembly {
+        actor: 1,
+        apparatus: Apparatus {
+            id: 2,
+            parts: std::sync::Arc::new(vec![Part {
+                id: made,
+                component: 2,
+                parent: None,
+                share_per_mille: 1000,
+                broken: false,
+            }]),
+        },
+        replica: None,
+    };
+    assert!(host.assemble_mechanical_apparatus(&[request], &[]).unwrap()[0].accepted);
+    let trial = Experiment {
+        actor: 1,
+        apparatus: 2,
+        output_part: made,
+        input_force: 100,
+        input_distance: 40,
+        load_force: 20,
+    };
+    assert_eq!(
+        host.experiment_mechanics(&[trial], &[]).unwrap()[0].outcome,
+        Outcome::Moved
+    );
+    CoreHost::resume(host.snapshot()).unwrap();
+}
+
+#[test]
 fn a_person_can_reopen_a_stalled_inquiry_with_a_different_trial() {
     use game_economy::core_interval::{MechanicalExploration, MechanicalReactions};
     use game_mechanics::{Experiment, Outcome};
@@ -63,7 +184,12 @@ fn a_person_can_reopen_a_stalled_inquiry_with_a_different_trial() {
                     for event in advanced.events {
                         if let CoreRunEvent::MechanicalExperiments(rows) = event {
                             trials.extend(rows.into_iter().map(|row| {
-                                (row.at_millis, row.input_distance, row.load_force, row.outcome)
+                                (
+                                    row.at_millis,
+                                    row.input_distance,
+                                    row.load_force,
+                                    row.outcome,
+                                )
                             }));
                         }
                     }
