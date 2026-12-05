@@ -1,4 +1,5 @@
 //! Distinct local stores and personal choices to carry goods between them.
+pub mod consultation;
 pub mod discussion;
 pub mod goal;
 pub mod preservation;
@@ -111,6 +112,33 @@ impl Clone for LocalTransport {
     }
 }
 impl LocalTransport {
+    fn uses_opinions(&self, policy: &Policy) -> bool {
+        !policy.willing && (policy.pressure_threshold.is_some() || match policy.destination {
+            Endpoint::Store { id } => self.discussion.as_ref().is_some_and(|discussion| {
+                discussion.uses_opinions(policy.person, id, policy.good)
+            }),
+            _ => false,
+        })
+    }
+
+    fn personally_willing(&self, policy: &Policy, now: u128, opinions: Option<&game_opinions::Index<'_>>) -> bool {
+        if policy.willing {
+            return true;
+        }
+        let pressured = policy.pressured_by.zip(policy.pressure_threshold).is_some_and(|(other, threshold)| {
+            opinions.is_some_and(|index| {
+                let (fear, obligation) = index.feelings(policy.person, other);
+                fear.saturating_add(obligation) >= threshold
+            })
+        });
+        pressured || match policy.destination {
+            Endpoint::Store { id } => self.discussion.as_ref().is_some_and(|discussion| {
+                discussion.willing_with(policy.person, id, policy.good, now, opinions)
+            }),
+            _ => false,
+        }
+    }
+
     pub fn has_choices(&self) -> bool {
         !self.policies.is_empty()
             || !self.goal_fetchers.is_empty()
@@ -365,28 +393,12 @@ impl Context<'_> {
             .binary_search_by_key(&p.person, |person| person.id)
             .ok()
             .map(|i| &self.people[i])?;
-        let pressured =
-            p.pressured_by
-                .zip(p.pressure_threshold)
-                .is_some_and(|(other, threshold)| {
-                    opinions.is_some_and(|index| {
-                        let (fear, obligation) = index.feelings(person.id, other);
-                        fear.saturating_add(obligation) >= threshold
-                    })
-                });
-        let persuaded = if let Endpoint::Store { id } = p.destination {
-            self.owner.discussion.as_ref().is_some_and(|discussion| {
-                discussion.willing(person.id, id, p.good, self.now)
-            })
-        } else {
-            false
-        };
         if person.controlled
             || person.health == 0
             || person.region != Some(p.region)
             || person.hunger > self.max_hunger
             || self.busy.binary_search(&person.id).is_ok()
-            || (!p.willing && !pressured && !persuaded)
+            || !self.owner.personally_willing(p, self.now, opinions)
         {
             return None;
         }
@@ -465,7 +477,7 @@ impl Context<'_> {
                 .policies
                 .binary_search_by_key(person, |p| p.person)
                 .ok()
-                .is_some_and(|i| self.owner.policies[i].pressure_threshold.is_some())
+                .is_some_and(|i| self.owner.uses_opinions(&self.owner.policies[i]))
         });
         let opinions = needs_opinions
             .then(|| self.opinions.map(Opinions::index))
@@ -498,7 +510,7 @@ impl Context<'_> {
             .owner
             .policies
             .par_iter()
-            .any(|policy| policy.pressure_threshold.is_some())
+            .any(|policy| self.owner.uses_opinions(policy))
             .then(|| self.opinions.map(Opinions::index))
             .flatten();
         self.owner

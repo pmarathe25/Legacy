@@ -478,10 +478,11 @@ pub fn personal_requests(
     view: &View,
     (busy, visit_blocked): (&[u64], &[u64]),
     opinions: Option<&Opinions>,
-    (max_hunger, goods, claims): (
+    (max_hunger, goods, claims, now): (
         u32,
         &[game_production_model::Good],
         Option<&crate::Claims<'_>>,
+        u128,
     ),
 ) -> Vec<Request> {
     let feelings = opinions
@@ -489,7 +490,7 @@ pub fn personal_requests(
             owner
                 .policies
                 .par_iter()
-                .any(|p| p.pressure_threshold.is_some())
+                .any(|p| owner.uses_opinions(p))
                 || walking
                     .preferences
                     .par_iter()
@@ -509,16 +510,7 @@ pub fn personal_requests(
             {
                 return None;
             }
-            let pressured = policy
-                .pressured_by
-                .zip(policy.pressure_threshold)
-                .is_some_and(|(other, threshold)| {
-                    feelings.as_ref().is_some_and(|index| {
-                        let (fear, obligation) = index.feelings(person.id, other);
-                        fear.saturating_add(obligation) >= threshold
-                    })
-                });
-            if !policy.willing && !pressured {
+            if !owner.personally_willing(policy, now, feelings.as_ref()) {
                 return None;
             }
             let held = view

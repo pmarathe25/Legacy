@@ -99,6 +99,18 @@ impl CoreHost {
         }).collect())
     }
 
+    /// Give or remove weight for a remembered speaker in one's own consultation.
+    pub fn set_controlled_stocking_weight(
+        &mut self, person: u64, store: u64, good: u32, speaker: u64, weight: Option<i32>,
+    ) -> Result<(), String> {
+        if self.controlled_person(person)?.health == 0 {
+            return Err("incapacitated people cannot review their consultation".into());
+        }
+        let discussion = self.local_transport.as_mut().and_then(|owner| owner.discussion.as_mut())
+            .ok_or("stocking discussion is disabled")?;
+        std::sync::Arc::make_mut(discussion).set_speaker_weight(person, store, good, speaker, weight)
+    }
+
     pub fn carry_at_controlled_store(
         &mut self,
         person: u64,

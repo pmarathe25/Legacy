@@ -492,7 +492,8 @@ struct StockingInterestConfig {
     store: u64,
     good: String,
     retain_millis: u64,
-    support_at_least: i8,
+    support_at_least: i32,
+    consultation: Option<game_economy::StockingConsultation>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -3124,13 +3125,17 @@ fn build_scenario(
                     })
                 })
                 .collect::<Result<Vec<_>, String>>()?;
-            let mut interests = config.stocking_interests.into_iter().map(|row| {
+            let mut interests = config.stocking_interests.into_iter().map(|mut row| {
+                if let Some(consultation) = &mut row.consultation {
+                    consultation.speakers.sort_unstable_by_key(|voice| voice.speaker);
+                }
                 Ok(game_economy::StockingInterest {
                     person: row.person,
                     store: row.store,
                     good: *goods.get(row.good.as_str()).ok_or("unknown stocking interest good")?,
                     retain_millis: row.retain_millis,
                     support_at_least: row.support_at_least,
+                    consultation: row.consultation,
                     heard: vec![],
                 })
             }).collect::<Result<Vec<_>, String>>()?;

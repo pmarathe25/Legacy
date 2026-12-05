@@ -224,6 +224,12 @@ impl<'a> Player<'a> {
         self.host.walk_controlled(self.person, destination)
     }
 
+    pub fn set_stocking_weight(
+        &mut self, store: u64, good: u32, speaker: u64, weight: Option<i32>,
+    ) -> Result<(), String> {
+        self.host.set_controlled_stocking_weight(self.person, store, good, speaker, weight)
+    }
+
     pub fn pause_walk(&mut self, paused: bool) -> Result<bool, String> {
         self.host.pause_controlled_walk(self.person, paused)
     }

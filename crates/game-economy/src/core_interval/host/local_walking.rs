@@ -309,7 +309,7 @@ impl CoreHost {
             view,
             (&busy, &[]),
             self.opinions.as_ref(),
-            (u32::MAX, self.core.physical.goods(), claims),
+            (u32::MAX, self.core.physical.goods(), claims, self.core.simulated_millis()),
         );
         let cellars = if owner.preservation.is_empty() {
             Vec::new()

@@ -38,6 +38,7 @@ pub use game_economy_knowledge::{
 pub use game_economy_local_transport::goal::{
     Preference as GoalFetchPreference, SearchPreference as GoalSearchPreference,
 };
+pub use game_economy_local_transport::consultation::Consultation as StockingConsultation;
 pub use game_economy_local_transport::discussion::{
     Discussion as StockingDiscussion, Interest as StockingInterest,
 };

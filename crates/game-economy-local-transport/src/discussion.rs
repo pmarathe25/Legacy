@@ -1,4 +1,6 @@
 //! Private impressions of conversations about supplying a local store.
+use crate::consultation::Consultation;
+use game_opinions::Index;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -20,7 +22,9 @@ pub struct Interest {
     pub store: u64,
     pub good: u32,
     pub retain_millis: u64,
-    pub support_at_least: i8,
+    pub support_at_least: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consultation: Option<Consultation>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub heard: Vec<Heard>,
 }
@@ -30,14 +34,19 @@ impl Interest {
         (self.person, self.store, self.good)
     }
 
-    fn willing(&self, now: u128) -> bool {
-        let weight: i8 = self
+    fn willing(&self, now: u128, opinions: Option<&Index<'_>>) -> bool {
+        let weight: i128 = self
             .heard
             .iter()
             .filter(|row| now.saturating_sub(row.at_millis) < u128::from(self.retain_millis))
-            .map(|row| if row.support { 1 } else { -1 })
+            .map(|row| {
+                let influence = self.consultation.as_ref().map_or(1, |choice| {
+                    choice.weight(self.person, row.speaker, opinions)
+                });
+                if row.support { influence } else { -influence }
+            })
             .sum();
-        weight >= self.support_at_least
+        weight >= i128::from(self.support_at_least)
     }
 
     fn remember(&mut self, heard: Heard) {
@@ -70,9 +79,57 @@ pub struct Discussion {
 
 impl Discussion {
     pub fn willing(&self, person: u64, store: u64, good: u32, now: u128) -> bool {
+        self.willing_with(person, store, good, now, None)
+    }
+
+    pub(crate) fn willing_with(
+        &self,
+        person: u64,
+        store: u64,
+        good: u32,
+        now: u128,
+        opinions: Option<&Index<'_>>,
+    ) -> bool {
+        self.interest(person, store, good)
+            .is_some_and(|interest| interest.willing(now, opinions))
+    }
+
+    pub(crate) fn uses_opinions(&self, person: u64, store: u64, good: u32) -> bool {
+        self.interest(person, store, good)
+            .and_then(|mind| mind.consultation.as_ref())
+            .is_some_and(Consultation::uses_opinions)
+    }
+
+    fn interest(&self, person: u64, store: u64, good: u32) -> Option<&Interest> {
         self.interests
             .binary_search_by_key(&(person, store, good), Interest::key)
-            .is_ok_and(|slot| self.interests[slot].willing(now))
+            .ok()
+            .map(|slot| &self.interests[slot])
+    }
+
+    pub fn set_speaker_weight(
+        &mut self,
+        listener: u64,
+        store: u64,
+        good: u32,
+        speaker: u64,
+        weight: Option<i32>,
+    ) -> Result<(), String> {
+        let slot = self
+            .interests
+            .binary_search_by_key(&(listener, store, good), Interest::key)
+            .map_err(|_| "person has no consultation about this good and store")?;
+        let mind = &mut self.interests[slot];
+        if mind
+            .heard
+            .binary_search_by_key(&speaker, |row| row.speaker)
+            .is_err()
+        {
+            return Err("person does not remember this speaker on the topic".into());
+        }
+        mind.consultation
+            .get_or_insert_with(Consultation::default)
+            .set_speaker_weight(speaker, weight)
     }
 
     pub fn remember(&mut self, listener: u64, store: u64, good: u32, heard: Heard) {
@@ -128,7 +185,11 @@ impl Discussion {
                         .binary_search_by_key(&mind.store, |row| row.id)
                         .is_ok()
                     && mind.retain_millis > 0
-                    && (1..=MAX_SPEAKERS as i8).contains(&mind.support_at_least)
+                    && mind.support_at_least > 0
+                    && mind
+                        .consultation
+                        .as_ref()
+                        .is_none_or(|choice| choice.valid_for(mind.person, people))
                     && mind.heard.len() <= MAX_SPEAKERS
                     && mind
                         .heard
@@ -178,6 +239,7 @@ mod tests {
                 good: 1,
                 retain_millis: 10,
                 support_at_least: 2,
+                consultation: None,
                 heard: vec![],
             }],
         };
@@ -217,6 +279,7 @@ mod tests {
                     good: 1,
                     retain_millis: 1_000,
                     support_at_least: 2,
+                    consultation: None,
                     heard: vec![],
                 })
                 .collect(),

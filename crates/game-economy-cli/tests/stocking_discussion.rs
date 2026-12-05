@@ -5,6 +5,15 @@ use std::path::Path;
 use std::sync::Arc;
 
 fn scene(support: bool, bias: i64) -> CoreHost {
+    scene_with_weight(support, bias, None)
+}
+
+fn scene_with_weight(support: bool, bias: i64, weight: Option<i32>) -> CoreHost {
+    scene_with_walking(support, bias, weight, false)
+}
+
+fn scene_with_walking(support: bool, bias: i64, weight: Option<i32>, walking: bool) -> CoreHost {
+    let consultation = weight.map_or_else(String::new, |weight| format!("consultation = {{ default_weight = 0, speakers = [{{ speaker = 1, weight = {weight} }}] }}"));
     let source = format!(
         r#"
 seed = 7
@@ -108,6 +117,7 @@ store = 1
 good = "grain"
 retain_millis = 1000
 support_at_least = 1
+{consultation}
 [[local_transport.stocking_interests]]
 person = 3
 store = 1
@@ -125,6 +135,35 @@ idle = 0
 preferences = [{{ domain = 2, enabled = true, bias = 0 }}]
 "#
     );
+    let mut source = source;
+    if walking {
+        source.push_str(
+            r#"
+[local_transport.walking.elapsed]
+unit_millis = 1
+
+[[local_transport.walking.routes]]
+region = 1
+from = { kind = "stock" }
+to = { kind = "store", id = 1 }
+ticks = 20
+
+[[local_transport.walking.routes]]
+region = 1
+from = { kind = "store", id = 1 }
+to = { kind = "stock" }
+ticks = 20
+
+[[local_transport.walking.positions]]
+person = 1
+location = { kind = "at", region = 1, endpoint = { kind = "store", id = 1 } }
+
+[[local_transport.walking.positions]]
+person = 2
+location = { kind = "at", region = 1, endpoint = { kind = "store", id = 1 } }
+"#,
+        );
+    }
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let path = std::env::temp_dir().join(format!(
         "legacy-stocking-{}-{}.toml",
@@ -272,4 +311,111 @@ fn listeners_preparing_to_stock_the_same_store_contend_for_real_capacity() {
             })
     };
     assert_eq!(run(1), run(6));
+}
+
+#[test]
+fn personally_weighted_advice_changes_choices_with_the_same_heard_words() {
+    use game_economy_player::interval::Player;
+    let run = |workers, weight, revise| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut host = scene_with_weight(true, 0, Some(weight));
+                assert_eq!(host.advance_continuous(101, &[]).unwrap().failure, None);
+                let mut opening = host.snapshot();
+                let interest = &opening
+                    .local_transport
+                    .as_ref()
+                    .unwrap()
+                    .discussion
+                    .as_ref()
+                    .unwrap()
+                    .interests[0];
+                assert_eq!(interest.heard.len(), 1);
+                assert_eq!(
+                    (interest.heard[0].speaker, interest.heard[0].support),
+                    (1, true)
+                );
+                let good = interest.good;
+                if revise {
+                    opening.core.people[1].controlled = true;
+                    let mut control = CoreHost::resume(opening).unwrap();
+                    let mut player = Player::new(&mut control, 2).unwrap();
+                    assert!(player.set_stocking_weight(1, good, 3, Some(100)).is_err());
+                    player.set_stocking_weight(1, good, 1, Some(2)).unwrap();
+                    opening = control.snapshot();
+                    opening.core.people[1].controlled = false;
+                }
+                let checkpoint = serde_json::to_vec(&opening).unwrap();
+                let mut host =
+                    CoreHost::resume(serde_json::from_slice(&checkpoint).unwrap()).unwrap();
+                for step in [17, 117, 16] {
+                    assert_eq!(host.advance_continuous(step, &[]).unwrap().failure, None);
+                }
+                let end = host.snapshot();
+                assert_eq!(
+                    quantity(&end, Place::Inventory(1)),
+                    if weight > 0 || revise { 10 } else { 0 }
+                );
+                assert_eq!(quantity(&end, Place::Person(3)), 10);
+                end
+            })
+    };
+    for (weight, revise) in [(2, false), (-2, false), (-2, true)] {
+        assert_eq!(run(1, weight, revise), run(6, weight, revise));
+    }
+}
+
+#[test]
+fn remembered_advice_can_independently_motivate_returning_to_a_store() {
+    use game_economy::LocalEndpoint;
+    use game_economy_player::interval::Player;
+
+    let run = |workers, weight| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut host = scene_with_walking(true, 0, Some(weight), true);
+                assert_eq!(host.advance_continuous(101, &[]).unwrap().failure, None);
+                let mut opening = host.snapshot();
+                assert_eq!(
+                    opening
+                        .local_transport
+                        .as_ref()
+                        .unwrap()
+                        .discussion
+                        .as_ref()
+                        .unwrap()
+                        .interests[0]
+                        .heard
+                        .len(),
+                    1
+                );
+                opening.core.people[1].controlled = true;
+                let mut host = CoreHost::resume(opening).unwrap();
+                Player::new(&mut host, 2)
+                    .unwrap()
+                    .walk(LocalEndpoint::Stock)
+                    .unwrap();
+                assert_eq!(host.advance_continuous(30, &[]).unwrap().failure, None);
+                let mut at_stock = host.snapshot();
+                at_stock.core.people[1].controlled = false;
+                let mut host = CoreHost::resume(at_stock).unwrap();
+                let run = host.advance_continuous(370, &[]).unwrap();
+                assert_eq!(run.failure, None);
+                let end = host.snapshot();
+                assert_eq!(
+                    quantity(&end, Place::Inventory(1)),
+                    if weight > 0 { 10 } else { 0 }
+                );
+                (run.events, end)
+            })
+    };
+    for weight in [-2, 2] {
+        assert_eq!(run(1, weight), run(6, weight));
+    }
 }
