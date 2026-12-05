@@ -641,10 +641,15 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
         }
         let location = &row["clause"]["location"];
         let marker = &row["clause"]["role_marker"];
-        let (label, adopted) = if location["adopted_placement"].is_string() {
+        let report = &row["clause"]["report"];
+        let (label, adopted) = if report["adopted"].is_object() {
+            ("personal reported-clause forms adopted", true)
+        } else if location["adopted_placement"].is_string() {
             ("personal place-word orders adopted", true)
         } else if marker["adopted"].is_object() {
             ("personal role particles adopted", true)
+        } else if report.is_object() {
+            ("phrases spoken with an embedded report", false)
         } else if location.is_object() {
             ("three-word phrases spoken about a place", false)
         } else if marker.is_object() {

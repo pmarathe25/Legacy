@@ -1,5 +1,6 @@
 //! Personal constructions learned during physical demonstrations.
 pub mod location;
+pub mod report;
 pub mod roles;
 use super::{Event, Language, Meaning, random};
 use rayon::prelude::*;
@@ -68,6 +69,8 @@ pub struct Mind {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<location::Mind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<report::Mind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     example: Option<Example>,
 }
 
@@ -90,6 +93,7 @@ impl Mind {
                 .as_ref()
                 .is_none_or(|mind| mind.valid(sounds))
             && self.location.as_ref().is_none_or(location::Mind::valid)
+            && self.report.as_ref().is_none_or(|mind| mind.valid(sounds))
             && self.example.is_none_or(|example| {
                 self.order.is_none() && example.scene.holder != 0 && example.scene.object != 0
             })
@@ -102,6 +106,7 @@ impl Mind {
                 .role_marking
                 .as_ref()
                 .is_none_or(|mind| mind.knows_examples(people))
+            && self.report.as_ref().is_none_or(|mind| mind.knows_examples(people))
             && self
                 .location
                 .as_ref()
@@ -142,6 +147,8 @@ pub struct Clause {
     pub role_marker: Option<roles::Use>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<location::Phrase>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<report::Phrase>,
 }
 
 impl Clause {
@@ -167,6 +174,7 @@ impl Clause {
                 .location
                 .as_ref()
                 .is_none_or(|phrase| phrase.valid(self, event.heard, people, sounds))
+            && self.report.as_ref().is_none_or(|phrase| phrase.valid(self, event.heard, people, sounds))
     }
 }
 
@@ -280,6 +288,19 @@ pub(super) fn extend_grounded_objects(
                     source_changed |= *profile != before;
                     Some(phrase)
                 });
+                let report = source_syntax.report.as_mut().and_then(|profile| {
+                    let before = *profile;
+                    let phrase = profile.speak(
+                        &source.words[known_holder].sounds,
+                        &parts,
+                        random(chance ^ 0x7265_706f_7274),
+                        random(seed ^ event.speaker.rotate_left(33)),
+                        &source.phonemes,
+                        opening.rules.sounds.len(),
+                    );
+                    source_changed |= *profile != before;
+                    phrase
+                });
                 let demonstrated = source_syntax.demonstrate;
                 if source_changed {
                     changes[0] = Some((event.speaker, source_syntax));
@@ -292,6 +313,7 @@ pub(super) fn extend_grounded_objects(
                     adopted_order: None,
                     role_marker,
                     location,
+                    report,
                 };
                 if event.heard
                     && let Some(target) = mind(event.listener)
@@ -348,11 +370,7 @@ pub(super) fn extend_grounded_objects(
                             listener_changed |= *mind != before;
                         }
                     }
-                    if let Some(phrase) = &mut clause.location
-                        && let Some(profile) = &mut syntax.location
-                    {
-                        let before = *profile;
-                        let current_order = clause
+                    let current_order = clause
                             .role_marker
                             .as_ref()
                             .and_then(|used| {
@@ -361,6 +379,10 @@ pub(super) fn extend_grounded_objects(
                                     .then(|| marker.role.order_at(used.noun))
                             })
                             .or(syntax.order);
+                    if let Some(phrase) = &mut clause.location
+                        && let Some(profile) = &mut syntax.location
+                    {
+                        let before = *profile;
                         profile.hear(
                             phrase,
                             target,
@@ -369,6 +391,17 @@ pub(super) fn extend_grounded_objects(
                             clause.demonstrated && target.learn,
                             random(chance ^ event.listener.rotate_left(50)),
                         );
+                        listener_changed |= *profile != before;
+                    }
+                    if let Some(phrase) = &mut clause.report
+                        && let Some(profile) = &mut syntax.report
+                    {
+                        let before = *profile;
+                        let demonstrated = (clause.demonstrated && target.learn).then_some(report::Report {
+                            speaker: event.speaker,
+                            holding: scene,
+                        });
+                        profile.hear(phrase, target, current_order, demonstrated, random(chance ^ event.listener.rotate_left(40)));
                         listener_changed |= *profile != before;
                     }
                     if listener_changed {

@@ -14,6 +14,12 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- Speakers can coin a sound and choose where to put a report introduction
+  around a holding clause. Listeners interpret the reporter and the inner
+  clause using their own words and construction. Tests cover a listener who
+  needs two distinct demonstrations, one who chooses a different placement,
+  one who declines to learn, and save and resume with irregular advances.
+
 - Missing mechanical parts interrupt their own transmission paths. A trial
   still requires the actor to reach both its input and its chosen output.
   Tests cover a missing intermediate link, a usable neighboring branch, and

@@ -66,11 +66,11 @@ remember_capacity = 4
 
 [[language.minds]]
 person = 1
-syntax = { initiative = 700, demonstrate = true, role_marking = { initiative = 750, preferred_role = "holder" }, location = { initiative = 700 } }
+syntax = { initiative = 700, demonstrate = true, role_marking = { initiative = 750, preferred_role = "holder" }, location = { initiative = 700 }, report = { initiative = 450 } }
 
 [[language.minds]]
 person = 44
-syntax = { inference = 600, role_marking = { inference = 850, revision = 200 }, location = { inference = 750 } }
+syntax = { inference = 600, role_marking = { inference = 850, revision = 200 }, location = { inference = 750 }, report = { inference = 550 } }
 
 [[language_topic_profiles]]
 person = 1

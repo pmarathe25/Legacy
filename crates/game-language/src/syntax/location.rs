@@ -9,7 +9,7 @@ pub enum Placement {
 }
 
 impl Placement {
-    fn reversed(self) -> Self {
+    pub(super) fn reversed(self) -> Self {
         match self {
             Self::First => Self::Last,
             Self::Last => Self::First,

@@ -11,6 +11,76 @@ fn language_mut(state: &mut CoreHostSnapshot) -> &mut game_language::Language {
 }
 
 #[test]
+fn people_can_coin_adopt_or_reinterpret_a_form_that_introduces_an_embedded_clause() {
+    let run = |workers: usize, inference: u16, reverse: bool, demonstrates: bool| {
+        rayon::ThreadPoolBuilder::new().num_threads(workers).build().unwrap().install(|| {
+            let content = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content");
+            let scenario = content.join("scenarios/economy-core-language-topics.toml");
+            let mut opening = game_economy_cli::core_scenario(&scenario, &content).unwrap().snapshot();
+            let good = |name| opening.core.physical.goods.iter().find(|row| row.name == name).unwrap().id;
+            let (grain, paper) = (good("grain"), good("paper"));
+            let language_config = language_mut(&mut opening);
+            for mind in &mut language_config.minds {
+                let syntax = mind.syntax.as_mut().unwrap();
+                syntax.order = Some(Order::HolderFirst);
+                mind.words = vec![
+                    Word { meaning: Meaning::Object(grain), sounds: vec![0] },
+                    Word { meaning: Meaning::Object(paper), sounds: vec![1] },
+                    Word { meaning: Meaning::Person(1), sounds: vec![2] },
+                ];
+                mind.words.sort_unstable_by_key(|word| word.meaning);
+            }
+            let syntax = language_config.minds[0].syntax.as_mut().unwrap();
+            syntax.demonstrate = demonstrates;
+            syntax.report = Some(serde_json::from_value(serde_json::json!({"initiative": 1000})).unwrap());
+            language_config.minds[1].syntax.as_mut().unwrap().report = Some(
+                serde_json::from_value(serde_json::json!({"inference": inference, "reverse_on_adoption": reverse})).unwrap(),
+            );
+            let advance = |host: &mut CoreHost, duration| {
+                let prefix = if workers > 1 { 311_013 } else { 0 };
+                if prefix > 0 {
+                    assert_eq!(host.advance_continuous(prefix, &[]).unwrap().failure, None);
+                    let saved = serde_json::to_vec(&host.snapshot()).unwrap();
+                    *host = CoreHost::resume(serde_json::from_slice(&saved).unwrap()).unwrap();
+                }
+                assert_eq!(host.advance_continuous(duration - prefix, &[]).unwrap().failure, None);
+            };
+            let mut host = CoreHost::resume(opening).unwrap();
+            advance(&mut host, 1_800_001);
+            let saved = host.snapshot();
+            let spoken = language(&saved).minds[0].syntax.as_ref().unwrap().report.unwrap().frame.unwrap();
+            assert!(language(&saved).minds[1].syntax.as_ref().unwrap().report.unwrap().frame.is_none());
+            assert!(language(&saved).events[0].clause.as_ref().unwrap().report.is_some());
+            let mut resumed: CoreHostSnapshot = serde_json::from_slice(&serde_json::to_vec(&saved).unwrap()).unwrap();
+            language_mut(&mut resumed).minds[0].topic_policy.as_mut().unwrap().preferences[0].meaning = Meaning::Object(paper);
+            let mut host = CoreHost::resume(resumed).unwrap();
+            advance(&mut host, 900_000);
+            let learned = host.snapshot();
+            let report = language(&learned).events[0].clause.as_ref().unwrap().report.as_ref().unwrap();
+            let adoption = report.adopted;
+            assert_eq!(adoption.is_some(), inference > 0 && demonstrates);
+            if let Some(adoption) = adoption {
+                assert_eq!(adoption.marker, spoken.marker);
+                assert_eq!(adoption.placement != spoken.placement, reverse);
+            }
+            advance(&mut host, 900_000);
+            let continued = host.snapshot();
+            let phrase = language(&continued).events[0].clause.as_ref().unwrap().report.as_ref().unwrap();
+            assert_eq!(phrase.interpreted.is_some(), adoption.is_some() && !reverse);
+            if let Some(report) = phrase.interpreted {
+                assert_eq!(report.speaker, 1);
+                assert_eq!(report.holding.holder, 1);
+                assert_eq!(report.holding.object, paper);
+            }
+            continued
+        })
+    };
+    for (inference, reverse, demonstrates) in [(1000,false,true),(1000,true,true),(0,false,true),(1000,false,false)] {
+        assert_eq!(run(1, inference, reverse, demonstrates), run(6, inference, reverse, demonstrates));
+    }
+}
+
+#[test]
 fn personal_grammar_emerges_from_distinct_physical_demonstrations() {
     fn run(workers: usize, inference: u16, reverse: bool, demonstrates: bool) -> serde_json::Value {
         rayon::ThreadPoolBuilder::new()
