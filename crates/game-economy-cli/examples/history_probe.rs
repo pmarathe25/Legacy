@@ -252,6 +252,7 @@ fn run_steps(
                         ("storage_reports", reports.len())
                     }
                     CoreRunEvent::ElapsedEncounters {
+                        at_millis,
                         meetings,
                         words,
                         signals,
@@ -261,7 +262,15 @@ fn run_steps(
                         *counts.entry("language_events").or_default() += words.len() as u64;
                         *counts.entry("signal_events").or_default() += signals.len() as u64;
                         *counts.entry("recipe_learning").or_default() += recipes.len() as u64;
+                        let assessments: Vec<_> = words.iter().filter(|word| word.assessment.is_some()).collect();
+                        if !assessments.is_empty() {
+                            write_line(&mut writer, &json!({"kind":"language_events","step":step,"at_millis":at_millis,"events":assessments}))?;
+                        }
                         ("meetings", meetings.len())
+                    }
+                    CoreRunEvent::CrewStarts { at_millis, crew } => {
+                        write_line(&mut writer, &json!({"kind":"crew_starts","step":step,"at_millis":at_millis,"events":crew}))?;
+                        ("crew_starts", crew.len())
                     }
                     CoreRunEvent::LocalWalking { at_millis, events } => {
                         write_line(

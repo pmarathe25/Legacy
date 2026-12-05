@@ -152,6 +152,9 @@ to track rates, deadlines, and behavior under different advance sizes. The
 - Successful construction, site repair, demolition, collapse, and recovery
   add attributed events to the narrative for that site. Construction and
   repair receipts use their actual simulated instants.
+- Demolition and recovery use the personal activity chooser. People can
+  decline either action. For simultaneous attempts, one person can remove a
+  site and transaction admission prevents recovery of the same debris twice.
 - A person can spend an elapsed interval reflecting on their own retained
   trials. Comparing load outcomes holds measured apparatus, output, input
   force, and input travel constant. Results are provisional and contradictory
@@ -161,6 +164,23 @@ to track rates, deadlines, and behavior under different advance sizes. The
   a newly reached finding. The appraisal changes deprivation according to
   that person's preference. A missed visit or interrupted investigation
   produces no completion for the prospective actor.
+- People can discover active local crews by recipe and independently weigh
+  trust and affinity toward their leads, or accept out of fear or obligation.
+  Tests cover a changed preference for the same work, a refusal when fear
+  subsides, worksite capacity, and equivalent results with one or six workers.
+  A new job can prompt another choice from nearby people who had remained idle.
+  Tests cover both initial admission and the later choice to keep helping.
+- When speaking about a remembered person, characters can express approval,
+  disapproval, or deliberate misrepresentation with their own sounds. A
+  listener's private vocabulary can change what they hear. Trust and a signed
+  personal reaction determine whether a spoken judgment changes their affinity.
+- Actual childhood meetings can create personal familiarity with a peer.
+  Recognition can be one-way, and the same remembered peer can affect adult
+  attraction in either direction through the person's preferences.
+- Each traveler can make a separate appointment for the return trip. The visit
+  deadline opens their personal wait, and common departures depend on actual
+  route admission. Tests include a late companion and changing the physical
+  quantum from 701 to 3,001 milliseconds.
 - Wildlife selects local mates through personal attraction and inherited
   desire. An authored inherited flexibility can give different animals
   different selectivity within one species. The earlier elapsed history lost
@@ -394,14 +414,18 @@ to track rates, deadlines, and behavior under different advance sizes. The
   The same 300-year run reached 60 living people and 14 living animals by
   year four. The year-four report followed a 20-person cooperation network
   through year four and counted 59 links recurring across the final two years.
-  By year seven it recorded 66 living people, 14 living animals, 12 human
-  births, and six human deaths from starvation. The extended narrative
+  By year eight it recorded 66 living people, 15 living animals, 13 human
+  births, and seven human deaths from starvation. The extended narrative
   dates a site built by person 3 and that person's measured load findings.
+  Year nine ended with 67 living people after one birth and no deaths.
 
 - The workspace library suite and focused minute-engine integration tests on
   revision 7d8683c9 recorded 392 passes and no failures. The individual
   technique tests cover explicit recipe requirements, lessons, and borrowed
   instructions during an invocation.
+
+- The full workspace suite on revision f6f68c01 recorded 1,084 passes, 111
+  ignored tests, and no failures.
 
 ## Working constraints
 
@@ -454,18 +478,18 @@ The host now handles personal expedition invitations, independently revisable
 departure plans, sourcing, collapsing structures, local tactical reinforcement,
 guardian bodies, past-life memories and practiced work rates, and unattended
 succession. Travelers can choose to wait for companions before their first
-leg or depart at their own deadline. Larger formations, coordination on
-later legs, and learning about appointments by other social routes remain
-open. An invitation can report an appointment. The recipient can take up
+leg or arrange to return together. They can depart after their own deadline.
+Larger formations, coordination on intermediate legs, and learning about
+appointments by other social routes remain open. An invitation can report an appointment. The recipient can take up
 the trip and independently decide whether to wait for company. Exercise
 them through normal authoring, the player interface, history, and saved state.
 The removed runner remains available in Git history.
 
 The interval host loads site demolition, recovery, and construction for a
 person's active recipe goal. The goal kit planner can identify missing inputs
-for construction. Narrative reports attribute completed construction and
-recovered material. Comparing demolition and salvage with other personal
-opportunities remains open.
+for construction. Profiled demolition and salvage compete with other personal
+opportunities. Narrative reports attribute completed construction and recovered
+material.
 
 Local searches for a personal crafting goal can use exact elapsed retry
 and expiry times. An expiry ends only the search and a walking leg still
@@ -499,7 +523,7 @@ readiness.
 | Meetings and pressure | Bounded contact candidates use personal, directed affinity, with optional refusal thresholds and a separate pressure response. Profiled characters rank an offered partner against idleness and coincident local opportunities using domain and partner preferences. Fear or felt obligation can change their ranking when responding to personal pressure. Broaden deliberate approaches and choices about departures. Preserve incidental contact, refusal, compliance under pressure, and physical coercion. |
 | Teaching and language | Personal choice profiles can independently decline or rank practice lessons during encounters. Extend this to competition with other activities, comprehension, and incidental learning. Preserve exact recipe knowledge separately. Keep phoneme mappings and written marks personal and revisable, with choices about whether to explain, adopt, or modify them. |
 | Interpretation and relationships | Ordinary and pressured encounters support signed trust and affinity responses by person and directed relationship. People can ask acquaintances for food, and prospective donors can keep different reserves or part with them under their own pressure preferences. Promise outcomes and help have shared fallbacks and personal and directed overrides. Extend signed and neutral interpretation to more actions, preserving the ability to enjoy harm, feel no obligation, distrust a helpful person, and help from affection, fear, or obligation. |
-| Family and learned inclinations | Either participant can initiate a subjective mating opportunity using inherited desire. Each person weighs their own feelings and circumstances. A match can occur outside a partnership. Legacy automatic pairing still uses pedigree exclusions. Personal childhood familiarity comes from actual visits, including unrelated caregivers, and signed preferences can change adult choices in opposite directions. Sibling familiarity and other ways of learning family relationships remain open. Review the single reciprocal partner field and the feature policies copied from a parent, retaining genetic dispositions while allowing experience and upbringing to change behavior. |
+| Family and learned inclinations | Either participant can initiate a subjective mating opportunity using inherited desire. Each person weighs their own feelings and circumstances. A match can occur outside a partnership. Legacy automatic pairing still uses pedigree exclusions. Personal childhood familiarity comes from actual meetings with peers or visits from caregivers. Signed preferences can change adult choices in opposite directions. Other ways of learning family relationships remain open. Review the single reciprocal partner field and the feature policies copied from a parent, retaining genetic dispositions while allowing experience and upbringing to change behavior. |
 | Dependent care | Directed personal preferences let parents and non-parents choose care based on affinity, fear, felt obligation, and hunger. A recent, personally interpreted signal can also motivate a visit and a real food transfer to a child with no prior care relationship. The receipt attributes the sound and the caregiver's interpretation. Visits, food transfers, and neglect can run on independent elapsed deadlines. Each child can develop a different disposition to feeling obligated from the care they experience. Broader casual discovery and comparisons with other activities remain open. |
 | Trade and agreements | Recipients rank physically feasible offers using their own values and social incentives before arbitration. Personal incentives can assign signed weights to affinity, fear, trust, and obligation. Expand bounded known counterparties and decisions based on perceived feasibility. Refusal and withdrawal are available. An actor can claim to have goods or make a promise without verified custody. Actual settlement requires the goods and respects capacity and conservation. |
 | Observation and testimony | A remembered food estimate can remain private. A person can choose to share it or respond to their own pressure threshold. They may deliberately misstate a quantity for an individual listener. The receiver can apply their own trust policy. Records preserve the witness, observation time, counting scope, and immediate speaker. Extend comparable perception and evidence to other resources and physical situations. |

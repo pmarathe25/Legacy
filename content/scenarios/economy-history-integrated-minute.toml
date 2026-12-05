@@ -77,6 +77,7 @@ person = 1
 idle = 0
 preferences = [
     { person = 1, enabled = true, value = 12 },
+    { person = 3, enabled = true, value = 13 },
     { object = "paper", enabled = true, value = 12 },
     { object = "ink", enabled = true, value = 12 },
     { object = "timber", enabled = true, value = 12 },
@@ -661,6 +662,9 @@ loci = [
 [family.familiarity]
 default_learning = { before_age = 52560, visits = 3 }
 
+[family.familiarity.peers]
+default_learning = { before_age = 52560, visits = 6 }
+
 [family.rules]
 adult_age = 140160
 min_work_age = 140160
@@ -682,13 +686,13 @@ subjective_mating = true
 id = 1
 age = 166440
 genome = { sex = "Female", alleles = [[720,740], [310,510], [405,605], [510,710]], mate_desire = [367, 401], named_loci = [{ locus = 11, alleles = [367, 401] }, { locus = 27, alleles = [310, 510] }] }
-mate_preference = { desire = 650, genetic_weight = 150, affinity_weight = 4, trust_weight = 2, fear_weight = 3, obligation_weight = 2, childhood_weight = -35, attraction_weight = 60, hunger_weight = -1, minimum = -20 }
+mate_preference = { desire = 650, genetic_weight = 150, affinity_weight = 4, trust_weight = 2, fear_weight = 3, obligation_weight = 2, childhood_weight = -35, childhood_peer_weight = -10, attraction_weight = 60, hunger_weight = -1, minimum = -20 }
 
 [[family.members]]
 id = 2
 age = 175200
 genome = { sex = "Male", alleles = [[740,760], [320,520], [410,610], [520,720]], mate_desire = [434, 502], named_loci = [{ locus = 11, alleles = [434, 502] }, { locus = 27, alleles = [320, 520] }] }
-mate_preference = { desire = 750, genetic_weight = 200, affinity_weight = 8, trust_weight = 1, fear_weight = -2, obligation_weight = 0, childhood_weight = 15, attraction_weight = 100, hunger_weight = -1, minimum = -40 }
+mate_preference = { desire = 750, genetic_weight = 200, affinity_weight = 8, trust_weight = 1, fear_weight = -2, obligation_weight = 0, childhood_weight = 15, childhood_peer_weight = 5, attraction_weight = 100, hunger_weight = -1, minimum = -40 }
 
 [[family.members]]
 id = 3
@@ -1660,12 +1664,14 @@ affinity = { limit = 10, encounter_change = 1, help_change = 2, harm_change_per_
 person = 1
 gratitude_gain = 1
 meeting_trust = { regular = 1, pressured = -2 }
+assessment_speech = { minimum_strength = 3 }
 
 [[opinions.sensitivities]]
 person = 2
 meeting_trust = { regular = -1, pressured = 0 }
 social_affinity_floor = -1
 relationship_cases = [{ target = 1, social_affinity_floor = 1 }]
+assessment_affinity = -1
 
 [[opinions.sensitivities]]
 person = 16
@@ -2063,13 +2069,13 @@ receive = { bread = 1 }
 
 [work_sites]
 sites = [
-    { id = 1, region = 1, kind = "workshop", capacity = 3 },
+    { id = 1, region = 1, kind = "workshop", capacity = 6 },
     { id = 2, region = 2, kind = "cell", capacity = 2 },
 ]
 [[work_sites.requirements]]
 recipe = "fixture-tool"
 kind = "workshop"
-slots = 1
+slots = 2
 [construction]
 [[construction.blueprints]]
 id = 1
@@ -2629,11 +2635,12 @@ resist = true
 [[shared_work.rules]]
 recipe = "fixture-tool"
 max_helpers = 1
-[[shared_work.preferences]]
+[[shared_work.discovery]]
 person = 4
-lead = 2
 recipe = "fixture-tool"
 willing = true
+trust_weight = 1
+affinity_weight = 1
 
 [[work_tools]]
 recipe = "fixture-tool"
