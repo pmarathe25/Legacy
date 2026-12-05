@@ -607,29 +607,22 @@ impl CoreHost {
                             _ => None,
                         })
                 };
-                let remembered: HashSet<_> = social
-                    .filter(|_| {
-                        meetings.par_iter().any(|meeting| {
-                            name_preferences(meeting.a)
-                                .chain(name_preferences(meeting.b))
-                                .any(|target| target != meeting.a && target != meeting.b)
-                        })
-                    })
-                    .map(|owner| {
-                        owner
-                            .owner
-                            .relationships
-                            .par_iter()
-                            .filter(|row| {
-                                owner.remembers(
-                                    row,
+                let remembers = |person: u64, target: u64| {
+                    // The staged graph is ordered. Disjoint meetings cannot add a
+                    // new pair between a participant and an absent subject.
+                    let pair = (person.min(target), person.max(target));
+                    next.social.as_ref().is_some_and(|next| {
+                        next.relationships
+                            .binary_search_by_key(&pair, |row| (row.a, row.b))
+                            .ok()
+                            .is_some_and(|index| {
+                                social.is_some_and(|owner| owner.remembers(
+                                    &next.relationships[index],
                                     social_round.map_or(tick, |clock| clock.completed),
-                                )
+                                ))
                             })
-                            .map(|row| (row.a, row.b))
-                            .collect()
                     })
-                    .unwrap_or_default();
+                };
                 let topics = |person: u64, other: u64, region: u64| {
                     let mut topics = vec![game_language::Meaning::Place(region)];
                     let mind = language
@@ -672,8 +665,7 @@ impl CoreHost {
                             .filter(|&target| {
                                 target == person
                                     || target == other
-                                    || remembered
-                                        .contains(&(person.min(target), person.max(target)))
+                                    || remembers(person, target)
                             })
                             .map(game_language::Meaning::Person),
                     );
