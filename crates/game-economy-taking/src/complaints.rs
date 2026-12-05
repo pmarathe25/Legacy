@@ -40,12 +40,74 @@ pub struct Complaint {
     pub decision: Decision,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decided_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elapsed: Option<InquiryTime>,
     /// This recipient's previous personal case, carried across requests.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_case: Option<Arc<PersonalCase>>,
     /// The investigator's later received statement; this is not proof of truth.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer: Option<Arc<Answer>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InquiryTime {
+    pub opened_at_millis: u128,
+    pub expires_at_millis: u128,
+    pub decided_at_millis: Option<u128>,
+    pub answered_at_millis: Option<u128>,
+}
+
+#[derive(Clone, Copy)]
+struct EncounterTime {
+    tick: u64,
+    millis: Option<u128>,
+}
+
+impl EncounterTime {
+    fn elapsed(self, complaint: &Complaint) -> Option<(InquiryTime, u128)> {
+        complaint.elapsed.zip(self.millis)
+    }
+
+    fn still_open(self, complaint: &Complaint) -> bool {
+        match self.elapsed(complaint) {
+            Some((time, now)) => now < time.expires_at_millis,
+            None => complaint.elapsed.is_none() && self.tick < complaint.expires_at,
+        }
+    }
+
+    fn after_opening(self, complaint: &Complaint) -> bool {
+        self.elapsed(complaint)
+            .map_or(self.tick > complaint.created_at, |(time, now)| {
+                now > time.opened_at_millis
+            })
+    }
+
+    fn after_decision(self, complaint: &Complaint) -> bool {
+        self.elapsed(complaint).map_or_else(
+            || complaint.decided_at.is_some_and(|at| self.tick > at),
+            |(time, now)| time.decided_at_millis.is_some_and(|at| now > at),
+        )
+    }
+
+    fn decide(self, complaint: &mut Complaint, decision: Decision) {
+        complaint.decision = decision;
+        complaint.decided_at = Some(self.tick);
+        if let Some(time) = &mut complaint.elapsed {
+            time.decided_at_millis = self.millis;
+        }
+    }
+}
+
+impl Complaint {
+    pub(crate) fn awaits_statement(&self, tick: u64, millis: Option<u128>) -> bool {
+        let time = EncounterTime { tick, millis };
+        self.decision == Decision::Accepted
+            && self.answer.is_none()
+            && time.still_open(self)
+            && time.after_decision(self)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -127,11 +189,26 @@ pub struct Preference {
 }
 
 impl Taking {
+    pub fn valid_inquiry_times(&self, now: u128) -> bool {
+        self.complaints.par_iter().all(|complaint| {
+            complaint.elapsed.is_none_or(|time| {
+                time.opened_at_millis <= now
+                    && time.decided_at_millis.is_none_or(|at| at <= now)
+                    && time.answered_at_millis.is_none_or(|at| at <= now)
+            })
+        })
+    }
+
     /// Independent, optional intentions; the social owner still arbitrates contact.
     pub fn inquiry_meetings(&self, tick: u64) -> Vec<(u64, u64)> {
+        self.inquiry_meetings_at(tick, None)
+    }
+
+    pub fn inquiry_meetings_at(&self, tick: u64, now: Option<u128>) -> Vec<(u64, u64)> {
         if self.inquiry_pursuit.is_empty() || self.complaints.is_empty() {
             return Vec::new();
         }
+        let time = EncounterTime { tick, millis: now };
         let ordered = self
             .inquiry_pursuit
             .par_windows(2)
@@ -147,15 +224,12 @@ impl Taking {
         self.complaints
             .par_iter()
             .filter_map(|c| {
+                if !time.still_open(c) {
+                    return None;
+                }
                 let (actor, target) = match c.decision {
-                    Decision::Pending if c.created_at < tick && tick < c.expires_at => {
-                        (c.author, c.recipient)
-                    }
-                    Decision::Accepted
-                        if c.answer.is_none()
-                            && c.decided_at.is_some_and(|at| at < tick)
-                            && tick < c.expires_at =>
-                    {
+                    Decision::Pending if time.after_opening(c) => (c.author, c.recipient),
+                    Decision::Accepted if c.answer.is_none() && time.after_decision(c) => {
                         (c.recipient, c.witness)
                     }
                     _ => return None,
@@ -169,12 +243,21 @@ impl Taking {
     }
     /// Freeze only an account already in the author's own memory or reports.
     pub fn complaint_account(&self, author: u64, actor: u64) -> Option<Account> {
-        if let Some(seen) = self
+        let seen = self
             .witnesses
             .iter()
             .find(|w| w.person == author && w.actor == actor)
-            .and_then(|w| w.last_seen)
-        {
+            .and_then(|w| w.last_seen);
+        self.account_for_inquiry(author, actor, seen)
+    }
+
+    pub(crate) fn account_for_inquiry(
+        &self,
+        author: u64,
+        actor: u64,
+        seen: Option<crate::ObservedTaking>,
+    ) -> Option<Account> {
+        if let Some(seen) = seen {
             return Some(Account {
                 actor,
                 target: seen.target,
@@ -207,6 +290,17 @@ impl Taking {
         previous: &Taking,
         contacts: &[(u64, u64)],
         tick: u64,
+        pressure: &(impl Fn(u64, u64) -> u64 + Sync),
+    ) {
+        self.advance_complaints_at(previous, contacts, (tick, None), &[], pressure);
+    }
+
+    pub fn advance_complaints_at(
+        &mut self,
+        previous: &Taking,
+        contacts: &[(u64, u64)],
+        (tick, now): (u64, Option<u128>),
+        current_reports: &[Report],
         pressure: &(impl Fn(u64, u64) -> u64 + Sync),
     ) {
         if previous.complaints.is_empty() {
@@ -252,21 +346,37 @@ impl Taking {
             .as_deref()
             .unwrap_or(previous.assessment_preferences.as_slice());
         let reports = &self.reports;
+        let time = EncounterTime { tick, millis: now };
         let mut updates: Vec<_> = previous
             .complaints
             .par_iter()
             .enumerate()
             .filter_map(|(index, complaint)| {
-                if complaint.decision == Decision::Accepted
-                    && complaint.answer.is_none()
-                    && tick < complaint.expires_at
-                    && complaint.decided_at.is_some_and(|at| at < tick)
-                    && let Some(report) = reports.get(complaint.recipient).iter().find(|report| {
-                        report.speaker == complaint.witness
-                            && report.actor == complaint.account.actor
-                            && report.observed_at == complaint.account.observed_at
-                            && report.received_at == tick
-                    })
+                if complaint.elapsed.is_some() && now.is_none() {
+                    return None;
+                }
+                if complaint.awaits_statement(tick, now)
+                    && let Some(report) = if complaint.elapsed.is_some() {
+                        let key = (
+                            complaint.recipient,
+                            complaint.witness,
+                            complaint.account.actor,
+                            complaint.account.observed_at,
+                        );
+                        current_reports
+                            .binary_search_by_key(&key, |row| {
+                                (row.recipient, row.speaker, row.actor, row.observed_at)
+                            })
+                            .ok()
+                            .map(|position| &current_reports[position])
+                    } else {
+                        reports.get(complaint.recipient).iter().find(|report| {
+                            report.speaker == complaint.witness
+                                && report.actor == complaint.account.actor
+                                && report.observed_at == complaint.account.observed_at
+                                && report.received_at == tick
+                        })
+                    }
                 {
                     let mut next = complaint.clone();
                     let matches_account = report.target == complaint.account.target
@@ -319,17 +429,19 @@ impl Taking {
                         prior_case,
                         report: report.clone(),
                     }));
+                    if let Some(time) = &mut next.elapsed {
+                        time.answered_at_millis = now;
+                    }
                     return Some((index, next));
                 }
                 if complaint.decision != Decision::Pending {
                     return None;
                 }
-                if tick >= complaint.expires_at {
+                if !time.still_open(complaint) {
                     let mut next = complaint.clone();
-                    next.decision = Decision::Expired;
-                    next.decided_at = Some(tick);
+                    time.decide(&mut next, Decision::Expired);
                     return Some((index, next));
-                } else if complaint.created_at < tick
+                } else if time.after_opening(complaint)
                     && pairs
                         .binary_search(&(
                             complaint.author.min(complaint.recipient),
@@ -347,12 +459,12 @@ impl Taking {
                                 pressure(complaint.recipient, complaint.author) >= threshold
                             });
                         let mut next = complaint.clone();
-                        next.decision = if accepts {
+                        let decision = if accepts {
                             Decision::Accepted
                         } else {
                             Decision::Declined
                         };
-                        next.decided_at = Some(tick);
+                        time.decide(&mut next, decision);
                         return Some((index, next));
                     }
                 }
@@ -428,7 +540,20 @@ pub(crate) fn valid(owner: &Taking, people: &HashSet<u64>, goods: &HashSet<u32>,
                     .source
                     .is_none_or(|source| source != c.author && people.contains(&source))
                 && c.created_at <= now
-                && c.expires_at > c.created_at
+                && c.elapsed.map_or(c.expires_at > c.created_at, |time| {
+                    time.opened_at_millis < time.expires_at_millis
+                        && time.decided_at_millis.is_none_or(|at| {
+                            at > time.opened_at_millis
+                                && ((at >= time.expires_at_millis)
+                                    == (c.decision == Decision::Expired))
+                        })
+                        && time.decided_at_millis.is_some() == c.decided_at.is_some()
+                        && time.answered_at_millis.is_some() == c.answer.is_some()
+                        && time.answered_at_millis.is_none_or(|at| {
+                            time.decided_at_millis.is_some_and(|decision| decision < at)
+                                && at < time.expires_at_millis
+                        })
+                })
                 && c.previous_case.as_ref().is_none_or(|prior| {
                     prior.person == c.recipient
                         && prior.remembered_at <= c.created_at
@@ -446,8 +571,9 @@ pub(crate) fn valid(owner: &Taking, people: &HashSet<u64>, goods: &HashSet<u32>,
                 && c.answer.as_ref().is_none_or(|answer| {
                     let report = &answer.report;
                     c.decision == Decision::Accepted
-                        && c.decided_at.is_some_and(|at| at < report.received_at)
-                        && report.received_at < c.expires_at
+                        && (c.elapsed.is_some()
+                            || (c.decided_at.is_some_and(|at| at < report.received_at)
+                                && report.received_at < c.expires_at))
                         && report.received_at <= now
                         && report.recipient == c.recipient
                         && report.speaker == c.witness
@@ -465,7 +591,9 @@ pub(crate) fn valid(owner: &Taking, people: &HashSet<u64>, goods: &HashSet<u32>,
                                 && prior.actor == c.account.actor
                                 && prior.observed_at < c.account.observed_at
                                 && prior.observed_at <= prior.received_at
-                                && prior.received_at < report.received_at
+                                && (prior.received_at < report.received_at
+                                    || (c.elapsed.is_some()
+                                        && prior.received_at == report.received_at))
                                 && people.contains(&prior.speaker)
                                 && prior.speaker != prior.recipient
                                 && people.contains(&prior.target)
@@ -488,10 +616,13 @@ pub(crate) fn valid(owner: &Taking, people: &HashSet<u64>, goods: &HashSet<u32>,
                                 && report.claimed_outcome == c.account.outcome)
                 })
                 && match c.decision {
-                    Decision::Pending => c.decided_at.is_none() && c.expires_at > now,
-                    _ => c
-                        .decided_at
-                        .is_some_and(|at| at > c.created_at && at <= now),
+                    Decision::Pending => {
+                        c.decided_at.is_none() && (c.elapsed.is_some() || c.expires_at > now)
+                    }
+                    _ => c.decided_at.is_some_and(|at| {
+                        at <= now
+                            && (at > c.created_at || (c.elapsed.is_some() && at == c.created_at))
+                    }),
                 }
         })
 }

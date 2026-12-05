@@ -9876,6 +9876,7 @@ fn core_host_social_benchmark() {
                             expires_at: 5,
                             decision: game_economy_taking::ComplaintDecision::Pending,
                             decided_at: None,
+                            elapsed: None,
                             previous_case: None,
                             answer: None,
                         })

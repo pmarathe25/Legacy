@@ -211,6 +211,12 @@ impl<'a> Player<'a> {
         self.host.pay_controlled_restitution(self.person, speaker)
     }
 
+    pub fn request_inquiry(&mut self, recipient: u64, witness: u64, subject: u64, lifetime_millis: u64) -> Result<(), String> {
+        self.host.controlled_person(self.person)?;
+        let lifetime = std::num::NonZeroU64::new(lifetime_millis).ok_or("inquiry lifetime must be positive")?;
+        self.host.request_taking_inquiry_elapsed(self.person, recipient, witness, subject, lifetime)
+    }
+
     pub fn walk(
         &mut self,
         destination: game_economy::LocalEndpoint,

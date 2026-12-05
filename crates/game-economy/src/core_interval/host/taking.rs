@@ -214,17 +214,21 @@ impl CoreHost {
             .as_ref()
             .filter(|_| needs_feelings)
             .map(game_opinions::Opinions::index);
-        let changes = if contacts.is_empty() {
-            Vec::new()
-        } else {
-            owner.receive_reports(previous, contacts, tick, &|listener, speaker| {
+        let needs_statements = previous.complaints.par_iter().any(|row| {
+            row.elapsed.is_some()
+                && row.decision == game_economy_taking::ComplaintDecision::Accepted
+                && row.answer.is_none()
+        });
+        let now = self.core.simulated_millis();
+        let (changes, statements) = owner.receive_report_statements(
+            previous, contacts, (tick, Some(now)), &|listener, speaker| {
                 feelings.as_ref().map_or((0, 0, 0), |index| {
                     let (fear, obligation) = index.feelings(speaker, listener);
                     (index.trust(listener, speaker), fear, obligation)
                 })
-            })
-        };
-        owner.advance_complaints(previous, contacts, tick, &|recipient, author| {
+            }, needs_statements,
+        );
+        owner.advance_complaints_at(previous, contacts, (tick, Some(now)), &statements, &|recipient, author| {
             feelings.as_ref().map_or(0, |index| {
                 let (fear, obligation) = index.feelings(recipient, author);
                 fear.saturating_add(obligation)
@@ -243,9 +247,42 @@ impl CoreHost {
         actor: u64,
         lifetime: u64,
     ) -> Result<(), String> {
+        let expires = self.core.physical.tick().checked_add(lifetime).ok_or("inquiry deadline overflow")?;
+        self.start_taking_inquiry(author, recipient, witness, actor, (expires, None))
+    }
+
+    /// Request an investigation with an absolute elapsed expiry.
+    pub fn request_taking_inquiry_elapsed(
+        &mut self,
+        author: u64,
+        recipient: u64,
+        witness: u64,
+        actor: u64,
+        lifetime: std::num::NonZeroU64,
+    ) -> Result<(), String> {
+        let now = self.core.simulated_millis();
+        let expires_at_millis = now.checked_add(u128::from(lifetime.get())).ok_or("inquiry deadline overflow")?;
+        let expires = u64::try_from(expires_at_millis / u128::from(self.core.physical.tick_millis())).unwrap_or(u64::MAX);
+        self.start_taking_inquiry(author, recipient, witness, actor, (expires, Some(game_economy_taking::InquiryTime {
+            opened_at_millis: now,
+            expires_at_millis,
+            decided_at_millis: None,
+            answered_at_millis: None,
+        })))
+    }
+
+    fn start_taking_inquiry(
+        &mut self,
+        author: u64,
+        recipient: u64,
+        witness: u64,
+        actor: u64,
+        (expires_at, elapsed): (u64, Option<game_economy_taking::InquiryTime>),
+    ) -> Result<(), String> {
+        let now = self.core.physical.tick();
         if author == recipient
             || witness == recipient
-            || lifetime == 0
+            || (elapsed.is_none() && expires_at <= now)
             || [author, recipient, witness].into_iter().any(|id| {
                 self.core
                     .people
@@ -262,13 +299,11 @@ impl CoreHost {
         let account = owner
             .complaint_account(author, actor)
             .ok_or("person has no remembered account")?;
-        let now = self.core.physical.tick();
-        let expires_at = now
-            .checked_add(lifetime)
-            .ok_or("inquiry deadline overflow")?;
+        let millis = self.core.simulated_millis();
         if owner.complaints.iter().any(|row| {
             row.recipient == recipient
                 && row.decision == game_economy_taking::ComplaintDecision::Pending
+                && row.elapsed.is_none_or(|time| time.expires_at_millis > millis)
         }) {
             return Err("recipient already has a pending inquiry".into());
         }
@@ -302,6 +337,7 @@ impl CoreHost {
             expires_at,
             decision: game_economy_taking::ComplaintDecision::Pending,
             decided_at: None,
+            elapsed,
             previous_case,
             answer: None,
         });

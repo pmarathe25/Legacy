@@ -140,6 +140,7 @@ pub struct CoreDynamicsResults {
     pub choices: Vec<CoreChoiceEvent>,
     pub storage_reports: Vec<game_economy_local_transport::preservation::testimony::Exchange>,
     pub restitution: Vec<RestitutionEvent>,
+    pub inquiries: Vec<game_economy_taking::initiatives::Opened>,
 }
 
 impl CoreHost {
@@ -398,7 +399,7 @@ impl CoreHost {
         let inquiry_meetings = self
             .taking
             .as_ref()
-            .map_or_else(Vec::new, |owner| owner.inquiry_meetings(tick));
+            .map_or_else(Vec::new, |owner| owner.inquiry_meetings_at(tick, Some(now)));
         let partition = |person| self.local_partition(person);
         let contact = |a, b| self.same_local_endpoint(a, b);
         let walking = self.walking().is_some() || self.confinement().is_some();
@@ -886,14 +887,15 @@ impl CoreHost {
         } else {
             None
         };
-        let (taking, restitution) = self
+        let (taking, restitution, inquiries) = self
             .taking
             .as_ref()
             .filter(|owner| {
                 (!owner.report_policies.is_empty() && !meetings.is_empty())
+                    || (!owner.inquiry_initiatives.is_empty() && !meetings.is_empty())
                     || !owner.complaints.is_empty()
             })
-            .map_or_else(|| (None, Vec::new()), |previous| {
+            .map_or_else(|| (None, Vec::new(), Vec::new()), |previous| {
                 let mut owner = previous.clone();
                 let contacts: Vec<_> = meetings
                     .par_iter()
@@ -901,13 +903,16 @@ impl CoreHost {
                     .collect();
                 let changes = self.stage_taking_contacts(&mut owner, &contacts, tick);
                 let restitution = self.stage_restitution_recommendations(&mut owner, previous, &contacts);
+                let inquiries = owner.initiate_inquiries(previous, &contacts, tick, now, self.core.seed, &|id| {
+                    person(&self.core.people, id).is_some_and(|actor| !actor.controlled && actor.health != 0)
+                });
                 if !changes.is_empty() {
                     let current = opinions.get_or_insert_with(|| self.opinions.clone());
                     if let Some(opinions) = current {
                         opinions.apply_personal_changes(&changes, tick);
                     }
                 }
-                (Some(owner), restitution)
+                (Some(owner), restitution, inquiries)
             });
         let teaching = next
             .social
@@ -1157,6 +1162,7 @@ impl CoreHost {
             choices,
             storage_reports,
             restitution,
+            inquiries,
         })
     }
 }

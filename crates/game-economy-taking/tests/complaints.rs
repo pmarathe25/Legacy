@@ -24,6 +24,7 @@ fn accepted_request_records_only_a_later_matching_event_statement() {
             expires_at: 8,
             decision: ComplaintDecision::Accepted,
             decided_at: Some(4),
+            elapsed: None,
             previous_case: None,
             answer: None,
         }]
@@ -87,6 +88,7 @@ fn inquiry_assessments_follow_individual_subjective_preferences() {
                         expires_at: 8,
                         decision: ComplaintDecision::Accepted,
                         decided_at: Some(4),
+                        elapsed: None,
                         previous_case: None,
                         answer: None,
                     }]
@@ -203,6 +205,7 @@ fn only_a_personally_known_earlier_report_can_influence_an_assessment() {
                         expires_at: 10,
                         decision: ComplaintDecision::Accepted,
                         decided_at: Some(6),
+                        elapsed: None,
                         previous_case: None,
                         answer: None,
                     }]
@@ -305,6 +308,7 @@ fn a_prior_personal_case_can_influence_only_that_persons_later_assessment() {
                         expires_at: 10,
                         decision: ComplaintDecision::Accepted,
                         decided_at: Some(6),
+                        elapsed: None,
                         previous_case: prior.map(std::sync::Arc::new),
                         answer: None,
                     }]
@@ -400,6 +404,7 @@ fn complaints_require_contact_and_personal_choice_and_expire() {
             expires_at: 6,
             decision: ComplaintDecision::Pending,
             decided_at: None,
+            elapsed: None,
             previous_case: None,
             answer: None,
         }]
@@ -496,6 +501,7 @@ fn many_independent_inquiry_requests_replay_across_workers() {
                 expires_at: 8,
                 decision: ComplaintDecision::Pending,
                 decided_at: None,
+                elapsed: None,
                 previous_case: None,
                 answer: None,
             }
@@ -783,6 +789,7 @@ fn precedent_benchmark() {
                 expires_at: 10,
                 decision: ComplaintDecision::Accepted,
                 decided_at: Some(5),
+                elapsed: None,
                 previous_case: None,
                 answer: None,
             }

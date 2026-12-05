@@ -69,6 +69,7 @@ fn assessment_selection_benchmark() {
                 expires_at: 8,
                 decision: ComplaintDecision::Accepted,
                 decided_at: Some(3),
+                elapsed: None,
                 previous_case: None,
                 answer: Some(
                     ComplaintAnswer {

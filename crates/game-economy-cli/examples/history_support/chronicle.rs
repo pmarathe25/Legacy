@@ -364,6 +364,7 @@ impl Chronicle {
                 | "mechanical_experiments"
                 | "mechanical_preparation"
                 | "restitution"
+                | "inquiries_opened"
                 | "mechanical_conclusions"
                 | "mechanical_assemblies"
                 | "local_carrying"
@@ -619,6 +620,13 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
             label,
             actor: row["actor"].as_u64(),
             other: row["recommendation"][other].as_u64(),
+        });
+    }
+    if kind == "inquiries_opened" {
+        return Some(Receipt {
+            label: "requests for someone to investigate a reported taking",
+            actor: row["actor"].as_u64(),
+            other: row["investigator"].as_u64(),
         });
     }
     if kind == "elapsed_skill_practice" {

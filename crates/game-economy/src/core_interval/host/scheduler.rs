@@ -936,6 +936,7 @@ pub enum CoreRunEvent {
     MechanicalExperiments(Vec<game_mechanics::Observation>),
     MechanicalPreparation(Vec<MechanicalPreparationEvent>),
     Restitution(Vec<RestitutionEvent>),
+    InquiryOpened(Vec<game_economy_taking::initiatives::Opened>),
     MechanicalConclusions(Vec<MechanicalConclusion>),
     MechanicalLoads(Vec<MechanicalLoadResult>),
     MechanicalAssemblies(Vec<game_mechanics::AssemblyOutcome>),
@@ -1358,6 +1359,9 @@ impl CoreHost {
         self.record_personal_choices(run, dynamics.choices);
         if !dynamics.restitution.is_empty() {
             run.events.push(CoreRunEvent::Restitution(dynamics.restitution));
+        }
+        if !dynamics.inquiries.is_empty() {
+            run.events.push(CoreRunEvent::InquiryOpened(dynamics.inquiries));
         }
         let expeditions = self.record_expedition_meetings(&dynamics.meetings);
         if !expeditions.is_empty() {

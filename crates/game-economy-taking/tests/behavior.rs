@@ -294,6 +294,7 @@ fn a_person_can_condition_a_taking_on_their_own_private_assessment() {
         expires_at: 8,
         decision: ComplaintDecision::Accepted,
         decided_at: Some(3),
+        elapsed: None,
         previous_case: None,
         answer: Some(
             ComplaintAnswer {
@@ -978,6 +979,7 @@ fn remembered_reports_can_be_false_and_listeners_choose_their_own_belief() {
         expires_at: 10,
         decision: game_economy_taking::ComplaintDecision::Accepted,
         decided_at: Some(3),
+        elapsed: None,
         previous_case: None,
         answer: None,
     }]

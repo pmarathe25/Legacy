@@ -1147,6 +1147,9 @@ impl CoreHost {
             if !owner.restitution.valid_at(core.simulated_millis()) {
                 return Err("restitution refers to an event after the checkpoint".into());
             }
+            if !owner.valid_inquiry_times(core.simulated_millis()) {
+                return Err("inquiry refers to an event after the checkpoint".into());
+            }
             let people: HashSet<_> = core.people.par_iter().map(|person| person.id).collect();
             let goods: HashSet<_> = core
                 .physical

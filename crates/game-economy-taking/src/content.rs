@@ -19,6 +19,8 @@ pub struct Config {
     #[serde(default)]
     pub complaint_preferences: Vec<crate::ComplaintPreference>,
     #[serde(default)]
+    pub inquiry_initiatives: Vec<crate::initiatives::Initiative>,
+    #[serde(default)]
     pub assessment_preferences: Vec<crate::AssessmentPreference>,
     #[serde(default)]
     pub inquiry_pursuit: Vec<u64>,
@@ -98,6 +100,7 @@ pub struct PolicyConfig {
 
 impl Config {
     pub fn build(mut self, good: impl Fn(&str) -> Option<u32>) -> Result<Taking, String> {
+        self.inquiry_initiatives.sort_unstable_by_key(|row| row.person);
         std::sync::Arc::make_mut(&mut self.restitution.recommend).sort_unstable_by_key(|row| row.person);
         std::sync::Arc::make_mut(&mut self.restitution.respond).sort_unstable_by_key(|row| row.person);
         let policies = self
@@ -159,6 +162,7 @@ impl Config {
             restitution: self.restitution,
             review_unit_millis: self.review_unit_millis,
             complaints: Default::default(),
+            inquiry_initiatives: self.inquiry_initiatives.into(),
             complaint_preferences: self.complaint_preferences.into(),
             assessment_preferences: self.assessment_preferences.into(),
             inquiry_pursuit: self.inquiry_pursuit.into(),

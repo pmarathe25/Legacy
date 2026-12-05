@@ -197,8 +197,20 @@ impl Taking {
         tick: u64,
         feelings: &(impl Fn(u64, u64) -> (i32, u64, u64) + Sync),
     ) -> Vec<PersonalChange> {
+        self.receive_report_statements(previous, contacts, (tick, None), feelings, false).0
+    }
+
+    /// Return statements from this encounter when an elapsed inquiry can hear them.
+    pub fn receive_report_statements(
+        &mut self,
+        previous: &Taking,
+        contacts: &[(u64, u64)],
+        (tick, now): (u64, Option<u128>),
+        feelings: &(impl Fn(u64, u64) -> (i32, u64, u64) + Sync),
+        retain_statements: bool,
+    ) -> (Vec<PersonalChange>, Vec<Report>) {
         if previous.report_policies.is_empty() || contacts.is_empty() {
-            return Vec::new();
+            return (Vec::new(), Vec::new());
         }
         #[cfg(feature = "profile")]
         let mut phase = game_diagnostics::span("taking.reports.index");
@@ -267,12 +279,7 @@ impl Taking {
         let mut inquiry_keys: Vec<_> = previous
             .complaints
             .par_iter()
-            .filter(|c| {
-                c.decision == crate::ComplaintDecision::Accepted
-                    && c.answer.is_none()
-                    && tick < c.expires_at
-                    && c.decided_at.is_some_and(|at| at < tick)
-            })
+            .filter(|c| c.awaits_statement(tick, now))
             .map(|c| {
                 (
                     c.recipient,
@@ -283,6 +290,9 @@ impl Taking {
             })
             .collect();
         inquiry_keys.par_sort_unstable();
+        let requested_statement = |policy: &ReportPolicy, observed_at| {
+            inquiry_keys.binary_search(&(policy.recipient, policy.person, policy.actor, observed_at)).is_ok()
+        };
         #[cfg(feature = "profile")]
         {
             drop(phase);
@@ -314,7 +324,9 @@ impl Taking {
             {
                 ReportSource::Observed => {
                     let witness = witness_for(policy.person, policy.actor)?;
-                    let seen = witness.last_seen.filter(|seen| seen.tick < tick)?;
+                    let seen = witness.last_seen.filter(|seen| {
+                        seen.tick < tick || (seen.tick == tick && requested_statement(policy, seen.tick))
+                    })?;
                     (
                         seen.target,
                         seen.good,
@@ -329,7 +341,7 @@ impl Taking {
                         .iter()
                         .filter(|r| {
                             r.actor == policy.actor
-                                && r.received_at < tick
+                                && (r.received_at < tick || (r.received_at == tick && requested_statement(policy, r.observed_at)))
                                 && policy.heard_from.is_none_or(|speaker| speaker == r.speaker)
                         })
                         .max_by_key(|r| (r.received_at, Reverse(r.speaker)))?;
@@ -377,11 +389,7 @@ impl Taking {
                         source_speaker,
                     )
                 });
-            if repeated
-                && inquiry_keys
-                    .binary_search(&(policy.recipient, policy.person, policy.actor, observed_at))
-                    .is_err()
-            {
+            if repeated && !requested_statement(policy, observed_at) {
                 return None;
             }
             let stance = receptions
@@ -454,7 +462,7 @@ impl Taking {
             policies.par_iter().filter_map(&make_report).collect()
         };
         if incoming.is_empty() {
-            return Vec::new();
+            return (Vec::new(), Vec::new());
         }
         #[cfg(feature = "profile")]
         {
@@ -553,6 +561,13 @@ impl Taking {
         self.reports = admitted;
         #[cfg(feature = "profile")]
         drop(phase);
-        changes
+        let statements = if retain_statements {
+            let mut statements = candidates;
+            statements.par_sort_unstable_by_key(|row| (row.recipient, row.speaker, row.actor, row.observed_at));
+            statements
+        } else {
+            Vec::new()
+        };
+        (changes, statements)
     }
 }

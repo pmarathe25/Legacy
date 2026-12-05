@@ -124,6 +124,105 @@ fn balances(host: &CoreHost) -> (u64, u64) {
     (held(1), held(2))
 }
 
+fn witnessed_taking() -> CoreHostSnapshot {
+    let mut opening = assessed_case(-10, 6, false);
+    let taking = opening.taking.as_mut().unwrap();
+    let good = taking.complaints[0].account.good;
+    taking.complaints = Arc::new(Vec::new());
+    taking.witnesses = serde_json::from_value(serde_json::json!([
+        {"person":2,"actor":1,"notices":true,"last_seen":{"tick":0,"target":2,"good":good,"quantity":4,"outcome":"transferred"}}
+    ])).unwrap();
+    taking.report_policies = serde_json::from_value(serde_json::json!([
+        {"person":2,"recipient":3,"actor":1,"willing":true}
+    ]))
+    .unwrap();
+    taking.complaint_preferences =
+        serde_json::from_value(serde_json::json!([{"person":3,"willing":true}])).unwrap();
+    taking.assessment_preferences =
+        serde_json::from_value(serde_json::json!([{"person":3,"matching_unassessed":6}])).unwrap();
+    let social = &mut opening.social.as_mut().unwrap().owner;
+    social.participants[0].person = 2;
+    social.relationships.clear();
+    social.events.clear();
+    opening
+}
+
+#[test]
+fn elapsed_inquiry_can_be_accepted_and_hear_new_testimony_in_one_physical_interval() {
+    let run = |workers, parts: &[u64]| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut host = CoreHost::resume(witnessed_taking()).unwrap();
+                host.request_taking_inquiry_elapsed(
+                    2,
+                    3,
+                    2,
+                    1,
+                    std::num::NonZeroU64::new(500).unwrap(),
+                )
+                .unwrap();
+                for &part in parts {
+                    assert_eq!(host.advance_continuous(part, &[]).unwrap().failure, None);
+                    let saved = serde_json::to_vec(&host.snapshot()).unwrap();
+                    host = CoreHost::resume(serde_json::from_slice(&saved).unwrap()).unwrap();
+                }
+                let state = host.snapshot();
+                let case = &state.taking.as_ref().unwrap().complaints[0];
+                let time = case.elapsed.unwrap();
+                assert_eq!(time.opened_at_millis, 2000);
+                assert_eq!(time.decided_at_millis, Some(2100));
+                assert_eq!(time.answered_at_millis, Some(2200));
+                assert_eq!(case.answer.as_ref().unwrap().assessment, Some(6));
+                state
+            })
+    };
+    assert_eq!(run(1, &[220]), run(6, &[44, 60, 80, 36]));
+}
+
+#[test]
+fn a_person_can_choose_to_request_an_inquiry_when_they_actually_meet_someone() {
+    let run = |workers, value: i64, witnessed: bool| {
+        rayon::ThreadPoolBuilder::new().num_threads(workers).build().unwrap().install(|| {
+            let mut opening = witnessed_taking();
+            let taking = opening.taking.as_mut().unwrap();
+            if !witnessed {
+                taking.witnesses = Arc::new(Vec::new());
+            }
+            taking.inquiry_initiatives = serde_json::from_value(serde_json::json!([
+                {"person":2,"investigator":3,"witness":2,"subject":1,"value":value,"lifetime_millis":800}
+            ])).unwrap();
+            let mut host = CoreHost::resume(opening).unwrap();
+            let first = host.advance_continuous(71, &[]).unwrap();
+            assert_eq!(first.failure, None);
+            assert!(host.snapshot().taking.unwrap().complaints.is_empty());
+            let later = host.advance_continuous(250, &[]).unwrap();
+            assert_eq!(later.failure, None);
+            let requests: Vec<_> = later.events.into_iter().filter_map(|event| match event {
+                CoreRunEvent::InquiryOpened(rows) => Some(rows),
+                _ => None,
+            }).flatten().collect();
+            let state = host.snapshot();
+            let cases = &state.taking.as_ref().unwrap().complaints;
+            assert_eq!(requests.len(), usize::from(value > 0 && witnessed));
+            assert_eq!(cases.len(), requests.len());
+            if let Some(case) = cases.first() {
+                let time = case.elapsed.unwrap();
+                assert_eq!(requests[0].at_millis, 2100);
+                assert_eq!(time.decided_at_millis, Some(2200));
+                assert_eq!(time.answered_at_millis, Some(2300));
+                assert_eq!(case.answer.as_ref().unwrap().assessment, Some(6));
+            }
+            (state, requests)
+        })
+    };
+    assert_eq!(run(1, 5, true), run(6, 5, true));
+    run(4, -1, true);
+    run(4, 5, false);
+}
+
 #[test]
 fn hearing_a_judgment_leaves_the_payment_to_the_person_and_their_custody() {
     let run = |workers, value, payer_goods, parts: &[u64]| {

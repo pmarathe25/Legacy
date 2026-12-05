@@ -2652,6 +2652,46 @@ person = 18
 notices = true
 resist = true
 
+[[taking.policies]]
+person = 20
+target = 19
+good = "barley"
+quantity = 2
+willing = true
+interval = 18
+
+[[taking.witnesses]]
+person = 19
+actor = 20
+target = 19
+notices = true
+
+[[taking.inquiry_initiatives]]
+person = 19
+investigator = 21
+witness = 19
+subject = 20
+value = 3
+lifetime_millis = 604800000
+
+[[taking.complaint_preferences]]
+person = 21
+willing = true
+
+[[taking.report_policies]]
+person = 19
+recipient = 21
+actor = 20
+willing = true
+
+[[taking.assessment_preferences]]
+person = 21
+matching_unassessed = 4
+
+[taking.restitution]
+recommend = [{ person = 21, valid_for_millis = 604800000, assessment_at_least = 3 }]
+respond = [{ person = 20, value = 2, trust_weight = 1, fear_weight = -1 }]
+
 [[shared_work.rules]]
 recipe = "fixture-tool"
 max_helpers = 1

@@ -1,11 +1,13 @@
 //! Individual attempts to take real possessions, with independent resistance.
 mod complaints;
 pub mod content;
+pub mod initiatives;
 pub mod restitution;
 mod reactions;
 mod report_store;
 mod testimony;
 pub use complaints::{
+    InquiryTime,
     Account as ComplaintAccount, Answer as ComplaintAnswer, AssessmentPreference, Complaint,
     Decision as ComplaintDecision, PersonalCase, Preference as ComplaintPreference,
 };
@@ -101,6 +103,8 @@ pub struct Taking {
     #[serde(default, skip_serializing_if = "arc_vec_is_empty")]
     pub complaints: Arc<Vec<Complaint>>,
     #[serde(default, skip_serializing_if = "arc_vec_is_empty")]
+    pub inquiry_initiatives: Arc<Vec<initiatives::Initiative>>,
+    #[serde(default, skip_serializing_if = "arc_vec_is_empty")]
     pub complaint_preferences: Arc<Vec<ComplaintPreference>>,
     /// Optional private interpretations for later received testimony.
     #[serde(default, skip_serializing_if = "arc_vec_is_empty")]
@@ -193,6 +197,7 @@ impl Taking {
         witnesses.par_sort_unstable();
         if !testimony::valid(self, people, goods, now)
             || !complaints::valid(self, people, goods, now)
+            || !self.valid_initiatives(people)
             || !self.restitution.valid(people, goods, now)
             || actors.par_windows(2).any(|p| p[0] == p[1])
             || responders.par_windows(2).any(|p| p[0] == p[1])

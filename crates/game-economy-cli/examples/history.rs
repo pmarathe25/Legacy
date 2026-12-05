@@ -181,6 +181,7 @@ fn observation(event: &CoreRunEvent, current_tick: &mut u64) -> Option<Value> {
         CoreRunEvent::MechanicalExperiments(rows) if !rows.is_empty() => Some(json!({"kind":"mechanical_experiments","events":rows})),
         CoreRunEvent::MechanicalPreparation(rows) if !rows.is_empty() => Some(json!({"kind":"mechanical_preparation","events":rows})),
         CoreRunEvent::Restitution(rows) if !rows.is_empty() => Some(json!({"kind":"restitution","events":rows})),
+        CoreRunEvent::InquiryOpened(rows) if !rows.is_empty() => Some(json!({"kind":"inquiries_opened","events":rows})),
         CoreRunEvent::MechanicalConclusions(rows) if !rows.is_empty() => Some(json!({"kind":"mechanical_conclusions","events":rows})),
         CoreRunEvent::HaulingRequests(rows) if !rows.is_empty() => Some(json!({"kind":"hauling_requests","people":rows})),
         CoreRunEvent::HaulingTransfers(rows) if !rows.is_empty() => Some(json!({"kind":"hauling_transfers","outcomes":rows})),

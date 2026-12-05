@@ -27,6 +27,11 @@ to track rates, deadlines, and behavior under different advance sizes. The
   their own goods, with their own preferences and feelings as motives. The
   tests cover an independent refusal, an unavailable quantity, a controlled
   payment, and matching results after saving and changing worker counts.
+- An individual can ask someone they meet to investigate a taking that they
+  remember or heard about. The investigator chooses whether to answer and can
+  hear the witness in a later encounter within the same physical interval.
+  The tests compare irregular advances and worker counts and cover a choice
+  to stay silent as well as an individual who lacks a remembered account.
 - Experiments can occupy elapsed setup time before applying force. The
   operator can stop before the deadline, including by choosing to rest during
   a personal review. The parts have to be reachable when the trial ends, and
