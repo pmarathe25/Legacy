@@ -26,6 +26,9 @@ to track rates, deadlines, and behavior under different advance sizes. The
   the future rate without changing the recorded earlier effort. The tests
   cover a continuing and a departing helper on the same job, a saved
   assignment, and identical job progress under two settlement intervals.
+  A helper can weigh affection, fear, and obligation as separate reasons to
+  stay. The focused pressure case starts with fear, continues while the helper
+  feels obligated, and ends when both motives are gone.
 
 - Production rechecks scope authored policies, goal-derived policies, and
   learned recipes to the people whose choices need validation. Focused tests
@@ -38,6 +41,13 @@ to track rates, deadlines, and behavior under different advance sizes. The
   100,000-person cultivation discovery measurement produced identical
   options across one, two, four, and six workers. It reached 3.45× at six
   workers in a development build.
+
+- A character can reconsider a stalled mechanical trial after an elapsed
+  wait. They can try changed conditions or choose another activity according
+  to their own judgment. The test exercises both decisions across worker
+  counts, save boundaries, and settlement intervals. A separate test produces
+  an identified tool through ordinary work, transfers that exact item into
+  personal custody, and uses it as the physical part in a new apparatus.
 
 - An authored elapsed vacancy can retain an unfinished job at a workshop until
   its own deadline. Before expiry a person can choose to take it over. Otherwise
@@ -62,6 +72,14 @@ to track rates, deadlines, and behavior under different advance sizes. The
   batches after 48 hours, using one-minute advances with four workers and
   ten-minute advances with one worker. The projected physiology and saved
   interval tests also passed.
+  Revision `6ac6d211` repeated this result with the field and mechanics
+  changes enabled. A separate replay changed physical settlement from one
+  minute to ten minutes while keeping the one-minute caller advances. Its
+  62 ordered event batches and its world state matched after excluding the
+  settlement counters and their recorded dates. The comparison preserved
+  the exact values of large numeric identities.
+  A replay on revision `6aea9941` also matched the full checkpoint bytes and
+  62 ordered event batches using ten-minute caller advances on one worker.
 
 - Ordinary work, assistance, and takeover of unfinished jobs use recipe-specific
   physical capabilities when that owner is enabled. A younger but stronger individual can perform work
@@ -492,10 +510,10 @@ to track rates, deadlines, and behavior under different advance sizes. The
   dates a site built by person 3 and that person's measured load findings.
   Year nine ended with 67 living people after one birth and no deaths.
 
-- A separate 300-year history on revision `8ba04327` reached year five
-  with 61 living people, seven births, and six starvation deaths. Six
+- A separate 300-year history on revision `8ba04327` reached year seven
+  with 66 living people, twelve births, and six starvation deaths. Six
   grazers and eight browsers remained alive. One observed network of recurring
-  deliveries, gifts, or crew work continued from year one through year five
+  deliveries, gifts, or crew work continued from year one through year seven
   with partial membership turnover. Person 3 recorded 621 mechanical
   trials before their inquiry stopped after a stall. The first annual
   checkpoint retains an original component in their custody, records another
@@ -508,6 +526,14 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 - The full workspace suite on revision f6f68c01 recorded 1,084 passes, 111
   ignored tests, and no failures.
+
+- The full workspace suite on `c74e9277` recorded 1,107 passes, 111
+  ignored tests, and no failures across 348 test binaries and doc-test
+  suites.
+
+- An integration run on `6aea9941` passed 169 tests, including 146 composed
+  scenarios. Elapsed work, agency, engineering, and cultivation cases passed
+  together. Strict Clippy passed for the affected host and CLI targets.
 
 ## Working constraints
 
@@ -668,6 +694,10 @@ Source entry points for rechecking these behaviors include the
    eight workers. The follow-up peaked at 1.92× at six workers in that
    workload. The list of continuing assignments survived physical
    settlement without copying the crew owner's rules and preferences.
+   Revision `6ac6d211` again preserved exact state and event digests at
+   one, two, four, six, and eight workers in all three workloads. The
+   20,000-person mixed case reached 2.93× at eight workers. At six workers
+   the 5,100-person mixed and concentrated cases reached 1.97× and 2.07×.
 5. Keep the long-running milestone integrated. Run a representative scenario
    with the available features and suitable tick granularity before interpreting
    centuries of output. Stream causal events for narrative histories of people,
