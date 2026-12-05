@@ -335,6 +335,7 @@ impl Chronicle {
                 | "language_events"
                 | "written_explanations"
                 | "written_works"
+                | "storage_reports"
                 | "farm_review"
                 | "aspiration_reviews"
                 | "elapsed_skill_practice"
@@ -630,6 +631,14 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
             label: "promises declined",
             actor: Some(row["actor"].as_u64()?),
             other: None,
+        });
+    }
+    if kind == "storage_reports" {
+        let accepted = row["accepted"].as_bool()?;
+        return Some(Receipt {
+            label: if accepted { "storage reports retained" } else { "storage reports disregarded" },
+            actor: row["report"]["listener"].as_u64(),
+            other: row["report"]["speaker"].as_u64(),
         });
     }
     if kind == "written_works" {

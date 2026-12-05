@@ -163,6 +163,9 @@ fn observation(event: &CoreRunEvent, current_tick: &mut u64) -> Option<Value> {
         CoreRunEvent::HaulingTransfers(rows) if !rows.is_empty() => Some(json!({"kind":"hauling_transfers","outcomes":rows})),
         CoreRunEvent::ReadPages(rows) if !rows.is_empty() => Some(json!({"kind":"read_pages","items":rows})),
         CoreRunEvent::WrittenPages(rows) if !rows.is_empty() => Some(json!({"kind":"written_pages","items":rows})),
+        CoreRunEvent::StorageReports { at_millis, reports } if !reports.is_empty() => Some(json!({
+            "kind":"storage_reports","at_millis":at_millis,"events":reports,
+        })),
         CoreRunEvent::WrittenWorks(rows) if !rows.is_empty() => Some(json!({"kind":"written_works","events":rows})),
         CoreRunEvent::Boundary(row) => {
             *current_tick = row.tick;

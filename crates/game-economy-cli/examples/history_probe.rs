@@ -247,6 +247,10 @@ fn run_steps(
                         ("thermal_injuries", events.len())
                     }
                     CoreRunEvent::Meetings(rows) => ("meetings", rows.len()),
+                    CoreRunEvent::StorageReports { at_millis, reports } => {
+                        write_line(&mut writer, &json!({"kind":"storage_reports","step":step,"at_millis":at_millis,"events":reports}))?;
+                        ("storage_reports", reports.len())
+                    }
                     CoreRunEvent::ElapsedEncounters {
                         meetings,
                         words,

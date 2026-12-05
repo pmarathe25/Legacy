@@ -1,6 +1,7 @@
 //! A person's choice about where to put an actual carried good.
 use super::{Choice, Context, Endpoint, walking};
 use game_lots::Place;
+pub mod testimony;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -61,6 +62,12 @@ pub struct VisitPreference {
     pub max_age_millis: std::num::NonZeroU64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub observed: Option<Observation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sharing: Option<testimony::Sharing>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reception: Option<testimony::Reception>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reported: Option<testimony::Report>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,10 +79,19 @@ pub struct Observation {
 }
 
 impl VisitPreference {
+    fn is_fresh(self, observation: Observation, now: u128) -> bool {
+        now.checked_sub(observation.at_millis)
+            .is_some_and(|age| age <= u128::from(self.max_age_millis.get()))
+    }
+
     fn recall(self, now: u128) -> Option<Observation> {
-        let observed = self.observed?;
-        (now.checked_sub(observed.at_millis)? <= u128::from(self.max_age_millis.get()))
-            .then_some(observed)
+        // At equal dates, prefer what this person observed directly.
+        self.reported
+            .map(|report| report.claim)
+            .into_iter()
+            .chain(self.observed)
+            .filter(|&observation| self.is_fresh(observation, now))
+            .max_by_key(|observation| observation.at_millis)
     }
 }
 

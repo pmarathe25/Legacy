@@ -124,6 +124,7 @@ pub struct CoreDynamicsResults {
     pub signal_events: Vec<game_signals::Event>,
     pub recipe_learning: Vec<game_economy_skills::recipe_knowledge::Learned>,
     pub choices: Vec<CoreChoiceEvent>,
+    pub storage_reports: Vec<game_economy_local_transport::preservation::testimony::Exchange>,
 }
 
 impl CoreHost {
@@ -1018,6 +1019,20 @@ impl CoreHost {
         } else {
             (Vec::new(), Vec::new(), Vec::new())
         };
+        let storage_reports = if let Some(transport) = &mut self.local_transport
+            && elapsed.is_some()
+            && !meetings.is_empty()
+            && transport.has_storage_testimony()
+        {
+            let pairs: Vec<_> = meetings.par_iter().map(|event| (event.a, event.b)).collect();
+            let reports = transport.share_storage_observations(
+                &pairs, &self.core.people, self.opinions.as_ref(), now,
+            );
+            transport.receive_storage_reports(&reports);
+            reports
+        } else {
+            Vec::new()
+        };
         if let Some(owner) = next.social {
             self.social = Some(CoreSocial {
                 owner,
@@ -1088,6 +1103,7 @@ impl CoreHost {
             signal_events,
             recipe_learning: learned_recipes,
             choices,
+            storage_reports,
         })
     }
 }

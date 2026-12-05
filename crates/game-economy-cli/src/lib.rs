@@ -2987,6 +2987,7 @@ fn build_scenario(
                             own_cellar: row.own_cellar,
                             visits: row.visits.map(|mut preferences| {
                                 preferences.observed = None;
+                                preferences.reported = None;
                                 preferences
                             }),
                         })

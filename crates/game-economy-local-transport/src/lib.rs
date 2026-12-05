@@ -255,6 +255,18 @@ impl LocalTransport {
                                 observed.at_millis > now
                                     || !endpoint(Endpoint::Store { id: observed.store }, p.region, p.good, p.person)
                             })
+                            || profile.sharing.and_then(|sharing| sharing.target).is_some_and(|target| {
+                                target == p.person || !people.contains(&target)
+                            })
+                            || profile.reported.is_some_and(|report| {
+                                profile.reception.is_none()
+                                    || report.speaker == p.person
+                                    || report.listener != p.person
+                                    || !people.contains(&report.speaker)
+                                    || report.received_at_millis > now
+                                    || report.claim.at_millis > report.received_at_millis
+                                    || !endpoint(Endpoint::Store { id: report.claim.store }, p.region, p.good, p.person)
+                            })
                     })
                     || p.own_cellar.and_then(|profile| profile.known).is_some_and(|known| {
                         self.stores.binary_search_by_key(&known.store, |row| row.id)

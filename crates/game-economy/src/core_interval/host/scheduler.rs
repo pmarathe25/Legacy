@@ -770,6 +770,10 @@ pub enum CoreRunEvent {
         writing: Vec<game_language::writing::Explanation>,
     },
     WrittenExplanations(Vec<game_language::writing::Explanation>),
+    StorageReports {
+        at_millis: u128,
+        reports: Vec<game_economy_local_transport::preservation::testimony::Exchange>,
+    },
     Disease(Vec<game_disease::Event>),
     Incapacitations {
         at_millis: u128,
@@ -1318,6 +1322,12 @@ impl CoreHost {
             run.events.push(CoreRunEvent::Expeditions(expeditions));
         }
         if let Some(at_millis) = dynamics.encounter_at_millis {
+            if !dynamics.storage_reports.is_empty() {
+                run.events.push(CoreRunEvent::StorageReports {
+                    at_millis,
+                    reports: dynamics.storage_reports,
+                });
+            }
             if !dynamics.meetings.is_empty()
                 || !dynamics.language_events.is_empty()
                 || !dynamics.signal_events.is_empty()
