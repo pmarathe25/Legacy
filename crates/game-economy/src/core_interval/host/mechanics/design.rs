@@ -21,7 +21,7 @@ fn candidate_parts(
 ) -> Vec<CandidatePart> {
     let mut parts = Vec::with_capacity(PART_SEARCH_LIMIT + 1);
     for lot in container.into_iter().flat_map(|holder| &holder.lots) {
-        let Some(item) = lot.item.filter(|&item| !owner.owns_part(item)) else {
+        let Some(item) = lot.item.filter(|&item| owner.world.can_attach_part(item)) else {
             continue;
         };
         if lot.expires_at.is_some_and(|expires| expires <= now) {
@@ -236,8 +236,7 @@ impl CoreHost {
                     }
                     designs.retain(|design| {
                         owner.world.accepts_connections(&design.apparatus)
-                            && indexed(owner.world.apparatus(), design.apparatus.id, |row| row.id)
-                                .is_none()
+                            && owner.world.design_by_id(design.apparatus.id).is_none()
                     });
                     Some(designs)
                 })()

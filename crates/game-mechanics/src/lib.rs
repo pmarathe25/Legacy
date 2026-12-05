@@ -1,6 +1,8 @@
 //! Deterministic, independently staged quasi-static apparatus experiments.
 pub mod inquiry;
+mod disassembly;
 mod replication;
+pub use disassembly::{Disassembly, DisassemblyDraft, DisassemblyOutcome};
 pub use replication::{MAX_REPLICATION_PARTS, Replica};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -72,10 +74,22 @@ pub struct Apparatus {
 pub struct Snapshot {
     pub catalog: Catalog,
     pub apparatus: Vec<Apparatus>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub retired_apparatus: Vec<Apparatus>,
     #[serde(default)]
     pub revision: u64,
     #[serde(default)]
     pub last_tick: Option<u64>,
+}
+
+impl Snapshot {
+    pub fn design_by_id(&self, id: u64) -> Option<&Apparatus> {
+        [&self.apparatus, &self.retired_apparatus]
+            .into_iter()
+            .find_map(|machines| {
+                machines.binary_search_by_key(&id, |row| row.id).ok().map(|slot| &machines[slot])
+            })
+    }
 }
 
 /// A person chooses an experiment; this request alone does not grant custody,
@@ -127,6 +141,7 @@ pub struct World {
     state: Snapshot,
     topology: Vec<Topology>,
     part_owners: HashMap<u64, u64>,
+    retired_parts: HashMap<u64, bool>,
     typed_connections: bool,
     instance: u64,
 }
@@ -299,10 +314,9 @@ impl World {
                     || part.max_input_force == 0
                     || !(1..=1000).contains(&part.efficiency_per_mille)
             })
-            || state
-                .apparatus
-                .windows(2)
-                .any(|rows| rows[0].id >= rows[1].id)
+            || [&state.apparatus, &state.retired_apparatus].into_iter().any(|machines| {
+                machines.par_windows(2).any(|rows| rows[0].id >= rows[1].id)
+            })
         {
             return Err("invalid mechanics catalog or apparatus order".into());
         }
@@ -314,6 +328,12 @@ impl World {
             .par_iter()
             .map(|machine| prepare_topology(machine, &state.catalog, typed_connections))
             .collect::<Result<_, _>>()?;
+        state.retired_apparatus.par_iter().try_for_each(|machine| {
+            if state.apparatus.binary_search_by_key(&machine.id, |row| row.id).is_ok() {
+                return Err("duplicated active and retired apparatus".to_owned());
+            }
+            prepare_topology(machine, &state.catalog, typed_connections).map(drop)
+        })?;
         let parts: Vec<_> = state
             .apparatus
             .par_iter()
@@ -324,6 +344,13 @@ impl World {
         if part_owners.len() != part_count {
             return Err("duplicated physical part".into());
         }
+        let mut retired_parts = HashMap::new();
+        for part in state.retired_apparatus.iter().flat_map(|machine| machine.parts.iter()) {
+            *retired_parts.entry(part.id).or_insert(false) |= part.broken;
+        }
+        if retired_parts.par_iter().any(|(id, broken)| *broken && part_owners.contains_key(id)) {
+            return Err("retired broken part still attached to an active apparatus".into());
+        }
         let instance = NEXT_WORLD
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
                 value.checked_add(1)
@@ -333,6 +360,7 @@ impl World {
             state,
             topology,
             part_owners,
+            retired_parts,
             typed_connections,
             instance,
         })
@@ -349,6 +377,18 @@ impl World {
     /// The current assembly containing this physical item, independent of custody.
     pub fn part_owner(&self, item: u64) -> Option<u64> {
         self.part_owners.get(&item).copied()
+    }
+
+    pub fn can_attach_part(&self, item: u64) -> bool {
+        self.part_owner(item).is_none() && self.retired_parts.get(&item) != Some(&true)
+    }
+
+    pub fn tracks_part(&self, item: u64) -> bool {
+        self.part_owners.contains_key(&item) || self.retired_parts.contains_key(&item)
+    }
+
+    pub fn design_by_id(&self, id: u64) -> Option<&Apparatus> {
+        self.state.design_by_id(id)
     }
 
     pub fn apparatus_by_id(&self, apparatus: u64) -> Option<&Apparatus> {
@@ -431,13 +471,8 @@ impl World {
             .map(|request| {
                 if let Some(replica) = &request.replica {
                     let model = self
-                        .state
-                        .apparatus
-                        .binary_search_by_key(&replica.source, |machine| machine.id)
-                        .ok()
-                        .and_then(|index| {
-                            replica.rebuild(&self.state.apparatus[index], request.apparatus.id)
-                        });
+                        .design_by_id(replica.source)
+                        .and_then(|model| replica.rebuild(model, request.apparatus.id));
                     if model.as_ref() != Some(&request.apparatus) {
                         return Err("replica must match an existing apparatus design".into());
                     }
@@ -452,15 +487,12 @@ impl World {
         let eligible: Vec<_> = requests
             .par_iter()
             .map(|request| {
-                self.state
-                    .apparatus
-                    .binary_search_by_key(&request.apparatus.id, |row| row.id)
-                    .is_err()
+                self.design_by_id(request.apparatus.id).is_none()
                     && request
                         .apparatus
                         .parts
                         .iter()
-                        .all(|part| !self.part_owners.contains_key(&part.id))
+                        .all(|part| self.can_attach_part(part.id))
             })
             .collect();
         let denied: Vec<_> = (0..requests.len()).map(|_| AtomicBool::new(false)).collect();
@@ -935,6 +967,7 @@ mod sparse_trials {
                                 }]),
                             })
                             .collect(),
+                        retired_apparatus: vec![],
                         revision: 0,
                         last_tick: None,
                     })

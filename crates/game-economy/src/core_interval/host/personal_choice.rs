@@ -109,6 +109,8 @@ pub struct CoreChoiceIntent {
     pub watch: Option<MechanicalWitnessRequest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assembly: Option<game_mechanics::Assembly>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disassembly: Option<game_mechanics::Disassembly>,
     pub actor: u64,
     pub key: Key,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -151,6 +153,7 @@ impl CoreChoiceIntent {
             strike: None,
             watch: None,
             assembly: None,
+            disassembly: None,
             cultivation: None,
             mechanical_load: None,
             second_movement: None,
@@ -1124,6 +1127,7 @@ impl CoreHost {
                         strike: None,
                         watch: None,
                         assembly: None,
+                        disassembly: None,
                         cultivation: None,
                         mechanical_load: None,
                         movement: None,
@@ -1181,6 +1185,7 @@ impl CoreHost {
                     strike: None,
                     watch: None,
                     assembly: None,
+                    disassembly: None,
                     mechanical_load: None,
                     actor: opportunity.person,
                     key: Key {
@@ -1264,6 +1269,7 @@ impl CoreHost {
                             strike: None,
                             watch: None,
                             assembly: None,
+                            disassembly: None,
                             mechanical_load: None,
                             cultivation: None,
                             actor: opportunity.person,
@@ -1329,6 +1335,7 @@ impl CoreHost {
                         strike: None,
                         watch: None,
                         assembly: None,
+                        disassembly: None,
                         mechanical_load: None,
                         cultivation: None,
                         actor: opportunity.person,
@@ -1388,6 +1395,7 @@ impl CoreHost {
                     strike: None,
                     watch: None,
                     assembly: None,
+                    disassembly: None,
                     mechanical_load: None,
                     cultivation: None,
                     actor: opportunity.person,
@@ -1441,6 +1449,7 @@ impl CoreHost {
                         strike: None,
                         watch: None,
                         assembly: None,
+                        disassembly: None,
                         mechanical_load: None,
                         cultivation: None,
                         actor: opportunity.person,
@@ -1507,6 +1516,7 @@ impl CoreHost {
                         strike: None,
                         watch: None,
                         assembly: None,
+                        disassembly: None,
                         mechanical_load: None,
                         cultivation: None,
                         actor: policy.experiment.actor,
@@ -1569,6 +1579,7 @@ impl CoreHost {
                     }),
                     watch: None,
                     assembly: None,
+                    disassembly: None,
                     cultivation: None,
                     mechanical_load: None,
                     movement: None,
@@ -1622,6 +1633,7 @@ impl CoreHost {
                         actor: policy.actor,
                     }),
                     assembly: None,
+                    disassembly: None,
                     cultivation: None,
                     mechanical_load: None,
                     movement: None,
@@ -1678,6 +1690,7 @@ impl CoreHost {
                             action: assembly.apparatus.id,
                         },
                         assembly: Some(assembly),
+                        disassembly: None,
                         cultivation: None,
                         mechanical_load: None,
                         movement: None,
@@ -1690,6 +1703,18 @@ impl CoreHost {
                         health_value: None,
                     }
                 })
+                .chain(self.preview_mechanical_disassemblies(&designers, &busy).into_par_iter().map(
+                    |(disassembly, value)| {
+                        let mut intent = CoreChoiceIntent::site_action(
+                            disassembly.actor,
+                            Key { domain: MECHANICAL_DESIGN, action: disassembly.apparatus },
+                            None,
+                        );
+                        intent.disassembly = Some(disassembly);
+                        intent.experiment_value = Some(value);
+                        intent
+                    },
+                ))
                 .collect())
         };
         let mechanical_loads = || -> Result<Vec<CoreChoiceIntent>, String> {
@@ -1717,6 +1742,7 @@ impl CoreHost {
                         strike: None,
                         watch: None,
                         assembly: None,
+                        disassembly: None,
                         actor: policy.request.actor,
                         key: Key {
                             domain: MECHANICAL_LOAD,
@@ -1850,6 +1876,7 @@ impl CoreHost {
                         strike: None,
                         watch: None,
                         assembly: None,
+                        disassembly: None,
                         mechanical_load: None,
                         cultivation: None,
                         actor,
@@ -1914,6 +1941,7 @@ impl CoreHost {
                     strike: None,
                     watch: None,
                     assembly: None,
+                    disassembly: None,
                     mechanical_load: None,
                     cultivation: None,
                     actor: opportunity.person,
@@ -1980,6 +2008,7 @@ impl CoreHost {
                 strike: None,
                 watch: None,
                 assembly: None,
+                disassembly: None,
                 mechanical_load: None,
                 cultivation: None,
                 actor: opportunity.person,
@@ -2114,6 +2143,7 @@ impl CoreHost {
                         strike: None,
                         watch: None,
                         assembly: None,
+                        disassembly: None,
                         mechanical_load: None,
                         cultivation: None,
                         second_movement: None,
@@ -2201,6 +2231,7 @@ impl CoreHost {
                                         strike: None,
                                         watch: None,
                                         assembly: None,
+                                        disassembly: None,
                                         cultivation: None,
                                         mechanical_load: None,
                                         movement: None,
@@ -2323,6 +2354,7 @@ impl CoreHost {
                                 strike: None,
                                 watch: None,
                                 assembly: None,
+                                disassembly: None,
                                 cultivation: None,
                                 mechanical_load: None,
                                 movement: None,
@@ -2409,6 +2441,7 @@ impl CoreHost {
                         strike: None,
                         watch: None,
                         assembly: None,
+                        disassembly: None,
                         cultivation: None,
                         mechanical_load: None,
                         movement: None,
@@ -2437,6 +2470,7 @@ impl CoreHost {
                     strike: None,
                     watch: None,
                     assembly: None,
+                    disassembly: None,
                     cultivation: None,
                     mechanical_load: None,
                     movement: None,
@@ -2487,6 +2521,7 @@ impl CoreHost {
                     strike: None,
                     watch: None,
                     assembly: None,
+                    disassembly: None,
                     cultivation: None,
                     mechanical_load: None,
                     movement: None,
@@ -2558,6 +2593,7 @@ impl CoreHost {
                         strike: None,
                         watch: None,
                         assembly: None,
+                        disassembly: None,
                         cultivation: None,
                         mechanical_load: None,
                         movement: None,
@@ -2601,6 +2637,7 @@ impl CoreHost {
                 strike: None,
                 watch: None,
                 assembly: None,
+                disassembly: None,
                 cultivation: None,
                 mechanical_load: None,
                 second_movement: None,
@@ -2626,6 +2663,7 @@ impl CoreHost {
                 strike: None,
                 watch: None,
                 assembly: None,
+                disassembly: None,
                 cultivation: None,
                 mechanical_load: None,
                 second_movement: None,
@@ -2655,6 +2693,7 @@ impl CoreHost {
                     strike: None,
                     watch: None,
                     assembly: None,
+                    disassembly: None,
                     cultivation: None,
                     mechanical_load: None,
                     second_movement: None,
@@ -2691,6 +2730,7 @@ impl CoreHost {
                     strike: None,
                     watch: None,
                     assembly: None,
+                    disassembly: None,
                     cultivation: None,
                     mechanical_load: None,
                     second_movement: None,
@@ -2806,6 +2846,7 @@ impl CoreHost {
                         && current[i].cultivation == intent.cultivation
                         && current[i].mechanical_load == intent.mechanical_load
                         && current[i].assembly == intent.assembly
+                        && current[i].disassembly == intent.disassembly
                         && current[i].watch == intent.watch
                         && current[i].strike == intent.strike
                         && current[i].barrier == intent.barrier

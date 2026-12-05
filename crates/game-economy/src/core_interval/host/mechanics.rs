@@ -285,6 +285,9 @@ pub struct MechanicalDesignPreferences {
     /// Interest in rebuilding a design from a personally witnessed trial.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub witnessed_copy_value: Option<i64>,
+    /// Interest in recovering parts from an apparatus the person saw break.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disassemble_broken_value: Option<i64>,
 }
 
 /// A person's retained experiments and interests in potential designs.
@@ -450,12 +453,9 @@ impl CoreMechanics {
                     || processing::load_force(&request, &self.load_materials, &self.processes).is_none()
                     || self
                         .world
-                        .apparatus
-                        .binary_search_by_key(&request.apparatus, |row| row.id)
-                        .ok()
-                        .is_none_or(|index| {
-                            self.world.apparatus[index]
-                                .parts
+                        .design_by_id(request.apparatus)
+                        .is_none_or(|machine| {
+                            machine.parts
                                 .binary_search_by_key(&request.output_part, |row| row.id)
                                 .is_err()
                         })
@@ -512,12 +512,9 @@ impl CoreMechanics {
                         .is_err()
                     || self
                         .world
-                        .apparatus
-                        .binary_search_by_key(&request.apparatus, |machine| machine.id)
-                        .ok()
-                        .is_none_or(|index| {
-                            self.world.apparatus[index]
-                                .parts
+                        .design_by_id(request.apparatus)
+                        .is_none_or(|machine| {
+                            machine.parts
                                 .binary_search_by_key(&request.output_part, |part| part.id)
                                 .is_err()
                         })
@@ -581,9 +578,8 @@ impl CoreMechanics {
                                 .is_err()
                             || self
                                 .world
-                                .apparatus
-                                .binary_search_by_key(&row.apparatus, |machine| machine.id)
-                                .is_err()
+                                .design_by_id(row.apparatus)
+                                .is_none()
                     })
                     || memory.testimony.iter().any(|report| {
                         report.speaker == memory.person
@@ -595,7 +591,7 @@ impl CoreMechanics {
                                 .is_err()
                     })
             })
-            || self.world.apparatus.par_iter().any(|apparatus| {
+            || self.world.apparatus.par_iter().chain(&self.world.retired_apparatus).any(|apparatus| {
                 apparatus.parts.iter().any(|part| {
                     self.materials
                         .binary_search_by_key(&part.component, |row| row.component)
@@ -607,12 +603,7 @@ impl CoreMechanics {
                 .par_windows(2)
                 .any(|rows| rows[0].actor >= rows[1].actor)
             || self.observations.par_iter().any(|row| {
-                let apparatus = self
-                    .world
-                    .apparatus
-                    .binary_search_by_key(&row.apparatus, |machine| machine.id)
-                    .ok()
-                    .map(|index| &self.world.apparatus[index]);
+                let apparatus = self.world.design_by_id(row.apparatus);
                 row.tick > core.physical.tick()
                     || ((row.input_force == 0) != (row.input_distance == 0))
                     || core
@@ -682,6 +673,10 @@ impl CoreMechanics {
 impl Runtime {
     pub(super) fn owns_part(&self, id: u64) -> bool {
         self.world.part_owner(id).is_some()
+    }
+
+    pub(super) fn tracks_part(&self, id: u64) -> bool {
+        self.world.tracks_part(id)
     }
 
     fn apparatus_in<'a>(

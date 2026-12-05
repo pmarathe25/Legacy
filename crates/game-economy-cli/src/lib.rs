@@ -1849,6 +1849,7 @@ pub fn core_scenario_with_options(
             world: game_mechanics::Snapshot {
                 catalog,
                 apparatus: mechanics.apparatus,
+                retired_apparatus: vec![],
                 revision: 0,
                 last_tick: None,
             },

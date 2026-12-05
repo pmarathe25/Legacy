@@ -1,5 +1,7 @@
 use game_economy::LocalEndpoint;
-use game_economy::core_interval::{CoreHost, MechanicalApparatus, MechanicalExperiment};
+use game_economy::core_interval::{
+    CoreHost, CoreRunEvent, MechanicalApparatus, MechanicalDesignPreferences, MechanicalExperiment,
+};
 use game_economy_player::interval::Player;
 use game_lots::Place;
 use game_mechanics::{Outcome, Part};
@@ -8,6 +10,28 @@ use std::sync::Arc;
 
 fn scene() -> CoreHost {
     workshop_scene(false, false)
+}
+
+fn workshop_machine() -> MechanicalApparatus {
+    MechanicalApparatus {
+        id: 7,
+        parts: Arc::new(vec![
+            Part {
+                id: 1001,
+                component: 1,
+                parent: None,
+                share_per_mille: 1000,
+                broken: false,
+            },
+            Part {
+                id: 1002,
+                component: 2,
+                parent: Some(1001),
+                share_per_mille: 1000,
+                broken: false,
+            },
+        ]),
+    }
 }
 
 fn workshop_scene(stored_parts: bool, autonomous: bool) -> CoreHost {
@@ -82,10 +106,9 @@ ticks = 120
         source = source.replace("items = [{ id = 1003, good = \"tool\" }]", "items = [{ id = 1001, good = \"timber\" }, { id = 1002, good = \"tool\" }, { id = 1003, good = \"tool\" }]");
     }
     if autonomous {
-        source = source.replacen("controlled = true\n", "", 1).replace(
-            "{ domain = 6, enabled = true, bias = 10 }, ",
-            "",
-        );
+        source = source
+            .replacen("controlled = true\n", "", 1)
+            .replace("{ domain = 6, enabled = true, bias = 10 }, ", "");
         source.push_str(
             r#"
 [[local_transport.walking.positions]]
@@ -123,7 +146,7 @@ fn workshop_assembly_can_be_chosen_without_taking_custody() {
                 let run = host.advance_continuous(1, &[]).unwrap();
                 assert_eq!(run.failure, None);
                 assert!(run.events.iter().any(|event| matches!(event,
-                    game_economy::core_interval::CoreRunEvent::MechanicalAssemblies(rows)
+                    CoreRunEvent::MechanicalAssemblies(rows)
                         if rows.iter().any(|row| row.actor == 1 && row.accepted)
                 )));
                 {
@@ -164,25 +187,7 @@ fn a_reachable_shared_machine_uses_its_real_parts_and_arbitrates_simultaneous_tr
             .unwrap()
             .install(|| {
                 let mut host = scene();
-                let apparatus = MechanicalApparatus {
-                    id: 7,
-                    parts: Arc::new(vec![
-                        Part {
-                            id: 1001,
-                            component: 1,
-                            parent: None,
-                            share_per_mille: 1000,
-                            broken: false,
-                        },
-                        Part {
-                            id: 1002,
-                            component: 2,
-                            parent: Some(1001),
-                            share_per_mille: 1000,
-                            broken: false,
-                        },
-                    ]),
-                };
+                let apparatus = workshop_machine();
                 let trial = |actor| MechanicalExperiment {
                     actor,
                     apparatus: 7,
@@ -278,4 +283,117 @@ fn a_reachable_shared_machine_uses_its_real_parts_and_arbitrates_simultaneous_tr
             })
     };
     assert_eq!(run(1), run(6));
+}
+
+#[test]
+fn someone_can_choose_to_recover_workshop_parts_after_witnessing_a_break() {
+    let run = |workers, value| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut host = scene();
+                let mut builder = Player::new(&mut host, 1).unwrap();
+                assert!(builder.assemble(workshop_machine()).unwrap());
+                builder.walk(LocalEndpoint::Store { id: 9 }).unwrap();
+                assert_eq!(host.advance_continuous(120, &[]).unwrap().failure, None);
+                let mut builder = Player::new(&mut host, 1).unwrap();
+                assert!(builder.move_apparatus(7, 9, true).unwrap());
+                assert!(Player::new(&mut host, 2).unwrap().disassemble(7).is_err());
+                let mut snapshot = host.snapshot();
+                let mechanics = snapshot.mechanics.as_mut().unwrap();
+                mechanics.capabilities[0].max_force = 1_001;
+                mechanics.memories[0].design = Some(MechanicalDesignPreferences {
+                    inputs: vec![],
+                    extra_part_value: 0,
+                    copy_value: None,
+                    chain_value: None,
+                    witnessed_copy_value: None,
+                    disassemble_broken_value: Some(value),
+                });
+                let mut host = CoreHost::resume(snapshot).unwrap();
+                let trial = MechanicalExperiment {
+                    actor: 1,
+                    apparatus: 7,
+                    output_part: 1002,
+                    input_force: 1_001,
+                    input_distance: 100,
+                    load_force: 10,
+                };
+                assert_eq!(
+                    Player::new(&mut host, 1)
+                        .unwrap()
+                        .experiment(trial)
+                        .unwrap()
+                        .broken_parts,
+                    [1001]
+                );
+                Player::new(&mut host, 2)
+                    .unwrap()
+                    .walk(LocalEndpoint::Store { id: 9 })
+                    .unwrap();
+                let mut state = host.snapshot();
+                state.core.people[0].controlled = false;
+                let mut host = CoreHost::resume(state).unwrap();
+                let run = host.advance_continuous(900_001, &[]).unwrap();
+                assert_eq!(run.failure, None);
+                let disassembly = run.events.into_iter().find_map(|event| match event {
+                    CoreRunEvent::MechanicalDisassemblies(rows) => Some(rows),
+                    _ => None,
+                });
+                if value < 0 {
+                    assert!(disassembly.is_none());
+                    assert!(
+                        host.snapshot()
+                            .mechanics
+                            .unwrap()
+                            .world
+                            .retired_apparatus
+                            .is_empty()
+                    );
+                    return host.snapshot();
+                }
+                let receipts = disassembly.unwrap();
+                assert_eq!(receipts[0].actor, 1);
+                assert_eq!(receipts[0].reusable_parts, [1002]);
+                assert_eq!(receipts[0].broken_parts, [1001]);
+                let saved = serde_json::to_vec(&host.snapshot()).unwrap();
+                let mut host = CoreHost::resume(serde_json::from_slice(&saved).unwrap()).unwrap();
+                let mut visitor = Player::new(&mut host, 2).unwrap();
+                assert!(
+                    visitor
+                        .view()
+                        .unwrap()
+                        .shared_apparatus
+                        .iter()
+                        .all(|row| row.apparatus.id != 7)
+                );
+                assert!(
+                    visitor
+                        .experiment(MechanicalExperiment { actor: 2, ..trial })
+                        .is_err()
+                );
+                let detached = visitor.disassemble(8).unwrap();
+                assert_eq!(detached.reusable_parts, [1003]);
+                let mut damaged = workshop_machine();
+                damaged.id = 15;
+                assert!(!visitor.assemble(damaged).unwrap());
+                let mut renewed = workshop_machine();
+                renewed.id = 16;
+                let parts = Arc::make_mut(&mut renewed.parts);
+                parts[0].id = 1002;
+                parts[0].component = 2;
+                parts[1].id = 1003;
+                parts[1].parent = Some(1002);
+                assert!(visitor.assemble(renewed).unwrap());
+                let end = host.snapshot();
+                let mechanics = end.mechanics.as_ref().unwrap();
+                assert_eq!(mechanics.memories[0].observations[0].apparatus, 7);
+                assert!(mechanics.world.retired_apparatus[0].parts[0].broken);
+                end
+            })
+    };
+    run(1, -100);
+    assert_eq!(run(1, 100), run(6, 100));
 }

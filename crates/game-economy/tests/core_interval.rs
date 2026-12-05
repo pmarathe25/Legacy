@@ -1223,6 +1223,7 @@ fn mechanical_experiments_require_real_carried_parts_and_survive_reload() {
                     load_policies: vec![],
                     watch_policies: vec![],
                     world: MechanicsSnapshot {
+                        retired_apparatus: vec![],
                         catalog: Catalog {
                             components: vec![
                                 Component {
@@ -1425,6 +1426,7 @@ fn independent_physical_mechanics_benchmark() {
             vec![]
         },
         world: MechanicsSnapshot {
+            retired_apparatus: vec![],
             catalog: Catalog {
                 components: vec![Component {
                     id: 1,

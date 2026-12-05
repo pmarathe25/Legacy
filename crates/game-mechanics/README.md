@@ -16,7 +16,12 @@ available actor can reach each correctly typed identified part in the same
 container before it commits. Parts can stay in a workshop throughout assembly.
 An opted-in person at the workshop can compare generated designs with other
 activities and idleness. The host retains the exact selected parts and
-revalidates before assembly. Assembly currently has no duration or disassembly.
+revalidates before assembly. Assembly itself is instantaneous.
+
+People can choose to disassemble a reachable machine. The parts remain where
+they are. Sound parts can be used in a different machine, and broken parts
+remain physical material. Old trial results and design copies can refer to the
+archived machine while its old assembly is unavailable for new trials.
 
 The ignored `assembly_scaling` benchmark stages and commits 100,000 proposals.
 Median times at one, two, four and six workers were 86.1, 59.3, 44.9 and

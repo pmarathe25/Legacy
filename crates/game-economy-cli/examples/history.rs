@@ -174,6 +174,9 @@ fn observation(event: &CoreRunEvent, current_tick: &mut u64) -> Option<Value> {
         CoreRunEvent::MechanicalAssemblies(rows) if !rows.is_empty() => Some(json!({
             "kind": "mechanical_assemblies", "at_millis": rows[0].at_millis, "events": rows
         })),
+        CoreRunEvent::MechanicalDisassemblies(rows) if !rows.is_empty() => Some(json!({
+            "kind": "mechanical_disassemblies", "at_millis": rows[0].at_millis, "events": rows
+        })),
         CoreRunEvent::MechanicalLoads(rows) if !rows.is_empty() => Some(json!({"kind":"mechanical_loads","events":rows})),
         CoreRunEvent::MechanicalExperiments(rows) if !rows.is_empty() => Some(json!({"kind":"mechanical_experiments","events":rows})),
         CoreRunEvent::MechanicalConclusions(rows) if !rows.is_empty() => Some(json!({"kind":"mechanical_conclusions","events":rows})),

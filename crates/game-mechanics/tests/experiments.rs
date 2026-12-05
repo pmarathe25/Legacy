@@ -107,6 +107,80 @@ fn invalid_or_already_used_assembly_parts_do_not_mutate_world() {
 }
 
 #[test]
+fn disassembly_releases_sound_parts_while_preserving_damage_and_the_design() {
+    use game_mechanics::{Assembly, Disassembly, Replica};
+    let run = |workers| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut world = world(12);
+                let mut overload = request(1, 1, 2);
+                overload.input_force = 1_001;
+                let draft = world.prepare(1, 5, &[overload]).unwrap();
+                assert_eq!(world.commit(draft).unwrap()[0].broken_parts, [11]);
+                let mut requests: Vec<_> = (1..=10)
+                    .rev()
+                    .map(|id| Disassembly {
+                        actor: id,
+                        apparatus: id,
+                    })
+                    .collect();
+                requests.push(Disassembly {
+                    actor: 20,
+                    apparatus: 1,
+                });
+                let first = world.prepare_disassemblies(1, 17, 3, &requests).unwrap();
+                let stale = world.prepare_disassemblies(1, 17, 3, &requests).unwrap();
+                let receipts = world.commit_disassemblies(first).unwrap();
+                assert_eq!(receipts.iter().filter(|row| row.accepted).count(), 10);
+                assert_eq!(
+                    world
+                        .apparatus()
+                        .iter()
+                        .map(|row| row.id)
+                        .collect::<Vec<_>>(),
+                    [11, 12]
+                );
+                let released = receipts
+                    .iter()
+                    .find(|row| row.apparatus == 1 && row.accepted)
+                    .unwrap();
+                assert_eq!(released.reusable_parts, [12, 13]);
+                assert_eq!(released.broken_parts, [11]);
+                assert!(world.commit_disassemblies(stale).is_err());
+
+                let saved = serde_json::to_vec(&world.snapshot()).unwrap();
+                let mut world = World::compile(serde_json::from_slice(&saved).unwrap()).unwrap();
+                assert!(world.apparatus_by_id(1).is_none());
+                assert!(world.design_by_id(1).unwrap().parts[0].broken);
+                assert_eq!(world.part_owner(12), None);
+                assert!(world.tracks_part(12));
+                assert!(!world.can_attach_part(11));
+                let copy = |replacement| {
+                    let replica = Replica {
+                        source: 1,
+                        replacements: vec![131, replacement, 13],
+                    };
+                    Assembly {
+                        actor: 1,
+                        apparatus: replica.rebuild(world.design_by_id(1).unwrap(), 13).unwrap(),
+                        replica: Some(replica),
+                    }
+                };
+                let damaged = world.prepare_assemblies(2, 5, &[copy(11)]).unwrap();
+                assert!(!damaged.outcomes()[0].accepted);
+                let sound = world.prepare_assemblies(2, 5, &[copy(12)]).unwrap();
+                assert!(world.commit_assemblies(sound).unwrap()[0].accepted);
+                assert_eq!(world.part_owner(12), Some(13));
+                (world.snapshot(), receipts)
+            })
+    };
+    assert_eq!(run(1), run(6));
+}
+
+#[test]
 #[ignore = "manual assembly scaling benchmark"]
 fn assembly_scaling() {
     use game_mechanics::Assembly;
@@ -202,6 +276,7 @@ fn world(count: u64) -> World {
     World::compile(Snapshot {
         catalog: catalog(),
         apparatus: (1..=count).map(machine).collect(),
+        retired_apparatus: vec![],
         revision: 0,
         last_tick: None,
     })

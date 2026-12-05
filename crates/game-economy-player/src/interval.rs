@@ -2,8 +2,8 @@
 use game_economy::core_interval::{
     CoreHost, CoreMarkInscription, CoreMarkObservation, CorePlayerView, CorePromiseReply,
     CoreWorkInscription, CoreWorkObservation, EpisodeCue, MechanicalApparatus, MechanicalComparison,
-    MechanicalExperiment, MechanicalObservation, NearbyStore, PastimePractice, RecalledEpisode,
-    WoundTreatment,
+    MechanicalDisassemblyOutcome, MechanicalExperiment, MechanicalObservation, NearbyStore,
+    PastimePractice, RecalledEpisode, WoundTreatment,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -148,6 +148,11 @@ impl<'a> Player<'a> {
     pub fn assemble(&mut self, apparatus: MechanicalApparatus) -> Result<bool, String> {
         self.host
             .assemble_controlled_apparatus(self.person, apparatus)
+    }
+
+    pub fn disassemble(&mut self, apparatus: u64) -> Result<MechanicalDisassemblyOutcome, String> {
+        self.host
+            .disassemble_controlled_apparatus(self.person, apparatus)
     }
 
     pub fn mechanical_operations(

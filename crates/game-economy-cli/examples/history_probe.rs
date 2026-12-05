@@ -384,6 +384,10 @@ fn run_steps(
                         "mechanical_assemblies",
                         rows.iter().filter(|row| row.accepted).count(),
                     ),
+                    CoreRunEvent::MechanicalDisassemblies(rows) => (
+                        "mechanical_disassemblies",
+                        rows.iter().filter(|row| row.accepted).count(),
+                    ),
                     CoreRunEvent::MechanicalExperiments(rows) => ("experiments", rows.len()),
                     CoreRunEvent::Repairs { events, .. } => ("site_repairs", events.len()),
                     CoreRunEvent::Construction { events, .. } => ("construction", events.len()),

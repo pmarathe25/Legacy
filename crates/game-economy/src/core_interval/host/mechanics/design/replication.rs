@@ -37,7 +37,7 @@ pub(super) fn candidates(
             continue;
         }
         seen.push(source);
-        if let Some(model) = indexed(owner.world.apparatus(), source, |row| row.id)
+        if let Some(model) = owner.world.design_by_id(source)
             .filter(|model| model.parts.len() <= MAX_REPLICATION_PARTS)
             && let Some(replica) = copy_parts(owner, model, container, now, seed ^ actor, round)
         {
@@ -83,7 +83,7 @@ fn copy_parts(
             .iter()
             .filter(|lot| lot.good == good && lot.expires_at.is_none_or(|expires| expires > now))
             .filter_map(|lot| lot.item)
-            .filter(|item| !owner.owns_part(*item) && !replacements.contains(item))
+            .filter(|item| owner.world.can_attach_part(*item) && !replacements.contains(item))
             .min_by_key(|&item| (game_genetics::random(seed, item, round), item))?;
         replacements.push(item);
     }

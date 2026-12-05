@@ -499,7 +499,8 @@ impl CoreSchedule {
                         || intent.food_trip.is_some()
                         || intent.cultivation.is_some()
                         || (intent.key.domain != personal_choice::MECHANICAL_LOAD && intent.mechanical_load.is_some())
-                        || (intent.key.domain != personal_choice::MECHANICAL_DESIGN && intent.assembly.is_some())
+                        || (intent.key.domain != personal_choice::MECHANICAL_DESIGN
+                            && (intent.assembly.is_some() || intent.disassembly.is_some()))
                         || (intent.key.domain != personal_choice::MECHANICAL_WATCH && intent.watch.is_some())
                         || (intent.key.domain != personal_choice::PERSONAL_ATTACK && intent.strike.is_some())
                         || (intent.key.domain != personal_choice::CONFINEMENT && intent.barrier.is_some())
@@ -600,11 +601,16 @@ impl CoreSchedule {
                                     || (load.movement.item.is_some() && load.movement.quantity != 1)
                             }
                             (13, None, None, None) => {
-                                let Some(assembly) = &intent.assembly else { return true; };
                                 intent.health_value.is_some() || intent.tool_damage.is_some() || intent.meal_value.is_some()
                                     || intent.experiment_value.is_none() || intent.second_movement.is_some()
-                                    || assembly.actor != intent.actor || assembly.apparatus.id != intent.key.action
-                                    || assembly.apparatus.parts.is_empty()
+                                    || match (&intent.assembly, intent.disassembly) {
+                                        (Some(assembly), None) => assembly.actor != intent.actor
+                                            || assembly.apparatus.id != intent.key.action
+                                            || assembly.apparatus.parts.is_empty(),
+                                        (None, Some(disassembly)) => disassembly.actor != intent.actor
+                                            || disassembly.apparatus != intent.key.action,
+                                        _ => true,
+                                    }
                             }
                             (14, None, None, None) => {
                                 let Some(watch) = intent.watch else { return true; };
@@ -931,6 +937,7 @@ pub enum CoreRunEvent {
     MechanicalConclusions(Vec<MechanicalConclusion>),
     MechanicalLoads(Vec<MechanicalLoadResult>),
     MechanicalAssemblies(Vec<game_mechanics::AssemblyOutcome>),
+    MechanicalDisassemblies(Vec<game_mechanics::DisassemblyOutcome>),
     PersonalStrikes {
         events: Vec<game_personal_conflict::StrikeEvent>,
         harm: Vec<PersonalHarm>,
@@ -3357,31 +3364,44 @@ impl CoreHost {
                         busy.dedup();
                         let people = personal_choices.as_ref().expect("choice profile");
                         let (blocked_choice, mut choices) = attempt!('run, self.choice_blocked(&busy, people, &intents, personal_choice::MECHANICAL_DESIGN));
+                        let allowed = |intent: &&CoreChoiceIntent| {
+                            intent.key.domain == personal_choice::MECHANICAL_DESIGN
+                                && blocked_choice.binary_search(&intent.actor).is_err()
+                        };
                         let selected: Vec<_> = intents
                             .par_iter()
-                            .filter(|intent| {
-                                intent.key.domain == personal_choice::MECHANICAL_DESIGN
-                                    && blocked_choice.binary_search(&intent.actor).is_err()
-                            })
-                            .map(|intent| intent.assembly.clone().expect("validated assembly"))
+                            .filter(allowed)
+                            .filter_map(|intent| intent.assembly.clone())
+                            .collect();
+                        let dismantling: Vec<_> = intents
+                            .par_iter()
+                            .filter(allowed)
+                            .filter_map(|intent| intent.disassembly)
                             .collect();
                         let results = attempt!('run, self.assemble_mechanical_apparatus(&selected, &blocked_choice));
-                        choices.par_extend(results.par_iter().map(|row| CoreChoiceEvent {
+                        let disassembled = attempt!('run, self.disassemble_mechanical_apparatus(&dismantling, &blocked_choice));
+                        let receipts = results.par_iter().map(|row| (row.actor, row.accepted))
+                            .chain(disassembled.par_iter().map(|row| (row.actor, row.accepted)));
+                        choices.par_extend(receipts.map(|(actor, accepted)| CoreChoiceEvent {
                             tick: self.core.physical.tick(),
                             offset_millis: offset,
-                            actor: row.actor,
-                            key: personal_choice::selected_key(&intents, row.actor),
-                            outcome: if row.accepted {
+                            actor,
+                            key: personal_choice::selected_key(&intents, actor),
+                            outcome: if accepted {
                                 CoreChoiceOutcome::Accepted
                             } else {
                                 CoreChoiceOutcome::Denied
                             },
                         }));
                         meal_people.par_extend(selected.par_iter().map(|row| row.actor));
+                        meal_people.par_extend(dismantling.par_iter().map(|row| row.actor));
                         meal_people.par_sort_unstable();
                         meal_people.dedup();
                         if !results.is_empty() {
                             run.events.push(CoreRunEvent::MechanicalAssemblies(results));
+                        }
+                        if !disassembled.is_empty() {
+                            run.events.push(CoreRunEvent::MechanicalDisassemblies(disassembled));
                         }
                         if !choices.is_empty() {
                             choices.par_sort_unstable_by_key(|event| event.actor);

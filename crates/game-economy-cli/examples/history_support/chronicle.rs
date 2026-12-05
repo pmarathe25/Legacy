@@ -364,6 +364,7 @@ impl Chronicle {
                 | "mechanical_experiments"
                 | "mechanical_conclusions"
                 | "mechanical_assemblies"
+                | "mechanical_disassemblies"
                 | "mechanical_loads"
                 | "harvest_products"
                 | "elapsed_animal_feeding"
@@ -877,6 +878,9 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
         ("confinement", "released") => "releases from holds",
         ("mechanical_assemblies", _) if row["accepted"].as_bool() == Some(true) => {
             "mechanical apparatus assembled"
+        }
+        ("mechanical_disassemblies", _) if row["accepted"].as_bool() == Some(true) => {
+            "mechanical apparatus disassembled"
         }
         ("mechanical_loads", _) if row["outcome"].as_str() == Some("moved") => {
             "physical loads moved with an apparatus"

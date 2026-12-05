@@ -9990,6 +9990,7 @@ fn stale_saved_carrying_intention_is_reported_without_substituting_an_action() {
             written_form: None,
             watch: None,
             assembly: None,
+            disassembly: None,
             mechanical_load: None,
             cultivation: None,
             actor: 2,

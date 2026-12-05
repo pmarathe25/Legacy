@@ -2316,12 +2316,12 @@ impl CoreHost {
         let mechanical_updates = self
             .mechanics
             .as_ref()
-            .filter(|mechanics| updates.par_iter().any(|(id, _)| mechanics.owns_part(*id)))
+            .filter(|mechanics| updates.par_iter().any(|(id, _)| mechanics.tracks_part(*id)))
             .map(|mechanics| {
                 updates
                     .par_iter()
                     .filter(|(id, _)| {
-                        !mechanics.owns_part(*id)
+                        !mechanics.tracks_part(*id)
                             || self.tool_wear.as_ref().is_some_and(|tools| {
                                 tools
                                     .conditions

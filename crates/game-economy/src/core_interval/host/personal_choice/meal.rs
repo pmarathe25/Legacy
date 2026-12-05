@@ -34,6 +34,7 @@ impl CoreChoiceIntent {
             strike: None,
             watch: None,
             assembly: None,
+            disassembly: None,
             mechanical_load: None,
             cultivation: None,
             second_movement: None,

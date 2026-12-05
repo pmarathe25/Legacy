@@ -20,6 +20,7 @@ impl CoreChoiceIntent {
             strike: None,
             watch: None,
             assembly: None,
+            disassembly: None,
             cultivation: None,
             mechanical_load: None,
             movement: None,

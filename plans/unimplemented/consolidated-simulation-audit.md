@@ -14,6 +14,13 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- People can choose to disassemble a reachable apparatus. The whole design
+  and earlier observations survive save and resume. The sound components are
+  available for later assemblies, while broken components stay in custody
+  as material. A person can prefer recovering parts after seeing a break or
+  can leave the machine in place. Tests exercise both motives, a visitor
+  outside reach, reuse of exact items after reload, and competing requests.
+
 - Mechanical assembly tracks physical part ownership in the mechanics owner.
   Assembly prepares only its additions, and contention marks losing bids on
   the actors involved. Personal trials find machines through reachable items.

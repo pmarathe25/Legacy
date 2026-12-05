@@ -2,6 +2,7 @@
 use super::*;
 use game_economy_local_transport::{Endpoint, walking::Location};
 use game_lots::{Movement, Place, Transaction};
+use game_mechanics::{Disassembly, DisassemblyOutcome};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CoreSharedApparatus {
@@ -56,6 +57,138 @@ impl CoreHost {
             }
             _ => None,
         }
+    }
+
+    fn can_disassemble(&self, owner: &Runtime, request: Disassembly, now: u64) -> bool {
+        self.core
+            .person(request.actor)
+            .is_some_and(|person| person.health > 0 && person.region.is_some())
+            && self.held_at(request.actor).is_none()
+            && !self.has_tactical_engagement(request.actor)
+            && owner
+                .world
+                .apparatus_by_id(request.apparatus)
+                .is_some_and(|machine| {
+                    parts_present(
+                        self.mechanical_holder(request.actor, machine)
+                            .and_then(|place| self.core.physical.custody(place)),
+                        machine,
+                        &owner.materials,
+                        now,
+                    )
+                })
+    }
+
+    pub(in crate::core_interval::host) fn preview_mechanical_disassemblies(
+        &self,
+        people: &[u64],
+        occupied: &[u64],
+    ) -> Vec<(Disassembly, i64)> {
+        let Some(owner) = self.mechanics.as_ref() else {
+            return Vec::new();
+        };
+        let now = self.core.physical.lot_instant(self.core.physical.tick());
+        people
+            .par_iter()
+            .filter(|actor| occupied.binary_search(actor).is_err())
+            .flat_map_iter(|&actor| {
+                let mut options = Vec::new();
+                if let Some(person) = self.core.person(actor).filter(|row| !row.controlled)
+                    && let Some(memory) = indexed(&owner.memories, person.id, |row| row.person)
+                    && let Some(value) = memory
+                        .design
+                        .as_ref()
+                        .and_then(|plan| plan.disassemble_broken_value)
+                {
+                    let mut considered: Vec<_> = memory
+                        .observations
+                        .iter()
+                        .filter(|row| !row.broken_parts.is_empty())
+                        .map(|row| row.apparatus)
+                        .chain(
+                            memory
+                                .witnessed
+                                .iter()
+                                .filter(|row| row.outcome == game_mechanics::Outcome::Broken)
+                                .map(|row| row.apparatus),
+                        )
+                        .collect();
+                    considered.sort_unstable();
+                    considered.dedup();
+                    options.extend(considered.into_iter().filter_map(|apparatus| {
+                        let request = Disassembly { actor, apparatus };
+                        self.can_disassemble(owner, request, now)
+                            .then_some((request, value))
+                    }));
+                }
+                options
+            })
+            .collect()
+    }
+
+    /// Release parts in their current custody and preserve the remembered design.
+    pub fn disassemble_mechanical_apparatus(
+        &mut self,
+        requests: &[Disassembly],
+        occupied: &[u64],
+    ) -> Result<Vec<DisassemblyOutcome>, String> {
+        if occupied.par_windows(2).any(|pair| pair[0] >= pair[1]) {
+            return Err("invalid occupied people".into());
+        }
+        if requests.is_empty() {
+            return Ok(Vec::new());
+        }
+        let tick = self.core.physical.tick();
+        let offset = self.core.elapsed_millis().ok_or("no physical interval")?;
+        if offset >= self.core.physical.tick_millis()
+            || self.core.next_deadline(None)?.after_millis == 0
+        {
+            return Err("settle the current event before disassembling an apparatus".into());
+        }
+        let owner = self.mechanics.as_ref().ok_or("mechanics is disabled")?;
+        let busy = self.choice_busy(occupied);
+        let instant = self.core.physical.lot_instant(tick);
+        if requests.par_iter().any(|&request| {
+            busy.binary_search(&request.actor).is_ok()
+                || !self.can_disassemble(owner, request, instant)
+        }) {
+            return Err(
+                "disassembly requires an available actor and the whole apparatus within reach"
+                    .into(),
+            );
+        }
+        let draft = owner.world.prepare_disassemblies(
+            tick,
+            self.core.decision_time_key(),
+            self.core.seed,
+            requests,
+        )?;
+        let now = self.core.simulated_millis();
+        let owner = self.mechanics.as_mut().expect("mechanics checked");
+        let mut results = owner.world.commit_disassemblies(draft)?;
+        results
+            .par_iter_mut()
+            .for_each(|result| result.at_millis = Some(now));
+        Ok(results)
+    }
+
+    pub fn disassemble_controlled_apparatus(
+        &mut self,
+        person: u64,
+        apparatus: u64,
+    ) -> Result<DisassemblyOutcome, String> {
+        self.controlled_person(person)?;
+        let assisting = self.assisting_people();
+        self.disassemble_mechanical_apparatus(
+            &[Disassembly {
+                actor: person,
+                apparatus,
+            }],
+            &assisting,
+        )?
+        .into_iter()
+        .next()
+        .ok_or_else(|| "no disassembly receipt".into())
     }
 
     pub(in crate::core_interval::host) fn shared_apparatus(
