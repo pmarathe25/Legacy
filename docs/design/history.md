@@ -2,6 +2,11 @@
 
 The intended long-run use includes advancing a world for centuries, for example 300 simulated years, and examining how its people and living populations change. An exploratory runner now streams selected events and annual snapshots for a data-defined calendar, including a 300-year monthly scenario. It can inspect individuals, observed encounters, populations, and genetic samples; it does not yet provide a calibrated or complete civilization history. Do not infer a scenario’s calendar from a benchmark.
 
+Use an output name ending in `.ndjson.gz` to compress an archive. The runner
+finishes a gzip member at the end of each simulated year and writes annual
+checkpoints as ordinary JSON. `inspect_history` reads both formats and can
+report through a completed year while the run continues.
+
 ## Current limitations
 
 The interval host supports physical confinement, local walking, subjective mating, individual expeditions, tactical rounds, and corporeal campaigns. Scheduled captures, releases, demolition, salvage, trips, encounters, and succession have elapsed timestamps in history. Tactical reinforcements and structural damage can change active play. Coordinating expeditions across multiple travelers remains open. The history runner records selected events and annual snapshots, including mechanical experiments and identifiable cultivated seed cohorts. Political and organizational histories still require analysis of the evidence. Scenario settings for conception, care, climate, and resource renewal are exploratory.

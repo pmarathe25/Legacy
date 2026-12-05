@@ -5,6 +5,10 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufWriter, Write};
+
+#[path = "history_support/archive_output.rs"]
+mod archive_output;
+use archive_output::{Archive, checkpoint_path};
 use std::path::{Path, PathBuf};
 
 #[path = "history_support/practice_log.rs"]
@@ -12,7 +16,8 @@ mod practice_log;
 
 const YEAR_MILLIS: u64 = 365 * 24 * 60 * 60 * 1000;
 
-fn line<T: Serialize>(writer: &mut BufWriter<File>, value: &T) -> Result<(), String> {
+fn line<T: Serialize>(archive: &mut Archive, value: &T) -> Result<(), String> {
+    let writer = archive.stream();
     serde_json::to_writer(&mut *writer, value).map_err(|e| e.to_string())?;
     writer.write_all(b"\n").map_err(|e| e.to_string())?;
     writer.flush().map_err(|e| e.to_string())
@@ -263,7 +268,7 @@ fn run(
         .create_new(true)
         .open(output)
         .map_err(|e| e.to_string())?;
-    let mut writer = BufWriter::new(file);
+    let mut writer = Archive::new(file, output);
     let mut limitations = vec![
         "event times and autonomous decision cadence are defined by the enabled systems",
         "the archive covers modeled discoveries and an incomplete range of scientific, institutional, and selection behaviors",
@@ -301,6 +306,7 @@ fn run(
         &mut writer,
         &json!({"kind":"initial","year":start_year,"at_millis":start_time,"snapshot":initial}),
     )?;
+    writer.finish_member(true).map_err(|error| error.to_string())?;
     // The initial snapshot already contains any events restored from a save.
     // Subsequent events are archived with the year in which they occurred.
     host.take_opinion_events();
@@ -345,6 +351,7 @@ fn run(
                                 &mut writer,
                                 &json!({"kind":"failure","year":year,"message":error}),
                             )?;
+                            writer.finish_member(false).map_err(|error| error.to_string())?;
                             return Err(format!("year {year}: {error}"));
                         }
                     }
@@ -479,9 +486,10 @@ fn run(
                 &mut writer,
                 &json!({"kind":"year","year":year,"at_millis":end_time,"living_people":living,"living_animals":animal_count,"animal_ids_appeared":appeared,"animal_ids_no_longer_alive":inactive,"observations":[],"snapshot":snapshot}),
             )?;
+            writer.finish_member(true).map_err(|error| error.to_string())?;
             previous_animals = current_animals;
             if tick_millis <= YEAR_MILLIS / 8_760 || year % 50 == 0 || year == end_year {
-                let checkpoint = output.with_extension(format!("year-{year}.json"));
+                let checkpoint = checkpoint_path(output, year);
                 let file = OpenOptions::new()
                     .write(true)
                     .create_new(true)
@@ -503,7 +511,7 @@ fn run(
         &mut writer,
         &json!({"kind":"complete","years":years,"last_year":end_year}),
     )?;
-    Ok(())
+    writer.finish_member(false).map_err(|error| error.to_string())
 }
 
 fn main() -> Result<(), String> {
@@ -581,7 +589,15 @@ mod tests {
     fn records(path: &Path) -> Vec<Value> {
         let mut pending = Vec::new();
         let mut result = Vec::new();
-        for line in fs::read_to_string(path).unwrap().lines() {
+        let content = if path.extension().is_some_and(|part| part == "gz") {
+            use std::io::Read;
+            let mut decoded = String::new();
+            flate2::read::MultiGzDecoder::new(File::open(path).unwrap()).read_to_string(&mut decoded).unwrap();
+            decoded
+        } else {
+            fs::read_to_string(path).unwrap()
+        };
+        for line in content.lines() {
             let mut row: Value = serde_json::from_str(line).unwrap();
             if row["kind"] == "observation_batch" {
                 pending.append(row["observations"].as_array_mut().unwrap());
@@ -1103,7 +1119,7 @@ mod tests {
                 .as_nanos()
         );
         let one = std::env::temp_dir().join(format!("{token}-one.ndjson"));
-        let six = std::env::temp_dir().join(format!("{token}-six.ndjson"));
+        let six = std::env::temp_dir().join(format!("{token}-six.ndjson.gz"));
         let four = std::env::temp_dir().join(format!("{token}-four.ndjson"));
         let restart = std::env::temp_dir().join(format!("{token}-restart.ndjson"));
         for (path, years, workers) in [(&one, 3, 1), (&six, 3, 6), (&four, 4, 1)] {
@@ -1175,7 +1191,7 @@ mod tests {
         assert_eq!(restarted[2]["snapshot"], continued[5]["snapshot"]);
         for (path, year) in [(&one, 3), (&six, 3), (&four, 4), (&restart, 4)] {
             fs::remove_file(path).unwrap();
-            fs::remove_file(path.with_extension(format!("year-{year}.json"))).unwrap();
+            fs::remove_file(checkpoint_path(path, year)).unwrap();
         }
     }
 

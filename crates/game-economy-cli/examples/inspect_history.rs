@@ -2,7 +2,7 @@
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 #[path = "history_support/chronicle.rs"]
 mod chronicle;
@@ -405,7 +405,13 @@ impl ObservationSink<'_> {
 }
 
 fn inspect(path: &Path, focus: Focus, through_year: Option<u64>) -> Result<Value, String> {
-    let input = BufReader::new(File::open(path).map_err(|e| e.to_string())?);
+    let file = File::open(path).map_err(|e| e.to_string())?;
+    let input: Box<dyn Read> = if path.extension().is_some_and(|part| part.eq_ignore_ascii_case("gz")) {
+        Box::new(flate2::read::MultiGzDecoder::new(file))
+    } else {
+        Box::new(file)
+    };
+    let input = BufReader::with_capacity(64 * 1024, input);
     let mut metadata = Value::Null;
     let mut metadata_corrections = Vec::new();
     let mut complete = false;
@@ -1297,6 +1303,23 @@ mod tests {
                 .len(),
             2
         );
+        let compressed = path.with_extension("ndjson.gz");
+        let mut output = File::create(&compressed).unwrap();
+        for row in BufReader::new(File::open(&path).unwrap()).lines() {
+            let mut member = flate2::write::GzEncoder::new(&mut output, flate2::Compression::fast());
+            writeln!(member, "{}", row.unwrap()).unwrap();
+            member.finish().unwrap();
+        }
+        let mut decoded = inspect(&compressed, Focus::Summary, None).unwrap();
+        decoded["scope"]["source"] = summary["scope"]["source"].clone();
+        assert_eq!(decoded, summary);
+        output.write_all(&[0x1f, 0x8b, 8]).unwrap();
+        output.flush().unwrap();
+        let mut compressed_prefix = inspect(&compressed, Focus::Summary, Some(1)).unwrap();
+        compressed_prefix["scope"]["source"] = prefix["scope"]["source"].clone();
+        assert_eq!(compressed_prefix, prefix);
+        drop(output);
+        fs::remove_file(compressed).unwrap();
         fs::remove_file(path).unwrap();
     }
 }
