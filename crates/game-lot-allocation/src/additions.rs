@@ -12,26 +12,29 @@ pub fn add(
         return Ok(());
     }
     new.par_sort_unstable_by_key(|row| row.place);
-    let mut prior: Vec<_> = state
-        .containers
-        .par_iter()
-        .chain(additions.par_iter())
-        .map(|row| row.place)
-        .collect();
-    prior.par_sort_unstable();
+    let prior_len = state.containers.len() + additions.len();
     if new
         .par_windows(2)
         .any(|rows| rows[0].place == rows[1].place)
         || new.par_iter().any(|row| {
-            row.validate().is_err() || row.used != 0 || prior.binary_search(&row.place).is_ok()
+            row.validate().is_err()
+                || row.used != 0
+                || state
+                    .containers
+                    .binary_search_by_key(&row.place, |row| row.place)
+                    .is_ok()
+                || additions
+                    .binary_search_by_key(&row.place, |row| row.place)
+                    .is_ok()
         })
-        || changes.par_iter().any(|(index, _)| *index >= prior.len())
+        || changes.par_iter().any(|(index, _)| *index >= prior_len)
     {
         return Err("invalid or existing new custody".into());
     }
-    changes.par_iter_mut().for_each(|(index, _)| {
-        let place = prior[*index];
-        *index += new.partition_point(|row| row.place < place);
+    // Every change retains the place at its old index. New rows shift it
+    // only by the number of added places that precede it.
+    changes.par_iter_mut().for_each(|(index, changed)| {
+        *index += new.partition_point(|row| row.place < changed.place);
     });
     additions.extend(new);
     additions.par_sort_unstable_by_key(|row| row.place);

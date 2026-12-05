@@ -1267,23 +1267,19 @@ impl Store {
         if places.par_windows(2).any(|pair| pair[0] == pair[1]) {
             return Err("duplicate retired custody".into());
         }
-        let mut containers: Vec<_> = self
-            .state
-            .containers
-            .par_iter()
-            .chain(draft.additions.par_iter())
-            .collect();
-        if !draft.additions.is_empty() {
-            containers.par_sort_unstable_by_key(|row| row.place);
-        }
+        let base = &self.state.containers;
+        let additions = &draft.additions;
         let changes = draft.inner.changes.flat_mut();
-        if places.par_iter().any(|place| {
-            let Ok(index) = containers.binary_search_by_key(place, |row| row.place) else {
-                return true;
-            };
-            changes
-                .binary_search_by_key(&index, |row| row.0)
-                .map_or(containers[index].used != 0, |i| changes[i].1.used != 0)
+        if places.par_iter().any(|&place| {
+            let base_before = base.partition_point(|row| row.place < place);
+            let added_before = additions.partition_point(|row| row.place < place);
+            let holder = base.get(base_before).filter(|row| row.place == place)
+                .or_else(|| additions.get(added_before).filter(|row| row.place == place));
+            let index = base_before + added_before;
+            holder.is_none_or(|holder| {
+                changes.binary_search_by_key(&index, |row| row.0)
+                    .map_or(holder.used != 0, |i| changes[i].1.used != 0)
+            })
         }) {
             return Err("missing or nonempty retired custody".into());
         }
@@ -1307,10 +1303,11 @@ impl Store {
             .checked_add(1)
             .ok_or("lot revision overflow")?;
         if !additions.is_empty() {
+            let interleaved = self.state.containers.last().is_some_and(|row| row.place > additions[0].place);
             self.state.containers.append(&mut additions);
-            self.state
-                .containers
-                .par_sort_unstable_by_key(|row| row.place);
+            if interleaved {
+                self.state.containers.par_sort_unstable_by_key(|row| row.place);
+            }
         }
         match draft.changes {
             game_lot_planning::Changes::Empty => {}
@@ -1327,7 +1324,11 @@ impl Store {
                 runs.into_par_iter().flat_map_iter(|run| run).for_each(drop);
             }
         }
-        if !retire.is_empty() {
+        if let [place] = retire.as_slice() {
+            let index = self.state.containers.binary_search_by_key(place, |row| row.place)
+                .expect("retirement was validated");
+            self.state.containers.remove(index);
+        } else if !retire.is_empty() {
             self.state.containers = std::mem::take(&mut self.state.containers)
                 .into_par_iter()
                 .filter(|row| retire.binary_search(&row.place).is_err())
