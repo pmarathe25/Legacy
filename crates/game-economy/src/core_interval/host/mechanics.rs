@@ -257,6 +257,9 @@ pub struct MechanicalDesignPreferences {
     /// Interest in designs that route force through successive parts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chain_value: Option<i64>,
+    /// Interest in rebuilding a design from a personally witnessed trial.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub witnessed_copy_value: Option<i64>,
 }
 
 /// A person's retained experiments and interests in potential designs.
@@ -286,10 +289,24 @@ pub struct MechanicalMemory {
 }
 
 impl MechanicalMemory {
-    fn knows_design(&self, apparatus: u64) -> bool {
+    fn operated_design(&self, apparatus: u64) -> bool {
         self.observations.iter().any(|trial| {
             trial.apparatus == apparatus && trial.outcome != game_mechanics::Outcome::Contended
         })
+    }
+
+    fn witnessed_design(&self, apparatus: u64) -> bool {
+        self.witnessed.iter().any(|trial| trial.apparatus == apparatus)
+    }
+
+    fn knows_design(&self, apparatus: u64) -> bool {
+        self.operated_design(apparatus) || self.witnessed_design(apparatus)
+    }
+
+    fn replica_value(&self, apparatus: u64) -> Option<i64> {
+        let preferences = self.design.as_ref()?;
+        preferences.copy_value.filter(|_| self.operated_design(apparatus))
+            .max(preferences.witnessed_copy_value.filter(|_| self.witnessed_design(apparatus)))
     }
 }
 

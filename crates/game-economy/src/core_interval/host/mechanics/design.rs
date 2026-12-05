@@ -180,15 +180,18 @@ impl CoreHost {
                             }
                         }
                     }
-                    if let Some(memory) =
-                        indexed(&owner.memories, actor, |row| row.person).filter(|memory| {
-                            memory
-                                .design
-                                .as_ref()
-                                .is_some_and(|design| design.copy_value.is_some())
-                        })
+                    if let Some(memory) = indexed(&owner.memories, actor, |row| row.person)
+                        && let Some(preferences) = &memory.design
+                        && (preferences.copy_value.is_some()
+                            || preferences.witnessed_copy_value.is_some())
                     {
-                        designs.extend(replication::candidates(self, owner, memory, container));
+                        designs.extend(replication::candidates(
+                            self,
+                            owner,
+                            memory,
+                            preferences,
+                            container,
+                        ));
                     }
                     designs.retain(|design| {
                         owner.world.accepts_connections(&design.apparatus)
@@ -206,14 +209,15 @@ impl CoreHost {
     }
 
     pub(in crate::core_interval::host) fn mechanical_design_value(&self, design: &Assembly) -> i64 {
-        let Some(preferences) = self
+        let Some(memory) = self
             .mechanics
             .as_ref()
             .and_then(|owner| indexed(&owner.memories, design.actor, |row| row.person))
-            .and_then(|memory| memory.design.as_ref())
+            .filter(|memory| memory.design.is_some())
         else {
             return 1;
         };
+        let preferences = memory.design.as_ref().expect("design preferences checked");
         let input = design
             .apparatus
             .parts
@@ -238,10 +242,12 @@ impl CoreHost {
         1i64.saturating_add(input_value)
             .saturating_add(preferences.extra_part_value.saturating_mul(extra_parts))
             .saturating_add(chain_value)
-            .saturating_add(if design.replica.is_some() {
-                preferences.copy_value.unwrap_or(0)
-            } else {
-                0
-            })
+            .saturating_add(
+                design
+                    .replica
+                    .as_ref()
+                    .and_then(|replica| memory.replica_value(replica.source))
+                    .unwrap_or(0),
+            )
     }
 }

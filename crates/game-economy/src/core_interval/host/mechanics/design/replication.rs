@@ -7,20 +7,37 @@ pub(super) fn candidates(
     host: &CoreHost,
     owner: &Runtime,
     memory: &MechanicalMemory,
+    preferences: &MechanicalDesignPreferences,
     container: &game_lots::Container,
 ) -> Vec<Assembly> {
     let actor = memory.person;
     let round = host.core.decision_time_key();
     let now = host.core.physical.lot_instant(host.core.physical.tick());
     let seed = host.core.seed ^ 0x7265_706c_6963_6100;
+    let firsthand = preferences.copy_value.into_iter().flat_map(|value| {
+        memory.observations.iter().filter_map(move |trial| {
+            (trial.outcome != Outcome::Contended).then_some((value, trial.tick, trial.apparatus))
+        })
+    });
+    let demonstrations = preferences
+        .witnessed_copy_value
+        .into_iter()
+        .flat_map(|value| {
+            memory
+                .witnessed
+                .iter()
+                .map(move |trial| (value, trial.tick, trial.apparatus))
+        });
+    let mut models: Vec<_> = firsthand.chain(demonstrations).collect();
+    models.sort_unstable_by_key(|&evidence| std::cmp::Reverse(evidence));
     let mut seen = Vec::with_capacity(RECENT_DESIGNS);
     let mut proposals = Vec::new();
-    for trial in memory.observations.iter().rev() {
-        if trial.outcome == Outcome::Contended || seen.contains(&trial.apparatus) {
+    for (_, _, source) in models {
+        if seen.contains(&source) {
             continue;
         }
-        seen.push(trial.apparatus);
-        if let Some(model) = indexed(owner.world.apparatus(), trial.apparatus, |row| row.id)
+        seen.push(source);
+        if let Some(model) = indexed(owner.world.apparatus(), source, |row| row.id)
             .filter(|model| model.parts.len() <= MAX_REPLICATION_PARTS)
             && let Some(replica) = copy_parts(owner, model, container, now, seed ^ actor, round)
         {
