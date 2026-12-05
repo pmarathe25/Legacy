@@ -2,6 +2,16 @@
 use super::*;
 mod discovery;
 
+pub(super) const LEAVE_CREW: u32 = 42;
+pub(super) const KEEP_HELPING: u32 = 43;
+
+fn reviews_assistance(person: &game_personal_choice::Person) -> bool {
+    person
+        .preferences
+        .iter()
+        .any(|row| matches!(row.domain, LEAVE_CREW | KEEP_HELPING))
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct CoreCrewStart {
     pub helper: u64,
@@ -21,12 +31,21 @@ pub(super) enum CrewScope<'a> {
 
 type FatalAssistanceStage = (Vec<(u64, u64)>, Option<CoreSharedWork>);
 
+#[derive(Clone, Copy)]
+struct EffortChange {
+    helper: u64,
+    rate: u64,
+    interrupted: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CoreAssistSession {
     pub event: game_economy_work::shared::Event,
     pub elapsed_millis: u64,
     pub base_rate: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub began_at_millis: Option<u128>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -95,9 +114,21 @@ impl CoreSharedWork {
             })
             || self.sessions.par_iter().any(|session| {
                 let event = &session.event;
+                let valid_time = session.began_at_millis.map_or_else(
+                    || {
+                        event.tick == core.physical.tick()
+                            && session.elapsed_millis <= interval.elapsed_millis
+                    },
+                    |began| {
+                        event.tick <= core.physical.tick()
+                            && core
+                                .simulated_millis()
+                                .checked_sub(began)
+                                .is_some_and(|elapsed| u128::from(session.elapsed_millis) <= elapsed)
+                    },
+                );
                 session.base_rate == 0
-                    || session.elapsed_millis > interval.elapsed_millis
-                    || event.tick != core.physical.tick()
+                    || !valid_time
                     || event.progress == 0
                     || event.progress != event.offered
                     || event.person == event.lead
@@ -452,6 +483,11 @@ impl CoreHost {
                 u64::try_from(sum).map_err(|_| "shared work rate overflow")?;
                 Ok(())
             })?;
+        let profiles = self
+            .schedule
+            .as_ref()
+            .and_then(|schedule| schedule.personal_choices.as_deref());
+        let now = self.core.simulated_millis();
         let sessions: Vec<_> = events
             .par_iter()
             .map(|event| {
@@ -472,6 +508,14 @@ impl CoreHost {
                     event: event.clone(),
                     elapsed_millis: 0,
                     base_rate,
+                    began_at_millis: profiles
+                        .is_some_and(|people| {
+                            people
+                                .binary_search_by_key(&event.person, |row| row.id)
+                                .ok()
+                                .is_some_and(|i| reviews_assistance(&people[i]))
+                        })
+                        .then_some(now),
                 }
             })
             .collect();
@@ -493,21 +537,26 @@ impl CoreHost {
 }
 
 impl CoreSharedWork {
-    fn finish(&mut self, jobs: Option<&[u64]>, completed: &[u64], quantum: u64) {
-        let selected = |session: &CoreAssistSession| {
-            jobs.is_none_or(|ids| ids.binary_search(&session.event.job).is_ok())
-        };
+    fn finish(
+        &mut self,
+        selected: impl Fn(&CoreAssistSession) -> bool + Sync,
+        completed: &[u64],
+        interrupted: bool,
+        tick: u64,
+        period: u64,
+    ) {
         let mut records: Vec<_> = self
             .sessions
             .par_iter()
             .filter(|session| selected(session) && session.elapsed_millis > 0)
             .map(|session| {
                 let mut event = session.event.clone();
+                event.tick = tick;
                 event.progress = ((u128::from(event.progress) * u128::from(session.elapsed_millis))
-                    / u128::from(quantum))
+                    / u128::from(period))
                 .min(u128::from(u64::MAX)) as u64;
                 event.finished = completed.binary_search(&event.job).is_ok();
-                event.interrupted = jobs.is_some() && !event.finished;
+                event.interrupted = interrupted && !event.finished;
                 CoreAssistRecord {
                     event,
                     elapsed_millis: session.elapsed_millis,
@@ -627,6 +676,7 @@ impl CoreHost {
                 let session = &next.sessions[index];
                 if session.elapsed_millis > 0 {
                     let mut event = session.event.clone();
+                    event.tick = self.core.physical.tick();
                     event.progress = ((u128::from(event.offered)
                         * u128::from(session.elapsed_millis))
                         / u128::from(period))
@@ -663,19 +713,32 @@ impl CoreHost {
     /// End only the named helpers' current contributions, preserving other helpers.
     /// The sorted list represents personal decisions, not a lead's instruction.
     pub fn withdraw_shared_helpers(&mut self, people: &[u64]) -> Result<(), String> {
-        if people.par_windows(2).any(|pair| pair[0] >= pair[1]) {
+        let changes: Vec<_> = people
+            .par_iter()
+            .map(|&helper| EffortChange { helper, rate: 0, interrupted: true })
+            .collect();
+        self.change_helper_effort(&changes)
+    }
+
+    /// Commit changed contribution rates and close the old effort segments together.
+    fn change_helper_effort(&mut self, changes: &[EffortChange]) -> Result<(), String> {
+        if changes.par_windows(2).any(|pair| pair[0].helper >= pair[1].helper) {
             return Err("invalid withdrawing people".into());
         }
-        if people.is_empty() {
+        if changes.is_empty() {
             return Ok(());
         }
         let owner = self.shared_work.as_ref().ok_or("shared work is disabled")?;
-        let mut selected: Vec<_> = owner
+        let change_for = |person| {
+            changes.binary_search_by_key(&person, |row| row.helper)
+                .ok().map(|i| changes[i])
+        };
+        let selected: Vec<_> = owner
             .sessions
             .par_iter()
-            .filter(|session| people.binary_search(&session.event.person).is_ok())
+            .filter_map(|session| change_for(session.event.person).map(|change| (session, change)))
             .collect();
-        if selected.len() != people.len() {
+        if selected.len() != changes.len() {
             return Err("person is not assisting".into());
         }
         let offset = self.core.elapsed_millis().ok_or("no physical interval")?;
@@ -684,19 +747,16 @@ impl CoreHost {
         {
             return Err("publish pending interval events before withdrawing".into());
         }
-        selected.par_sort_unstable_by_key(|session| (session.event.job, session.event.person));
-        let removed: Vec<(u64, u64)> = selected
-            .par_chunk_by(|a, b| a.event.job == b.event.job)
+        let adjustments: Vec<(u64, i128)> = selected
+            .par_chunk_by(|a, b| a.0.event.job == b.0.event.job)
             .map(|group| {
-                let sum: u128 = group
+                let difference = group
                     .par_iter()
-                    .map(|session| u128::from(session.event.progress))
+                    .map(|(session, change)| i128::from(change.rate) - i128::from(session.event.progress))
                     .sum();
-                u64::try_from(sum)
-                    .map(|sum| (group[0].event.job, sum))
-                    .map_err(|_| "shared work rate overflow".to_owned())
+                (group[0].0.event.job, difference)
             })
-            .collect::<Result<_, _>>()?;
+            .collect();
         let mut rates = self
             .core
             .physical
@@ -704,53 +764,54 @@ impl CoreHost {
             .ok_or("no physical interval")?
             .rates
             .clone();
-        removed
+        let replacements: Vec<_> = adjustments
             .par_iter()
-            .try_for_each(|&(job, amount)| -> Result<(), String> {
+            .map(|&(job, difference)| {
                 let index = rates
                     .binary_search_by_key(&job, |row| row.0)
                     .map_err(|_| "missing shared rate")?;
-                rates[index]
-                    .1
-                    .checked_sub(amount)
+                u64::try_from(i128::from(rates[index].1) + difference)
+                    .ok()
                     .filter(|rate| *rate > 0)
-                    .ok_or("invalid shared rate")?;
-                Ok(())
-            })?;
+                    .map(|rate| (job, rate))
+                    .ok_or("invalid shared rate")
+            })
+            .collect::<Result<_, _>>()?;
         rates.par_iter_mut().for_each(|row| {
-            if let Ok(index) = removed.binary_search_by_key(&row.0, |entry| entry.0) {
-                row.1 -= removed[index].1;
+            if let Ok(index) = replacements.binary_search_by_key(&row.0, |entry| entry.0) {
+                row.1 = replacements[index].1;
             }
         });
-        let quantum = self.core.physical.work_rate_period_millis();
-        let mut records: Vec<_> = selected
-            .par_iter()
-            .filter(|session| session.elapsed_millis > 0)
-            .map(|session| {
-                let mut event = session.event.clone();
-                event.progress = ((u128::from(event.offered) * u128::from(session.elapsed_millis))
-                    / u128::from(quantum))
+        let tick = self.core.physical.tick();
+        let period = u128::from(self.core.physical.work_rate_period_millis());
+        let records: Vec<_> = selected.par_iter().filter_map(|(session, change)| {
+            if session.elapsed_millis == 0 {
+                return None;
+            }
+            let mut event = session.event.clone();
+            event.tick = tick;
+            event.progress = (u128::from(event.offered) * u128::from(session.elapsed_millis) / period)
                 .min(u128::from(u64::MAX)) as u64;
-                event.interrupted = true;
-                CoreAssistRecord {
-                    event,
-                    elapsed_millis: session.elapsed_millis,
-                }
-            })
-            .collect();
-        records.par_sort_unstable_by_key(|record| (record.event.job, record.event.person));
+            event.interrupted = change.interrupted;
+            Some(CoreAssistRecord { event, elapsed_millis: session.elapsed_millis })
+        }).collect();
         self.core.physical.replace_interval_rates(&rates)?;
         let owner = self.shared_work.as_mut().expect("shared work checked");
-        owner
-            .owner
-            .events
-            .par_extend(records.par_iter().map(|record| record.event.clone()));
+        owner.owner.events.par_extend(records.par_iter().map(|row| row.event.clone()));
         owner.records.par_extend(records);
-        owner.sessions = owner
-            .sessions
-            .par_iter()
-            .filter(|session| people.binary_search(&session.event.person).is_err())
-            .cloned()
+        owner.sessions = std::mem::take(&mut owner.sessions)
+            .into_par_iter()
+            .filter_map(|mut session| {
+                if let Some(change) = change_for(session.event.person) {
+                    if change.rate == 0 {
+                        return None;
+                    }
+                    session.elapsed_millis = 0;
+                    session.event.offered = change.rate;
+                    session.event.progress = change.rate;
+                }
+                Some(session)
+            })
             .collect();
         self.work_checked_revision = None;
         Ok(())
@@ -804,6 +865,86 @@ impl CoreHost {
                 .for_each(|(session, duration)| session.elapsed_millis += duration);
         }
     }
+
+    /// Review only current commitments. Legacy one-round offers expire here.
+    pub(super) fn review_shared_helpers(
+        &mut self,
+        people: Option<&[game_personal_choice::Person]>,
+        blocked: &[u64],
+    ) -> Result<Vec<CoreChoiceEvent>, String> {
+        use game_personal_choice::{Key, score};
+        let Some(owner) = &self.shared_work else {
+            return Ok(Vec::new());
+        };
+        let Some(people) = people.filter(|_| {
+            owner
+                .sessions
+                .par_iter()
+                .any(|row| row.began_at_millis.is_some())
+        }) else {
+            self.release_shared_helpers()?;
+            return Ok(Vec::new());
+        };
+        let opinions = self.opinions.as_ref().map(game_opinions::Opinions::index);
+        let tick = self.core.physical.tick();
+        let offset_millis = self.core.elapsed_millis().ok_or("no physical interval")?;
+        let mut choices: Vec<_> = owner
+            .sessions
+            .par_iter()
+            .filter_map(|session| {
+                session.began_at_millis?;
+                let event = &session.event;
+                let person = self.core.person(event.person)?;
+                if person.controlled
+                    || person.health == 0
+                    || blocked.binary_search(&person.id).is_ok()
+                {
+                    return None;
+                }
+                let index = people.binary_search_by_key(&event.person, |row| row.id).ok()?;
+                let profile = &people[index];
+                let leave = Key { domain: LEAVE_CREW, action: event.job };
+                let leave_value = score(profile, leave, i64::from(person.hunger))?;
+                let keep = Key { domain: KEEP_HELPING, action: event.job };
+                let affinity = opinions
+                    .as_ref()
+                    .map_or(0, |index| index.affinity(event.person, event.lead));
+                let stay_value = score(profile, keep, i64::from(affinity)).unwrap_or(i128::MIN);
+                let idle_value = i128::from(profile.idle);
+                (leave_value > stay_value
+                    && (leave_value > idle_value || (leave_value == idle_value && profile.act_on_tie)))
+                    .then_some(CoreChoiceEvent {
+                        tick,
+                        offset_millis,
+                        actor: event.person,
+                        key: Some(leave),
+                        outcome: CoreChoiceOutcome::Stopped,
+                    })
+            })
+            .collect();
+        choices.par_sort_unstable_by_key(|event| event.actor);
+        let skills = self.skills.as_ref().map(|owner| owner.owner.index());
+        let mut changes: Vec<_> = owner
+            .sessions
+            .par_iter()
+            .filter_map(|session| {
+                let helper = session.event.person;
+                let leaves = choices.binary_search_by_key(&helper, |event| event.actor).is_ok();
+                let rate = if leaves || session.began_at_millis.is_none() {
+                    0
+                } else {
+                    skills.as_ref().map_or(1, |skills| skills.rate(helper, session.event.recipe))
+                };
+                (rate != session.event.offered).then_some(EffortChange {
+                    helper, rate, interrupted: leaves,
+                })
+            })
+            .collect();
+        changes.par_sort_unstable_by_key(|row| row.helper);
+        self.change_helper_effort(&changes)?;
+        Ok(choices)
+    }
+
     /// End assignments at a decision while preserving the leads' original rates.
     pub fn release_shared_helpers(&mut self) -> Result<(), String> {
         let Some(owner) = self
@@ -841,8 +982,10 @@ impl CoreHost {
         completed.par_sort_unstable();
         let mut next = owner.clone();
         next.finish(
-            None,
+            |_| true,
             &completed,
+            false,
+            self.core.physical.tick(),
             self.core.physical.work_rate_period_millis(),
         );
         self.core.physical.replace_interval_rates(&rates)?;
@@ -853,8 +996,10 @@ impl CoreHost {
     pub(super) fn finished_shared_jobs(&mut self, jobs: &[u64], finished: &[u64]) {
         if let Some(owner) = &mut self.shared_work {
             owner.finish(
-                Some(jobs),
+                |session| jobs.binary_search(&session.event.job).is_ok(),
                 finished,
+                true,
+                self.core.physical.tick(),
                 self.core.physical.work_rate_period_millis(),
             );
         }
@@ -863,6 +1008,7 @@ impl CoreHost {
         &self,
         finished: &[u64],
         interrupted: &[u64],
+        carry: Option<(&[Person], &[u64])>,
     ) -> Option<CoreSharedWork> {
         let owner = self.shared_work.as_ref()?;
         if owner.sessions.is_empty() && owner.owner.events.is_empty() && owner.records.is_empty() {
@@ -883,7 +1029,34 @@ impl CoreHost {
             .filter(|record| record.event.tick == tick)
             .cloned()
             .collect();
-        next.finish(None, finished, self.core.physical.work_rate_period_millis());
+        let keep = |session: &CoreAssistSession| {
+            let event = &session.event;
+            session.began_at_millis.is_some()
+                && finished.binary_search(&event.job).is_err()
+                && interrupted.binary_search(&event.job).is_err()
+                && carry.is_some_and(|(people, blocked)| {
+                    let work = self.core.physical.work();
+                    let Ok(job) = work.binary_search_by_key(&event.job, |row| row.job.id) else {
+                        return false;
+                    };
+                    let region = Some(work[job].job.region);
+                    let available = |id| {
+                        blocked.binary_search(&id).is_err()
+                            && people
+                                .binary_search_by_key(&id, |row| row.id)
+                                .ok()
+                                .is_some_and(|i| people[i].health > 0 && people[i].region == region)
+                    };
+                    available(event.person) && available(event.lead)
+                })
+        };
+        next.finish(
+            |session| !keep(session),
+            finished,
+            false,
+            tick,
+            self.core.physical.work_rate_period_millis(),
+        );
         next.owner
             .events
             .par_iter_mut()
@@ -892,6 +1065,25 @@ impl CoreHost {
             record.event.interrupted |= interrupted.binary_search(&record.event.job).is_ok()
         });
         Some(next)
+    }
+
+    pub(super) fn apply_carried_helper_rates(&self, rates: &mut [(u64, u64)]) {
+        let Some(owner) = self.shared_work.as_ref().filter(|row| !row.sessions.is_empty()) else {
+            return;
+        };
+        let contributions: Vec<_> = owner
+            .sessions
+            .par_chunk_by(|a, b| a.event.job == b.event.job)
+            .map(|group| {
+                let total = group.par_iter().map(|row| row.event.progress).sum::<u64>();
+                (group[0].event.job, total)
+            })
+            .collect();
+        rates.par_iter_mut().for_each(|row| {
+            if let Ok(i) = contributions.binary_search_by_key(&row.0, |entry| entry.0) {
+                row.1 += contributions[i].1;
+            }
+        });
     }
     pub(super) fn base_shared_rates(&self, rates: &mut [(u64, u64)]) {
         if let Some(owner) = &self.shared_work {

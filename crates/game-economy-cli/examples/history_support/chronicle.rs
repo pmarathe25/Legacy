@@ -588,6 +588,7 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
             (39, "accepted") => "voluntary work breaks",
             (40, "accepted") => "voluntary returns to work",
             (41, "stopped") => "jobs voluntarily left",
+            (42, "stopped") => "crew commitments voluntarily ended",
             _ => return None,
         };
         return Some(Receipt { label, actor: row["actor"].as_u64(), other: None });

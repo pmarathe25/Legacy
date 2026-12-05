@@ -1765,7 +1765,11 @@ impl CoreHost {
                         if !review.meals.is_empty() {
                             run.events.push(CoreRunEvent::Meals(review.meals));
                         }
-                        attempt!('run, self.release_shared_helpers());
+                        let helper_choices = attempt!('run, self.review_shared_helpers(
+                            personal_choices.as_deref().map(Vec::as_slice), &rest_blocked
+                        ));
+                        let left_crew: Vec<_> = helper_choices.par_iter().map(|event| event.actor).collect();
+                        self.record_personal_choices(&mut run, helper_choices);
                         let deferred_meals: Vec<_> = personal_choices
                             .as_ref()
                             .map_or_else(Vec::new, |people| {
@@ -1783,10 +1787,12 @@ impl CoreHost {
                             });
                         let occupied = (!rest_choices.is_empty()
                             || !review.actors.is_empty()
+                            || !left_crew.is_empty()
                             || !deferred_meals.is_empty())
                         .then(|| {
                             let mut occupied = rest_blocked;
                             occupied.extend(review.actors.iter().copied());
+                            occupied.extend(left_crew.iter().copied());
                             occupied.extend(deferred_meals.iter().copied());
                             occupied.par_sort_unstable();
                             occupied.dedup();
@@ -1795,6 +1801,7 @@ impl CoreHost {
                         let meals = attempt!('run, self.eat_autonomously(occupied.as_deref().unwrap_or(external_blocked)));
                         let mut people = review.actors;
                         people.extend(rest_choices);
+                        people.extend(left_crew);
                         people.extend(meals.iter().map(|meal| meal.person));
                         people.par_sort_unstable();
                         people.dedup();
@@ -4743,7 +4750,7 @@ impl CoreHost {
                         .map(|_| (id, rate))
                 })
                 .collect();
-            let rates: Vec<_> = schedule
+            let mut rates: Vec<_> = schedule
                 .carried_rates
                 .par_iter()
                 .copied()
@@ -4774,6 +4781,7 @@ impl CoreHost {
                         })
                 })
                 .collect();
+            self.apply_carried_helper_rates(&mut rates);
             let next = CoreInterval::begin(self.core.snapshot(), &rates).and_then(|core| {
                 schedule.validate(&core)?;
                 Ok(core)

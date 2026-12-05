@@ -439,19 +439,15 @@ impl CoreHost {
         }
         let rest = self.blocked_with_rest(blocked);
         let blocked = rest.as_deref().unwrap_or(blocked);
-        let mut shared: std::collections::HashSet<u64> = self
-            .shared_work
-            .as_ref()
+        let legacy_crews: std::collections::HashSet<_> = self.shared_work.as_ref()
             .map_or_else(std::collections::HashSet::new, |owner| {
-                owner.sessions.par_iter().map(|row| row.event.job).collect()
+                owner.sessions.par_iter().filter(|row| row.began_at_millis.is_none())
+                    .map(|row| row.event.job).collect()
             });
-        if let Some(succession) = self
+        let succession = self
             .shared_work
             .as_ref()
-            .and_then(|owner| owner.owner.succession.as_ref())
-        {
-            shared.par_extend(succession.engagements.par_iter().map(|row| row.job));
-        }
+            .and_then(|owner| owner.owner.succession.as_ref());
         let mut jobs: Vec<_> = self
             .core
             .physical
@@ -460,7 +456,10 @@ impl CoreHost {
             .filter(|row| {
                 row.phase == game_lot_runtime::Phase::Working
                     && row.job.remaining > 0
-                    && !shared.contains(&row.job.id)
+                    && !legacy_crews.contains(&row.job.id)
+                    && succession.is_none_or(|owner| {
+                        owner.engagements.binary_search_by_key(&row.job.id, |entry| entry.job).is_err()
+                    })
                     && blocked.binary_search(&row.job.worker).is_err()
                     && self
                         .core

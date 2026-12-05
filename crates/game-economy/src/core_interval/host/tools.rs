@@ -50,7 +50,7 @@ impl CoreHost {
                 .map(|&(job, rate)| (job, rate, true)),
         );
         rates.par_sort_unstable_by_key(|row| row.0);
-        let attempts: Vec<_> = rates
+        let mut attempts: Vec<_> = rates
             .par_iter()
             .map(|(id, _, _)| {
                 self.core
@@ -64,6 +64,13 @@ impl CoreHost {
                     })
             })
             .collect();
+        if let Some(owner) = &self.shared_work
+            && self.work_capabilities.is_some()
+        {
+            attempts.par_extend(
+                owner.sessions.par_iter().map(|row| (row.event.person, row.event.recipe)),
+            );
+        }
         let capable = self.work_capability_checks(&attempts);
         let view = if self.tool_requirements.is_empty() {
             None
@@ -128,8 +135,10 @@ impl CoreHost {
             owner
                 .sessions
                 .par_iter()
-                .filter(|session| {
-                    choices
+                .enumerate()
+                .filter(|(index, session)| {
+                    capable.get(rates.len() + index) == Some(&false)
+                        || choices
                         .binary_search_by_key(&session.event.job, |row| row.0)
                         .ok()
                         .is_none_or(|i| choices[i].2)
@@ -163,7 +172,7 @@ impl CoreHost {
                                         })
                             })
                 })
-                .map(|session| session.event.person)
+                .map(|(_, session)| session.event.person)
                 .collect()
         });
         if !unavailable.is_empty() {

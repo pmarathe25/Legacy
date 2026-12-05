@@ -3718,7 +3718,8 @@ impl CoreHost {
             .copied()
             .collect();
         interrupted.par_sort_unstable();
-        let shared_work = self.stage_shared_boundary(&draft.events().finished, &interrupted);
+        let helpers = next_schedule.is_some().then_some((draft.people.people.as_slice(), external));
+        let shared_work = self.stage_shared_boundary(&draft.events().finished, &interrupted, helpers);
         let new_vacancy_deadline = self.shared_work.as_ref()
             .and_then(|work| work.owner.succession.as_ref())
             .filter(|_| !draft.events().suspended.is_empty())

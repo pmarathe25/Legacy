@@ -14,6 +14,18 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- Ongoing helpers can keep or leave a crew on their personal decision clock.
+  A physical settlement preserves their assignment and actual contribution.
+  A voluntary departure ends just that person's help. Real practice can change
+  the future rate without changing the recorded earlier effort. The tests
+  cover a continuing and a departing helper on the same job, a saved
+  assignment, and identical job progress under two settlement intervals.
+
+- Production rechecks scope authored policies, goal-derived policies, and
+  learned recipes to the people whose choices need validation. Focused tests
+  cover competing work and carrying, a goal that needs a physical workshop,
+  and exact saved intentions across worker counts.
+
 - An authored elapsed vacancy can retain an unfinished job at a workshop until
   its own deadline. Before expiry a person can choose to take it over. Otherwise
   the slot is released at the elapsed instant and reserved materials enter the
@@ -564,7 +576,7 @@ readiness.
 
 | Area | Behavior to review and intended direction |
 | --- | --- |
-| Scheduler and ongoing work | Reading, starting to help, watering, soil amendment, profiled gifts, and profiled meetings have personal-choice paths. Available local activities can take precedence over an offered meeting or gift according to each person's preferences. Ordinary jobs can be paused, resumed, left, or kept. Extend activity comparisons to other voluntary deliveries and longer activities. Prior commitments can be motives, and an interruption can have setup and material costs. |
+| Scheduler and ongoing work | Reading, starting to help, watering, soil amendment, profiled gifts, and profiled meetings have personal-choice paths. Available local activities can take precedence over an offered meeting or gift according to each person's preferences. Ordinary jobs can be paused, resumed, left, or kept. Ongoing helpers can keep or end their own contribution at an elapsed review. Extend activity comparisons to other voluntary deliveries and longer activities. Prior commitments can be motives, and an interruption can have setup and material costs. |
 | Rest and capability | Rest, resumption, negotiation, and promised delivery support personal choices, and elapsed fatigue and exhaustion are physical effects in the integrated path. Workers with personal continuation and meal preferences can eat carried food without losing a job or its reserved inputs. The optional work-capability owner checks actual strength in ordinary work and help. Authored residents and cohorts can carry different loads. Other activity gates and richer comparisons while occupied remain open. |
 | Meetings and pressure | Bounded contact candidates use personal, directed affinity, with optional refusal thresholds and a separate pressure response. Profiled characters rank an offered partner against idleness and coincident local opportunities using domain and partner preferences. Fear or felt obligation can change their ranking when responding to personal pressure. Broaden deliberate approaches and choices about departures. Preserve incidental contact, refusal, compliance under pressure, and physical coercion. |
 | Teaching and language | Personal choice profiles can independently decline or rank practice lessons during encounters. Extend this to competition with other activities, comprehension, and incidental learning. Preserve exact recipe knowledge separately. Keep phoneme mappings and written marks personal and revisable, with choices about whether to explain, adopt, or modify them. |

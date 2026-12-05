@@ -3,6 +3,159 @@ use game_production::Start;
 use std::path::Path;
 
 #[test]
+fn each_helper_can_keep_or_leave_a_crew_after_settlement() {
+    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let mut opening = game_economy_cli::core_scenario(
+        &content.join("scenarios/economy-crew-discovery.toml"),
+        &content,
+    )
+    .unwrap()
+    .snapshot();
+    opening.core.people[1].controlled = true;
+    opening.sites.as_mut().unwrap().facilities.requirements[0].slots = 3;
+    let shared = &mut opening.shared_work.as_mut().unwrap().owner;
+    shared.rules[0].max_helpers = 2;
+    shared.discovery[1].willing = true;
+    let people = std::sync::Arc::make_mut(
+        opening.schedule.as_mut().unwrap().personal_choices.as_mut().unwrap(),
+    );
+    for person in &mut people[2..] {
+        person.preferences.push(game_personal_choice::Preference {
+            domain: 42,
+            enabled: true,
+            bias: 10,
+            weight: 0,
+        });
+    }
+    people[3].preferences.push(game_personal_choice::Preference {
+        domain: 43,
+        enabled: true,
+        bias: 20,
+        weight: 0,
+    });
+
+    let run = |workers, quantum, parts: &[u64]| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut snapshot = opening.clone();
+                snapshot.core.physical.tick_millis = quantum;
+                let mut host = CoreHost::resume(snapshot).unwrap();
+                let mut starts = Vec::new();
+                let mut departures = Vec::new();
+                let mut at = 0;
+                for duration in parts {
+                    let advanced = host.advance_continuous(*duration, &[]).unwrap();
+                    assert_eq!(advanced.failure, None);
+                    for event in advanced.events {
+                        match event {
+                            CoreRunEvent::CrewStarts { at_millis, crew } => starts.extend(
+                                crew.iter().map(|row| (at_millis, row.helper, row.lead, row.job)),
+                            ),
+                            CoreRunEvent::PersonalChoices(choices) => {
+                                departures.extend(choices.iter().filter_map(|row| {
+                                    let key = row.key.filter(|key| key.domain == 42)?;
+                                    assert_eq!(row.outcome, game_economy::core_interval::CoreChoiceOutcome::Stopped);
+                                    Some((row.tick * quantum + row.offset_millis, row.actor, key.action))
+                                }));
+                            }
+                            _ => {}
+                        }
+                    }
+                    at += duration;
+                    let snapshot = host.snapshot();
+                    if (0..300_000).contains(&at) {
+                        let sessions = &snapshot.shared_work.as_ref().unwrap().sessions;
+                        assert_eq!(sessions.len(), 2);
+                        assert!(sessions.iter().all(|row| row.elapsed_millis == at));
+                    }
+                    let encoded = serde_json::to_vec(&snapshot).unwrap();
+                    host = CoreHost::resume(serde_json::from_slice(&encoded).unwrap()).unwrap();
+                }
+                let end = host.snapshot();
+                let shared = end.shared_work.as_ref().unwrap();
+                assert_eq!(shared.sessions.len(), 1);
+                assert_eq!(shared.sessions[0].event.person, 4);
+                assert_eq!(shared.sessions[0].elapsed_millis, 300_017);
+                assert_eq!(shared.records.len(), 1);
+                let record = &shared.records[0];
+                assert!(record.event.interrupted);
+                assert_eq!((record.event.person, record.elapsed_millis), (3, 300_000));
+                let work = &end.core.physical.work[0];
+                let rate = end.core.physical.work_interval.as_ref().unwrap().rates[0].1;
+                assert_eq!(rate, shared.sessions[0].base_rate + shared.sessions[0].event.offered);
+                let job = work.job.id;
+                assert_eq!(starts, [(0, 3, 1, job), (0, 4, 1, job)]);
+                assert_eq!(departures, [(300_000, 3, job)]);
+                let physical = (work.job.remaining, work.progress_remainder, rate);
+                (end, physical)
+            })
+    };
+    let whole = run(1, 60_000, &[300_017]);
+    let irregular = &[1, 223_002, 31, 76_966, 17];
+    assert_eq!(whole, run(6, 60_000, irregular));
+    assert_eq!(whole.1, run(6, 223_003, irregular).1);
+}
+
+#[test]
+fn improved_skill_updates_future_effort_without_repricing_past_help() {
+    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let mut opening = game_economy_cli::core_scenario(
+        &content.join("scenarios/economy-crew-discovery.toml"),
+        &content,
+    )
+    .unwrap()
+    .snapshot();
+    let people = std::sync::Arc::make_mut(
+        opening.schedule.as_mut().unwrap().personal_choices.as_mut().unwrap(),
+    );
+    people[2].preferences.push(game_personal_choice::Preference {
+        domain: 43,
+        enabled: true,
+        bias: 20,
+        weight: 0,
+    });
+    let recipe = opening.core.physical.recipes.iter()
+        .find(|row| row.name == "fixture-tool")
+        .unwrap()
+        .id;
+    opening.skills = Some(serde_json::from_value(serde_json::json!({
+        "owner": {
+            "rules": [{
+                "recipe":recipe,"completions_per_level":1,"max_level":1,"work_per_level":2,
+                "practice_each_tick":true
+            }]
+        },
+        "practice_period_millis":200_000
+    })).unwrap());
+    let mut host = CoreHost::resume(opening).unwrap();
+    assert_eq!(host.advance_continuous(101, &[]).unwrap().failure, None);
+    let checkpoint = host.snapshot();
+    let original = checkpoint.shared_work.as_ref().unwrap().sessions[0].event.clone();
+    assert_eq!((original.person, original.offered), (3, 1));
+    let mut host = CoreHost::resume(checkpoint).unwrap();
+    let advanced = host.advance_continuous(299_900, &[]).unwrap();
+    assert_eq!(advanced.failure, None);
+    assert!(advanced.events.iter().any(|event| matches!(
+        event,
+        CoreRunEvent::ElapsedSkillPractice { at_millis: 200_000, events }
+            if events.iter().any(|row| row.person == 3 && row.level == 1)
+    )));
+    let saved = host.snapshot();
+    let shared = saved.shared_work.as_ref().unwrap();
+    let prior = shared.records.iter().find(|row| row.event.person == 3).unwrap();
+    let current = shared.sessions.iter().find(|row| row.event.person == 3).unwrap();
+    assert_eq!((prior.event.offered, prior.elapsed_millis), (1, 300_000));
+    assert_eq!((current.event.offered, current.elapsed_millis), (3, 1));
+    assert_eq!(current.began_at_millis, Some(0));
+    let rates = &saved.core.physical.work_interval.as_ref().unwrap().rates;
+    assert!(rates.contains(&(original.job, current.base_rate + 3)));
+    CoreHost::resume(saved).unwrap();
+}
+
+#[test]
 fn people_can_choose_to_join_jobs_opened_after_their_first_review() {
     let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
     let opening = game_economy_cli::core_scenario(
