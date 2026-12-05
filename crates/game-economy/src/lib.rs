@@ -68,8 +68,8 @@ pub use game_economy_taking::{
 };
 pub use game_economy_work::care::DependentCare;
 pub use game_economy_work::shared::{
-    CrewRule as SharedCrewRule, Event as SharedWorkEvent, Preference as SharedWorkPreference,
-    SharedWork,
+    CrewRule as SharedCrewRule, Discovery as SharedWorkDiscovery, Event as SharedWorkEvent,
+    Preference as SharedWorkPreference, SharedWork,
 };
 pub use game_economy_work::sites::{
     Binding as WorkSiteBinding, Facilities as WorkSites, Requirement as WorkSiteRequirement,

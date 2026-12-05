@@ -215,7 +215,11 @@ impl Chronicle {
                     year,
                     focus,
                     Receipt {
-                        label: "decisions to join another person's work",
+                        label: if row["pressured"].as_bool() == Some(true) {
+                            "decisions to join another person's work under pressure"
+                        } else {
+                            "decisions to join another person's work"
+                        },
                         actor: Some(helper),
                         other: Some(lead),
                     },

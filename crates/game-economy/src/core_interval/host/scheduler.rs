@@ -628,9 +628,14 @@ impl CoreSchedule {
                                     || intent.meal_value.is_some() || intent.experiment_value.is_some()
                                     || intent.second_movement.is_some()
                             }
-                            (personal_choice::READ_TEXT | personal_choice::ASSIST, None, None, None) => {
+                            (personal_choice::READ_TEXT, None, None, None) => {
                                 intent.health_value.is_some() || intent.tool_damage.is_some()
                                     || intent.meal_value.is_some() || intent.experiment_value != Some(1)
+                                    || intent.second_movement.is_some()
+                            }
+                            (personal_choice::ASSIST, None, None, None) => {
+                                intent.health_value.is_some() || intent.tool_damage.is_some()
+                                    || intent.meal_value.is_some() || intent.experiment_value.is_none()
                                     || intent.second_movement.is_some()
                             }
                             (personal_choice::CONFINEMENT, None, None, None) => {

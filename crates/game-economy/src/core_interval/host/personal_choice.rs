@@ -2314,7 +2314,7 @@ impl CoreHost {
             };
             if people.par_iter().any(|profile| preferred(profile.id)) {
                 let offers =
-                    self.assistance_candidates(&busy, true, |person, _| preferred(person))?;
+                    self.assistance_candidates(&busy, true, None, |person, _| preferred(person))?;
                 intents.par_extend(offers.into_par_iter().map(|candidate| CoreChoiceIntent {
                     actor: candidate.person,
                     key: Key {
@@ -2335,7 +2335,7 @@ impl CoreHost {
                     second_movement: None,
                     work: None,
                     experiment: None,
-                    experiment_value: Some(1),
+                    experiment_value: Some(candidate.value),
                     meal_value: None,
                     tool_damage: None,
                     health_value: None,

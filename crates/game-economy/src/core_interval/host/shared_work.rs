@@ -1,5 +1,6 @@
 //! Personal helper assignments to real, reserved work.
 use super::*;
+mod discovery;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct CoreCrewStart {
@@ -7,6 +8,8 @@ pub struct CoreCrewStart {
     pub lead: u64,
     pub job: u64,
     pub recipe: u32,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pressured: bool,
 }
 
 type FatalAssistanceStage = (Vec<(u64, u64)>, Option<CoreSharedWork>);
@@ -191,6 +194,7 @@ impl CoreHost {
                 lead: session.event.lead,
                 job: session.event.job,
                 recipe: session.event.recipe,
+                pressured: session.event.pressured,
             })
             .collect();
         run.events.push(CoreRunEvent::Assists(helpers));
@@ -224,7 +228,7 @@ impl CoreHost {
         {
             return Err("helper assignments are already active".into());
         }
-        let candidates = self.assistance_candidates(blocked, false, |person, _| allowed(person))?;
+        let candidates = self.assistance_candidates(blocked, false, None, |person, _| allowed(person))?;
         self.admit_assistance(candidates)
     }
 
@@ -236,7 +240,7 @@ impl CoreHost {
         if selections.is_empty() {
             return Ok((Vec::new(), Vec::new()));
         }
-        let candidates = self.assistance_candidates(blocked, true, |person, job| {
+        let candidates = self.assistance_candidates(blocked, true, Some(selections), |person, job| {
             selections.binary_search(&(person, job)).is_ok()
         })?;
         let mut available: Vec<_> = candidates.par_iter().map(|c| c.person).collect();
@@ -248,6 +252,7 @@ impl CoreHost {
         &self,
         blocked: &[u64],
         personal: bool,
+        selected: Option<&[(u64, u64)]>,
         allowed: impl Fn(u64, u64) -> bool + Sync,
     ) -> Result<Vec<game_economy_work::shared::Candidate>, String> {
         if blocked.par_windows(2).any(|pair| pair[0] >= pair[1]) {
@@ -256,7 +261,7 @@ impl CoreHost {
         let Some(owner) = self.shared_work.as_ref() else {
             return Ok(Vec::new());
         };
-        if owner.owner.preferences.is_empty() {
+        if owner.owner.preferences.is_empty() && (!personal || owner.owner.discovery.is_empty()) {
             return Ok(Vec::new());
         }
         let offset = self.core.elapsed_millis().ok_or("no physical interval")?;
@@ -310,6 +315,11 @@ impl CoreHost {
             .par_chunk_by(|first, second| first.event.job == second.event.job)
             .map(|crew| (crew[0].event.job, crew.len()))
             .collect();
+        let found = if personal {
+            discovery::find(self, &owner.owner.discovery, &busy, selected, &allowed)
+        } else {
+            Vec::new()
+        };
         let mut candidates = game_economy_work::shared::Context {
             owner: &owner.owner,
             people: &self.core.people,
@@ -338,7 +348,7 @@ impl CoreHost {
             seed: self.core.seed,
             tick: self.core.physical.tick(),
         }
-        .interval_candidates(&occupancies, allowed);
+        .interval_candidates(&occupancies, &found, self.core.decision_time_key(), allowed);
         if self.walking().is_some() || self.confinement().is_some() {
             candidates = candidates
                 .into_par_iter()

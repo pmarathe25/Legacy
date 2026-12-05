@@ -17184,6 +17184,7 @@ fn core_host_shared_work_benchmark() {
     });
     snapshot.shared_work = Some(game_economy::core_interval::CoreSharedWork {
         owner: game_economy_work::shared::SharedWork {
+            discovery: vec![],
             rules: vec![game_economy_work::shared::CrewRule {
                 recipe: 1,
                 max_helpers: if concentrated { 8 } else { 1 },

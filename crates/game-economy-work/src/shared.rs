@@ -37,6 +37,31 @@ pub struct Preference {
     pub disregard_claims: bool,
 }
 
+/// A person's own willingness to look for local work of this kind.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Discovery {
+    pub person: u64,
+    pub recipe: u32,
+    #[serde(default)]
+    pub willing: bool,
+    #[serde(default)]
+    pub fear_at_least: Option<u64>,
+    #[serde(default)]
+    pub obligation_at_least: Option<u64>,
+    #[serde(default)]
+    pub disregard_claims: bool,
+    #[serde(default)]
+    pub affinity_weight: i64,
+    #[serde(default)]
+    pub trust_weight: i64,
+}
+
+pub struct DiscoveredWork {
+    pub preference: Preference,
+    pub value: i64,
+}
+
 /// A helper spent this boundary offering effort; progress is capped by remaining work.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -50,6 +75,8 @@ pub struct Event {
     pub progress: u64,
     pub finished: bool,
     pub interrupted: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pressured: bool,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,6 +85,8 @@ pub struct SharedWork {
     pub rules: Vec<CrewRule>,
     #[serde(default)]
     pub preferences: Vec<Preference>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub discovery: Vec<Discovery>,
     #[serde(default)]
     pub events: Vec<Event>,
     /// Optional personal choices to take responsibility for abandoned work.
@@ -69,6 +98,7 @@ impl Clone for SharedWork {
         Self {
             rules: self.rules.par_iter().cloned().collect(),
             preferences: self.preferences.par_iter().cloned().collect(),
+            discovery: self.discovery.par_iter().cloned().collect(),
             events: self.events.par_iter().cloned().collect(),
             succession: self.succession.clone(),
         }
@@ -84,6 +114,7 @@ impl SharedWork {
         let mut rules: Vec<_> = self.rules.par_iter().map(|r| r.recipe).collect();
         rules.par_sort_unstable();
         let mut actors: Vec<_> = self.preferences.par_iter().map(|p| p.person).collect();
+        actors.par_extend(self.discovery.par_iter().map(|profile| profile.person));
         actors.par_sort_unstable();
         if rules.par_windows(2).any(|p| p[0] == p[1])
             || actors.par_windows(2).any(|p| p[0] == p[1])
@@ -96,6 +127,9 @@ impl SharedWork {
                     || !people.contains(&p.person)
                     || !people.contains(&p.lead)
                     || rules.binary_search(&p.recipe).is_err()
+            })
+            || self.discovery.par_iter().any(|profile| {
+                !people.contains(&profile.person) || rules.binary_search(&profile.recipe).is_err()
             })
             || self.events.par_iter().any(|e| {
                 e.tick > tick
@@ -144,6 +178,8 @@ pub struct Candidate {
     pub person: u64,
     pub lead: u64,
     pub recipe: u32,
+    pub value: i64,
+    pressured: bool,
     offered: u64,
     remaining: u64,
     base: u64,
@@ -160,25 +196,35 @@ fn priority(seed: u64, tick: u64, job: u64, person: u64) -> u64 {
 
 impl Context<'_> {
     pub fn prepare(&self) -> Vec<Event> {
-        admit(self.candidates(false, &[], |_, _| true), self.tick, false)
+        admit(
+            self.candidates(false, &[], &[], self.tick, |_, _| true),
+            self.tick,
+            false,
+        )
     }
 
     /// Discover individual offers before deciding which helpers fit the reserved site.
     pub fn interval_candidates(
         &self,
         occupancies: &[(u64, usize)],
+        discovered: &[DiscoveredWork],
+        round: u64,
         allowed: impl Fn(u64, u64) -> bool + Sync,
     ) -> Vec<Candidate> {
-        self.candidates(true, occupancies, allowed)
+        self.candidates(true, occupancies, discovered, round, allowed)
     }
 
     fn candidates(
         &self,
         interval: bool,
         occupancies: &[(u64, usize)],
+        discovered: &[DiscoveredWork],
+        round: u64,
         allowed: impl Fn(u64, u64) -> bool + Sync,
     ) -> Vec<Candidate> {
-        if (self.owner.preferences.is_empty() && self.manual.is_none()) || self.rates.is_empty() {
+        if (self.owner.preferences.is_empty() && discovered.is_empty() && self.manual.is_none())
+            || self.rates.is_empty()
+        {
             return Vec::new();
         }
         let mut rates = self.rates.to_vec();
@@ -196,10 +242,12 @@ impl Context<'_> {
         rules.par_sort_unstable_by_key(|r| r.recipe);
         let underage = self.family.map_or_else(Vec::new, crate::underage);
         let skills = self.skills.map(Skills::index);
-        let needs_feelings =
-            self.owner.preferences.par_iter().any(|p| {
-                !p.willing && (p.fear_at_least.is_some() || p.obligation_at_least.is_some())
-            });
+        let needs_feelings = self
+            .owner
+            .preferences
+            .par_iter()
+            .chain(discovered.par_iter().map(|row| &row.preference))
+            .any(|p| !p.willing && (p.fear_at_least.is_some() || p.obligation_at_least.is_some()));
         let feelings = self
             .opinions
             .filter(|_| needs_feelings)
@@ -212,7 +260,13 @@ impl Context<'_> {
                     .is_none_or(|manual| manual.person != preference.person)
             })
             .chain(self.manual.into_par_iter())
-            .filter_map(|preference| {
+            .map(|preference| (preference, 1))
+            .chain(
+                discovered
+                    .par_iter()
+                    .map(|row| (&row.preference, row.value)),
+            )
+            .filter_map(|(preference, value)| {
                 let manual = self
                     .manual
                     .is_some_and(|choice| choice.person == preference.person);
@@ -332,11 +386,13 @@ impl Context<'_> {
                     person: person.id,
                     lead: preference.lead,
                     recipe: preference.recipe,
+                    value,
+                    pressured: !preference.willing,
                     offered,
                     remaining: job.job.remaining,
                     base,
                     limit,
-                    priority: priority(self.seed, self.tick, job.job.id, person.id),
+                    priority: priority(self.seed, round, job.job.id, person.id),
                 })
             })
             .collect()
@@ -400,6 +456,7 @@ fn admit(mut candidates: Vec<Candidate>, tick: u64, interval: bool) -> Vec<Event
                 },
                 finished: false,
                 interrupted: false,
+                pressured: candidate.pressured,
             })
             .collect();
     }
@@ -446,6 +503,7 @@ fn admit(mut candidates: Vec<Candidate>, tick: u64, interval: bool) -> Vec<Event
                             progress,
                             finished: false,
                             interrupted: false,
+                            pressured: candidate.pressured,
                         }
                     })
                 })

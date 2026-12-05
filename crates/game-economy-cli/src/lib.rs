@@ -615,6 +615,8 @@ struct SharedWorkConfig {
     #[serde(default)]
     preferences: Vec<SharedPreferenceConfig>,
     #[serde(default)]
+    discovery: Vec<SharedDiscoveryConfig>,
+    #[serde(default)]
     succession: Option<game_economy::WorkSuccession>,
 }
 #[derive(Deserialize)]
@@ -637,6 +639,23 @@ struct SharedPreferenceConfig {
     obligation_at_least: Option<u64>,
     #[serde(default)]
     disregard_claims: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SharedDiscoveryConfig {
+    person: u64,
+    recipe: String,
+    #[serde(default)]
+    willing: bool,
+    fear_at_least: Option<u64>,
+    obligation_at_least: Option<u64>,
+    #[serde(default)]
+    disregard_claims: bool,
+    #[serde(default)]
+    affinity_weight: i64,
+    #[serde(default)]
+    trust_weight: i64,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -2323,6 +2342,22 @@ fn build_scenario(
                             fear_at_least: policy.fear_at_least,
                             obligation_at_least: policy.obligation_at_least,
                             disregard_claims: policy.disregard_claims,
+                        })
+                    })
+                    .collect::<Result<_, String>>()?,
+                discovery: config
+                    .discovery
+                    .into_iter()
+                    .map(|profile| {
+                        Ok(game_economy::SharedWorkDiscovery {
+                            person: profile.person,
+                            recipe: lookup(&profile.recipe)?,
+                            willing: profile.willing,
+                            fear_at_least: profile.fear_at_least,
+                            obligation_at_least: profile.obligation_at_least,
+                            disregard_claims: profile.disregard_claims,
+                            affinity_weight: profile.affinity_weight,
+                            trust_weight: profile.trust_weight,
                         })
                     })
                     .collect::<Result<_, String>>()?,
