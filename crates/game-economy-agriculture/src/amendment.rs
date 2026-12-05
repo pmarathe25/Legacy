@@ -126,6 +126,9 @@ impl Amendment {
     }
 
     pub fn opportunities(&self, context: Context<'_>, choices: &[Choice]) -> Vec<Opportunity> {
+        if choices.is_empty() && context.manual.is_none() {
+            return Vec::new();
+        }
         let Context {
             soil,
             agriculture,

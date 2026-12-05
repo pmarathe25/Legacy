@@ -32,11 +32,20 @@ to track rates, deadlines, and behavior under different advance sizes. The
   cover competing work and carrying, a goal that needs a physical workshop,
   and exact saved intentions across worker counts.
 
+- Selected planting, harvest, irrigation, and soil amendment rechecks prepare
+  options for the people whose choices need validation. Cultivation builds
+  regional field groups and proposal buffers from eligible actors. The
+  100,000-person cultivation discovery measurement produced identical
+  options across one, two, four, and six workers. It reached 3.45× at six
+  workers in a development build.
+
 - An authored elapsed vacancy can retain an unfinished job at a workshop until
   its own deadline. Before expiry a person can choose to take it over. Otherwise
   the slot is released at the elapsed instant and reserved materials enter the
   physical return queue. The test crosses a settlement boundary and changes
   worker counts and advance partitions without moving the expiry.
+  Two people who compete for one vacancy also receive the same result at the
+  same elapsed instant under different physical settlement intervals.
 
 - Crew discovery considers active jobs in the relevant region and recipe. A
   second review of just-opened jobs looks them up by identity. The focused
@@ -482,6 +491,15 @@ to track rates, deadlines, and behavior under different advance sizes. The
   births, and seven human deaths from starvation. The extended narrative
   dates a site built by person 3 and that person's measured load findings.
   Year nine ended with 67 living people after one birth and no deaths.
+
+- A separate 300-year history on revision `8ba04327` reached year five
+  with 61 living people, seven births, and six starvation deaths. Six
+  grazers and eight browsers remained alive. One observed network of recurring
+  deliveries, gifts, or crew work continued from year one through year five
+  with partial membership turnover. Person 3 recorded 621 mechanical
+  trials before their inquiry stopped after a stall. The first annual
+  checkpoint retains an original component in their custody, records another
+  at a construction site, and contains no custody record for the third.
 
 - The workspace library suite and focused minute-engine integration tests on
   revision 7d8683c9 recorded 392 passes and no failures. The individual

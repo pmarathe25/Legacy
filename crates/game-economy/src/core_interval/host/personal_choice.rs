@@ -1149,7 +1149,7 @@ impl CoreHost {
                     people
                         .par_iter()
                         .filter(|person| {
-                            person
+                            selected(person.id) && person
                                 .preferences
                                 .binary_search_by_key(&CULTIVATION, |preference| preference.domain)
                                 .ok()
@@ -2578,6 +2578,7 @@ impl CoreHost {
                 stock_busy.as_deref().unwrap_or(&[]),
                 view.as_ref().expect("soil amendment view"),
                 claims.as_ref(),
+                selected,
             )
         {
             intents.par_extend(rows.into_par_iter().map(|row| CoreChoiceIntent {
@@ -2669,7 +2670,7 @@ impl CoreHost {
         if profiled_watering {
             let view = view.as_ref().expect("watering view");
             let water = self.irrigation.as_ref().expect("watering owner").water;
-            intents.par_extend(self.watering_opportunities(regional, view, claims.as_ref()).into_par_iter().map(|row| {
+            intents.par_extend(self.watering_opportunities(regional, view, claims.as_ref(), selected).into_par_iter().map(|row| {
                 CoreChoiceIntent {
                     actor: row.person,
                     key: Key { domain: WATER_FIELD, action: row.field },

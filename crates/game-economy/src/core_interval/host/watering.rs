@@ -52,6 +52,7 @@ impl CoreHost {
         busy: &[u64],
         view: &game_lots::View,
         claims: Option<&game_economy_claims::Index<'_>>,
+        allowed: impl Fn(u64) -> bool + Sync,
     ) -> Vec<Opportunity> {
         let Some((owner, agriculture)) = self.irrigation.as_ref().zip(self.agriculture.as_ref())
         else {
@@ -60,7 +61,7 @@ impl CoreHost {
         let choices: Vec<_> = owner
             .choices
             .par_iter()
-            .filter(|row| self.declares_watering(row.person))
+            .filter(|row| allowed(row.person) && self.declares_watering(row.person))
             .cloned()
             .collect();
         owner.opportunities(

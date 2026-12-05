@@ -3,6 +3,7 @@ use crate::{Agriculture, Phase};
 use game_economy_person::Person;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 /// The exact physical action a person may consider, without any stock promise.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,9 +44,30 @@ pub fn discover(
     {
         return Err("invalid cultivation opportunity actors");
     }
+    let active: Vec<_> = eligible
+        .par_iter()
+        .filter_map(|&id| {
+            let index = people
+                .first()
+                .and_then(|first| id.checked_sub(first.id))
+                .and_then(|offset| usize::try_from(offset).ok())
+                .filter(|&index| people.get(index).is_some_and(|person| person.id == id))
+                .or_else(|| people.binary_search_by_key(&id, |person| person.id).ok())?;
+            let person = &people[index];
+            if person.health == 0 || person.controlled || busy.binary_search(&id).is_ok() {
+                return None;
+            }
+            Some((id, person.region?))
+        })
+        .collect();
+    if active.is_empty() {
+        return Ok(Vec::new());
+    }
+    let regions: HashSet<_> = active.par_iter().map(|&(_, region)| region).collect();
     let mut fields: Vec<_> = owner
         .fields
         .par_iter()
+        .filter(|field| regions.contains(&field.region))
         .filter(|field| match field.phase {
             Phase::Growing => false,
             Phase::Fallow => season.is_none_or(|s| s.planting_allowed),
@@ -62,29 +84,11 @@ pub fn discover(
     if crops.par_windows(2).any(|p| p[0].id > p[1].id) {
         crops.par_sort_unstable_by_key(|crop| crop.id);
     }
-    let eligible_contains = |id: u64| {
-        eligible
-            .first()
-            .and_then(|first| id.checked_sub(*first))
-            .and_then(|offset| usize::try_from(offset).ok())
-            .is_some_and(|offset| eligible.get(offset) == Some(&id))
-            || eligible.binary_search(&id).is_ok()
-    };
-    let results: Vec<Vec<Opportunity>> = people
+    let results: Vec<Vec<Opportunity>> = active
         .par_chunks(1024)
-        .map(|people| {
-            let mut results = Vec::with_capacity(people.len() * 4);
-            for person in people {
-                if person.health == 0
-                    || person.controlled
-                    || !eligible_contains(person.id)
-                    || busy.binary_search(&person.id).is_ok()
-                {
-                    continue;
-                }
-                let Some(region) = person.region else {
-                    continue;
-                };
+        .map(|active| {
+            let mut results = Vec::with_capacity(active.len() * 4);
+            for &(person, region) in active {
                 let first = fields.partition_point(|field| field.region < region);
                 let end = fields.partition_point(|field| field.region <= region);
                 let local = &fields[first..end];
@@ -94,9 +98,9 @@ pub fn discover(
                 let selected_seed = owner
                     .provenance
                     .as_ref()
-                    .and_then(|provenance| provenance.choose(person.id));
+                    .and_then(|provenance| provenance.choose(person));
                 let start =
-                    (game_genetics::random(seed, person.id, round) % local.len() as u64) as usize;
+                    (game_genetics::random(seed, person, round) % local.len() as u64) as usize;
                 let mut rows: [Option<Opportunity>; 4] = [None; 4];
                 for (offset, slot) in rows.iter_mut().enumerate().take(local.len().min(4)) {
                     let field = local[(start + offset) % local.len()];
@@ -116,7 +120,7 @@ pub fn discover(
                         batch: selected_seed.flatten(),
                     });
                     *slot = Some(Opportunity {
-                        person: person.id,
+                        person,
                         field: field.id,
                         region,
                         crop: crop.id,
@@ -210,6 +214,7 @@ mod tests {
         assert!(expected.iter().all(|row| row.person == 1
             && row.field != 8
             && row.planting.unwrap().batch == Some(17)));
+        assert_eq!(discover(&owner, &people, &[1], &[], None, 7, 9).unwrap(), expected);
         for workers in [1, 4] {
             let pool = rayon::ThreadPoolBuilder::new()
                 .num_threads(workers)

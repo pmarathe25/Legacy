@@ -61,12 +61,13 @@ impl CoreHost {
         nonstock: &[u64],
         view: &game_lots::View,
         claims: Option<&game_economy_claims::Index<'_>>,
+        allowed: impl Fn(u64) -> bool + Sync,
     ) -> Option<(&Amendment, Vec<Opportunity>)> {
         let owner = self.elapsed_amendment()?;
         let choices: Vec<_> = owner
             .choices
             .par_iter()
-            .filter(|choice| self.declares_amendment(choice.person))
+            .filter(|choice| allowed(choice.person) && self.declares_amendment(choice.person))
             .cloned()
             .collect();
         let context = self.amendment_context(busy, nonstock, view, claims, None);
