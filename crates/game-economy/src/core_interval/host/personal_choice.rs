@@ -2131,21 +2131,23 @@ impl CoreHost {
                         .is_some_and(|index| {
                             forms.minds[index].associations.len() >= forms.capacity
                         });
-                    let start = forms
-                        .observations
-                        .partition_point(|row| row.person < person.id);
-                    forms.observations[start..]
-                        .iter()
-                        .take_while(move |row| row.person == person.id)
-                        .filter_map(move |observation| {
-                            let sounds = observation.heard.as_ref()?;
-                            let current = forms.marks(person.id, sounds);
-                            if !available
-                                || current == Some(observation.marks.as_slice())
-                                || (full && current.is_none())
-                            {
-                                return None;
-                            }
+                    let start = forms.observations.partition_point(|row| row.person < person.id);
+                    let end = forms.observations.partition_point(|row| row.person <= person.id);
+                    forms.observations[start..end]
+                        .chunk_by(|a, b| a.page == b.page)
+                        .filter_map(move |page| {
+                            let (observation, sounds) = page.iter().filter_map(|observation| {
+                                let sounds = observation.heard.as_ref()?;
+                                let current = forms.marks(person.id, sounds);
+                                if !available || current == Some(observation.marks.as_slice())
+                                    || (full && current.is_none())
+                                {
+                                    return None;
+                                }
+                                Some((observation, sounds))
+                            }).max_by_key(|(observation, _)| {
+                                (observation.seen_at, std::cmp::Reverse(observation.form_index))
+                            })?;
                             Some(CoreChoiceIntent {
                                 food_trip: None,
                                 local_trip: None,

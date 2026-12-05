@@ -253,7 +253,7 @@ pub struct EditionSource {
     pub mode: EditionMode,
 }
 
-pub const MAX_WORK_FORMS: usize = 16;
+pub const MAX_WORK_FORMS: usize = game_language::writing::MAX_MARKED_FORMS;
 
 impl Writing {
     pub(super) fn surface_for(&self, person: u64) -> Surface {

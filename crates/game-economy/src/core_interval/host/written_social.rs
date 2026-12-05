@@ -52,15 +52,17 @@ impl CoreHost {
                 [(meeting.a, meeting.b), (meeting.b, meeting.a)]
                     .into_iter()
                     .filter_map(|(speaker, listener)| {
-                        let offer = policy(speaker).filter(|policy| {
-                            policy.show
-                                || pressured(
-                                    speaker,
-                                    listener,
-                                    policy.show_fear_at_least,
-                                    policy.show_obligation_at_least,
-                                )
-                        })?;
+                        let offer = policy(speaker)?;
+                        let show_single = offer.show
+                            || pressured(
+                                speaker,
+                                listener,
+                                offer.show_fear_at_least,
+                                offer.show_obligation_at_least,
+                            );
+                        if !show_single && !offer.show_works {
+                            return None;
+                        }
                         let speaking = mind(speaker).filter(|mind| mind.speak)?;
                         if actor(speaker)
                             .is_none_or(|person| person.controlled || person.health == 0)
@@ -71,25 +73,48 @@ impl CoreHost {
                             .core
                             .physical
                             .custody(game_lots::Place::Person(speaker))?;
-                        let (page, spoken) = holder
+                        let explain = |marks: &[u32]| {
+                            let sounds = offer.claimed_sounds.clone().or_else(|| {
+                                forms.interpretations(speaker, marks).into_iter().next()
+                            })?;
+                            sounds
+                                .iter()
+                                .all(|sound| {
+                                    speaking.phonemes.is_empty()
+                                        || speaking.phonemes.binary_search(sound).is_ok()
+                                })
+                                .then_some(sounds)
+                        };
+                        let (page, form_index, marks, spoken) = holder
                             .lots
                             .iter()
                             .filter_map(|lot| {
                                 let page = pages?.page(lot.item?)?;
-                                let marks = page.marks.as_ref()?;
-                                let sound = offer.claimed_sounds.clone().or_else(|| {
-                                    forms.interpretations(speaker, marks).into_iter().next()
-                                })?;
-                                if sound.iter().any(|sound| {
-                                    !speaking.phonemes.is_empty()
-                                        && speaking.phonemes.binary_search(sound).is_err()
-                                }) {
-                                    return None;
+                                if offer.show_works
+                                    && let Some(work) = &page.work
+                                {
+                                    let key = game_genetics::random(
+                                        self.core.seed ^ speaker,
+                                        tick ^ listener,
+                                        page.item,
+                                    );
+                                    let start = (key % work.forms.len() as u64) as usize;
+                                    let (index, marks, spoken) =
+                                        (0..work.forms.len()).find_map(|offset| {
+                                            let index = (start + offset) % work.forms.len();
+                                            let marks = &work.forms[index];
+                                            Some((index as u8, marks, explain(marks)?))
+                                        })?;
+                                    Some((page.item, Some(index), marks, spoken))
+                                } else if show_single {
+                                    let marks = page.marks.as_ref()?;
+                                    Some((page.item, None, marks, explain(marks)?))
+                                } else {
+                                    None
                                 }
-                                Some((page, sound))
                             })
-                            .min_by_key(|(page, _)| page.item)?;
-                        let marks = page.marks.as_ref()?.clone();
+                            .min_by_key(|(page, index, _, _)| (index.is_none(), *page))?;
+                        let marks = marks.clone();
                         let heard = mind(listener).is_some_and(|mind| mind.hear)
                             && actor(listener).is_some_and(|person| person.health > 0);
                         let adoption = policy(listener)
@@ -128,7 +153,8 @@ impl CoreHost {
                             tick,
                             speaker,
                             listener,
-                            page: page.item,
+                            page,
+                            form_index,
                             marks,
                             spoken,
                             heard,
@@ -155,6 +181,7 @@ impl CoreHost {
             .map(|event| Observation {
                 person: event.listener,
                 page: event.page,
+                form_index: event.form_index,
                 speaker: event.speaker,
                 marks: event.marks.clone(),
                 heard: event.heard.then(|| event.spoken.clone()),

@@ -102,6 +102,7 @@ fn personal_observation_retention_evicts_only_the_owners_oldest_records() {
                     observations: vec![],
                 };
                 let observation = |page, tick, heard| Observation {
+                    form_index: None,
                     person: 2,
                     page,
                     speaker: 1,

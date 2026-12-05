@@ -214,15 +214,13 @@ impl CoreHost {
                 .binary_search_by_key(person, |row| row.id)
                 .ok()
                 .is_none_or(|index| self.core.people[index].health == 0)
-                || forms
-                    .observations
-                    .binary_search_by_key(&(*person, *page), |row| (row.person, row.page))
-                    .ok()
-                    .is_none_or(|index| {
-                        let observation = &forms.observations[index];
-                        observation.heard.as_ref() != Some(&form.sounds)
-                            || observation.marks != form.marks
-                    })
+                || {
+                    let key = (*person, *page);
+                    let start = forms.observations.partition_point(|row| (row.person, row.page) < key);
+                    !forms.observations[start..].iter()
+                        .take_while(|row| (row.person, row.page) == key)
+                        .any(|row| row.heard.as_ref() == Some(&form.sounds) && row.marks == form.marks)
+                }
         }) {
             return Err("person lacks that remembered observation".into());
         }

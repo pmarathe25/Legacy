@@ -40,12 +40,14 @@ remember_capacity = 4
 [[language.writing.sharing]]
 person = 2
 show = true
+show_works = true
 adopt = true
 remember_capacity = 4
 
 [[language.writing.sharing]]
 person = 43
 show = true
+show_works = true
 adopt = true
 remember_capacity = 4
 

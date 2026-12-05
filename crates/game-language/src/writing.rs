@@ -5,6 +5,8 @@
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
+pub const MAX_MARKED_FORMS: usize = 16;
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Association {
@@ -27,6 +29,8 @@ pub struct SharingPolicy {
     pub person: u64,
     #[serde(default)]
     pub show: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub show_works: bool,
     #[serde(default)]
     pub adopt: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -56,6 +60,8 @@ pub struct Explanation {
     pub speaker: u64,
     pub listener: u64,
     pub page: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form_index: Option<u8>,
     pub marks: Vec<u32>,
     pub spoken: Vec<u8>,
     pub heard: bool,
@@ -69,12 +75,24 @@ pub struct Explanation {
 pub struct Observation {
     pub person: u64,
     pub page: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form_index: Option<u8>,
     pub speaker: u64,
     pub marks: Vec<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard: Option<Vec<u8>>,
     pub first_seen_at: u64,
     pub seen_at: u64,
+}
+
+impl Observation {
+    fn key(&self) -> (u64, u64, Option<u8>) {
+        (self.person, self.page, self.form_index)
+    }
+}
+
+fn valid_form_index(index: Option<u8>) -> bool {
+    index.is_none_or(|value| usize::from(value) < MAX_MARKED_FORMS)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,6 +151,7 @@ impl Writing {
                     || people.binary_search(&event.speaker).is_err()
                     || people.binary_search(&event.listener).is_err()
                     || event.page == 0
+                    || !valid_form_index(event.form_index)
                     || !valid_parts(&event.spoken, &event.marks, sounds)
                     || event
                         .adopted
@@ -142,12 +161,13 @@ impl Writing {
             || self
                 .observations
                 .par_windows(2)
-                .any(|rows| (rows[0].person, rows[0].page) >= (rows[1].person, rows[1].page))
+                .any(|rows| rows[0].key() >= rows[1].key())
             || self.observations.par_iter().any(|row| {
                 people.binary_search(&row.person).is_err()
                     || people.binary_search(&row.speaker).is_err()
                     || row.person == row.speaker
                     || row.page == 0
+                    || !valid_form_index(row.form_index)
                     || row.first_seen_at > row.seen_at
                     || row.marks.is_empty()
                     || row.marks.len() > 16
@@ -289,6 +309,7 @@ impl Writing {
                 || row.speaker == 0
                 || row.person == row.speaker
                 || row.page == 0
+                || !valid_form_index(row.form_index)
                 || row.first_seen_at > row.seen_at
                 || row.marks.is_empty()
                 || row.marks.len() > 16
@@ -318,8 +339,7 @@ impl Writing {
         records.par_extend(additions.par_iter().cloned().map(|row| (row, true)));
         records.par_sort_unstable_by(|(a, a_new), (b, b_new)| {
             (
-                a.person,
-                a.page,
+                a.key(),
                 a.seen_at,
                 *a_new,
                 a.speaker,
@@ -328,8 +348,7 @@ impl Writing {
                 a.first_seen_at,
             )
                 .cmp(&(
-                    b.person,
-                    b.page,
+                    b.key(),
                     b.seen_at,
                     *b_new,
                     b.speaker,
@@ -339,7 +358,7 @@ impl Writing {
                 ))
         });
         let mut unique: Vec<_> = records
-            .par_chunk_by(|a, b| (a.0.person, a.0.page) == (b.0.person, b.0.page))
+            .par_chunk_by(|a, b| a.0.key() == b.0.key())
             .map(|group| {
                 let mut latest = group.last().expect("nonempty observation group").0.clone();
                 latest.first_seen_at = group
@@ -355,6 +374,7 @@ impl Writing {
                 row.person,
                 std::cmp::Reverse(row.seen_at),
                 std::cmp::Reverse(row.page),
+                row.form_index,
             )
         });
         let mut retained: Vec<_> = unique
@@ -369,7 +389,7 @@ impl Writing {
                 group.iter().take(capacity).cloned()
             })
             .collect();
-        retained.par_sort_unstable_by_key(|row| (row.person, row.page));
+        retained.par_sort_unstable_by_key(Observation::key);
         self.observations = retained;
         Ok(())
     }
