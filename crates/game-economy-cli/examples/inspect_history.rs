@@ -791,6 +791,12 @@ fn narrative(report: &Value, focus: Focus) -> String {
             {
                 writeln!(text, "The final family counters record {births} births and {deaths} deaths. The history contains {} observed meetings.\n", report["recorded_meetings"]).unwrap();
             }
+            if let (Some(conceptions), Some(losses)) = (
+                totals["conceptions"].as_u64(),
+                totals["pregnancy_losses"].as_u64(),
+            ) {
+                writeln!(text, "The family counters also record {conceptions} conceptions and {losses} pregnancy losses.\n").unwrap();
+            }
             if let Some(causes) = report["animal_deaths_by_cause"]
                 .as_object()
                 .filter(|causes| !causes.is_empty())
@@ -1150,6 +1156,8 @@ mod tests {
                     .push(json!({"id":2,"health":0}));
             }
             if row["kind"] == "year" && row["year"] == 1 {
+                row["snapshot"]["family"]["totals"]["conceptions"] = json!(2);
+                row["snapshot"]["family"]["totals"]["pregnancy_losses"] = json!(0);
                 row["observations"].as_array_mut().unwrap().push(json!({
                     "kind":"recipe_learning", "events":[{"teacher":1,"student":2,"recipe":3,"tick":1}]
                 }));
@@ -1205,6 +1213,7 @@ mod tests {
         assert!(life.contains("recorded the outcome `moved`"));
         assert!(!life.contains("became incapacitated"));
         let overview = narrative(&summary, Focus::Summary);
+        assert!(narrative(&prefix, Focus::Summary).contains("2 conceptions and 0 pregnancy losses"));
         assert!(overview.contains("Year 2 is the first snapshot with nobody still alive"));
         assert!(overview.contains("grazer peaked at 1 in year 0"));
         assert!(overview.contains("1 from starvation"));
