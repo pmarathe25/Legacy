@@ -364,6 +364,7 @@ impl Chronicle {
                 | "mechanical_experiments"
                 | "mechanical_conclusions"
                 | "mechanical_assemblies"
+                | "local_carrying"
                 | "mechanical_disassemblies"
                 | "mechanical_loads"
                 | "harvest_products"
@@ -632,6 +633,17 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
         });
     }
     if kind == "language_events" {
+        if row["meaning"]["kind"].as_str() == Some("stocking") {
+            return Some(Receipt {
+                label: if row["meaning"]["id"]["support"].as_bool()? {
+                    "spoken support for stocking a store"
+                } else {
+                    "spoken opposition to stocking a store"
+                },
+                actor: row["speaker"].as_u64(),
+                other: row["listener"].as_u64(),
+            });
+        }
         if let Some(favorable) = row["assessment"]["favorable"].as_bool() {
             return Some(Receipt {
                 label: if favorable { "spoken expressions of approval" } else { "spoken expressions of disapproval" },
@@ -661,6 +673,13 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
             label,
             actor: row[if adopted { "listener" } else { "speaker" }].as_u64(),
             other: row[if adopted { "speaker" } else { "listener" }].as_u64(),
+        });
+    }
+    if kind == "local_carrying" {
+        return row["moved"].as_bool().filter(|moved| *moved).map(|_| Receipt {
+            label: "local stock transfers completed",
+            actor: row["person"].as_u64(),
+            other: None,
         });
     }
     if kind == "mechanical_conclusions" {

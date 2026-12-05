@@ -124,7 +124,7 @@ impl CoreHost {
                     && target_state.region == Some(*region)
             })
             .ok_or("confrontation requires local living people")?;
-        if self.core.next_deadline(None)?.after_millis == 0 {
+        if self.core.has_due_event()? {
             return Err("publish pending physical events before initiating a confrontation".into());
         }
         let busy = self.local_walk_exclusions(&[]);

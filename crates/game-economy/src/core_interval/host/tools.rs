@@ -215,7 +215,7 @@ impl CoreHost {
         };
         let offset = self.core.elapsed_millis().ok_or("no physical interval")?;
         if offset >= self.core.physical.tick_millis()
-            || self.core.next_deadline(None)?.after_millis == 0
+            || self.core.has_due_event()?
         {
             return Err("publish pending interval events before tool repair".into());
         }

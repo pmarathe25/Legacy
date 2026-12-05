@@ -1027,6 +1027,7 @@ fn fixture() -> CoreSnapshot {
                 remaining: 1,
                 progress_millis: 0,
                 pending_arrival: false,
+                paused: false,
             }],
             ..Default::default()
         }),
@@ -2107,18 +2108,8 @@ fn personally_chosen_rest_pauses_and_resumes_work_without_binding_the_person() {
     }))
     .unwrap();
     let mut host = CoreHost::begin(snapshot, &[(1, 1)]).unwrap();
-    let before = host.snapshot();
-    assert!(
-        host.choose_personal_rest(
-            &[RestChoice {
-                person: 2,
-                resting: true
-            }],
-            &[]
-        )
-        .is_err()
-    );
-    assert_eq!(host.snapshot(), before);
+    host.choose_personal_rest(&[RestChoice { person: 2, resting: true }], &[]).unwrap();
+    assert!(host.snapshot().core.travel.as_ref().unwrap().journeys[0].paused);
     let events = host
         .choose_personal_rest(
             &[RestChoice {
@@ -15473,6 +15464,7 @@ fn core_publishes_early_work_without_advancing_periodic_systems() {
 fn core_deadline_reports_earliest_and_tied_causes_without_publishing() {
     let mut core = CoreInterval::begin(fixture(), &[(1, 2)]).unwrap();
     let opening = core.snapshot();
+    assert!(!core.has_due_event().unwrap());
     let deadline = core.next_deadline(Some(3)).unwrap();
     assert_eq!(deadline.after_millis, 500);
     assert!(deadline.work);
@@ -15480,9 +15472,12 @@ fn core_deadline_reports_earliest_and_tied_causes_without_publishing() {
     assert_eq!(core.snapshot(), opening);
     core.progress(333).unwrap();
     assert_eq!(core.next_deadline(Some(3)).unwrap().after_millis, 167);
+    assert!(!core.has_due_event().unwrap());
     core.progress(167).unwrap();
     let pending = core.next_deadline(Some(3)).unwrap();
     assert_eq!(pending.after_millis, 0);
+    assert!(core.has_due_event().unwrap());
+    assert!(CoreInterval::resume(core.snapshot()).unwrap().has_due_event().unwrap());
     assert!(pending.work);
     assert!(core.settle().is_err());
 
@@ -15495,6 +15490,7 @@ fn core_deadline_reports_earliest_and_tied_causes_without_publishing() {
     let deadline = tied.next_deadline(Some(3)).unwrap();
     assert_eq!(deadline.after_millis, 0);
     assert!(deadline.quantum && deadline.arrival && deadline.hunger);
+    assert!(tied.has_due_event().unwrap());
 }
 
 #[test]
@@ -15612,6 +15608,7 @@ fn composed_core_progress_benchmark() {
             remaining: 1,
             progress_millis: if arrivals { 500 } else { 0 },
             pending_arrival: false,
+            paused: false,
         })
         .collect();
     let rates: Vec<_> = if many_jobs {

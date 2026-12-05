@@ -45,6 +45,18 @@ impl CoreSocial {
     }
 }
 
+impl CoreHost {
+    pub(super) fn knows_stocking_place(&self, person: u64, region: u64, store: u64) -> bool {
+        self.local_transport.as_ref().is_some_and(|owner| {
+            owner.stores.binary_search_by_key(&store, |row| row.id)
+                .is_ok_and(|slot| owner.stores[slot].region == region)
+                && self.walking().is_none_or(|walking| walking.present(
+                    person, region, game_economy_local_transport::Endpoint::Store { id: store },
+                ))
+        })
+    }
+}
+
 /// The authored interval and the last completed opportunity to meet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -281,7 +293,7 @@ impl CoreHost {
         }
         let offset = self.core.elapsed_millis().ok_or("no physical interval")?;
         if offset >= self.core.physical.tick_millis()
-            || self.core.next_deadline(None)?.after_millis == 0
+            || self.core.has_due_event()?
         {
             return Err("publish pending interval events before social choices".into());
         }
@@ -607,6 +619,14 @@ impl CoreHost {
                             _ => None,
                         })
                 };
+                let stocking_preferences = |person| {
+                    language.minds.binary_search_by_key(&person, |mind| mind.person).ok()
+                        .and_then(|index| language.minds[index].topic_policy.as_ref())
+                        .into_iter()
+                        .flat_map(|policy| &policy.preferences)
+                        .filter_map(|row| (row.enabled && matches!(row.meaning, game_language::Meaning::Stocking { .. }))
+                            .then_some(row.meaning))
+                };
                 let remembers = |person: u64, target: u64| {
                     // The staged graph is ordered. Disjoint meetings cannot add a
                     // new pair between a participant and an absent subject.
@@ -625,6 +645,10 @@ impl CoreHost {
                 };
                 let topics = |person: u64, other: u64, region: u64| {
                     let mut topics = vec![game_language::Meaning::Place(region)];
+                    topics.extend(stocking_preferences(person).chain(stocking_preferences(other)).filter(|&meaning| {
+                        let game_language::Meaning::Stocking { store, .. } = meaning else { return false; };
+                        self.knows_stocking_place(person, region, store)
+                    }));
                     let mind = language
                         .minds
                         .binary_search_by_key(&person, |mind| mind.person)
@@ -1035,6 +1059,26 @@ impl CoreHost {
         } else {
             Vec::new()
         };
+        let heard_proposals: Vec<_> = if let Some(language) = &language
+            && self.local_transport.as_ref().is_some_and(|owner| owner.discussion.is_some())
+        {
+            language.events.par_iter().filter_map(|event| {
+                let game_language::Meaning::Stocking { store, good, support } = event.interpreted? else { return None; };
+                let region = person(&self.core.people, event.listener)?.region?;
+                self.knows_stocking_place(event.listener, region, store).then_some((
+                    event.listener, store, good, game_economy_local_transport::discussion::Heard {
+                        speaker: event.speaker, at_millis: now, support,
+                    },
+                ))
+            }).collect()
+        } else {
+            Vec::new()
+        };
+        if !heard_proposals.is_empty()
+            && let Some(discussion) = self.local_transport.as_mut().and_then(|owner| owner.discussion.as_mut())
+        {
+            std::sync::Arc::make_mut(discussion).remember_all(&heard_proposals);
+        }
         if let Some(owner) = next.social {
             self.social = Some(CoreSocial {
                 owner,

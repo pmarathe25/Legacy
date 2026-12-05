@@ -102,6 +102,30 @@ pub struct CorePlayerView {
 }
 
 impl CoreHost {
+    /// A person may stop moving along their current route and later resume there.
+    pub fn pause_controlled_regional_travel(&mut self, person: u64, paused: bool) -> Result<bool, String> {
+        if self.controlled_person(person)?.health == 0 {
+            return Err("the traveler cannot choose to move".into());
+        }
+        if !paused && self.blocked_with_rest(&[]).is_some_and(|resting| resting.binary_search(&person).is_ok()) {
+            return Err("end the rest activity before resuming travel".into());
+        }
+        if self.core.has_due_event()? {
+            return Err("settle the current event before changing travel".into());
+        }
+        let travel = self.core.travel.as_mut().ok_or("regional travel is disabled")?;
+        let slot = travel.journeys.binary_search_by_key(&person, |row| row.person)
+            .map_err(|_| "changing travel requires an active regional journey")?;
+        let journey = &mut travel.journeys[slot];
+        if journey.paused == paused {
+            return Ok(false);
+        }
+        let generation = self.core.generation.checked_add(1).ok_or("core revision overflow")?;
+        journey.paused = paused;
+        self.core.generation = generation;
+        Ok(true)
+    }
+
     /// A controlled person may choose a spoken form for a personally visible
     /// or remembered referent. The association remains private until they communicate it.
     pub fn choose_controlled_word(
@@ -113,6 +137,10 @@ impl CoreHost {
         let grounded = match word.meaning {
             game_language::Meaning::Place(region) => view.person.region == Some(region),
             game_language::Meaning::Stance(_) => true,
+            game_language::Meaning::Stocking { store, good, .. } => {
+                view.person.region.is_some_and(|region| self.knows_stocking_place(id, region, store))
+                    && self.core.physical.goods().binary_search_by_key(&good, |row| row.id).is_ok()
+            }
             game_language::Meaning::Person(other) => {
                 other == id
                     || view.nearby.iter().any(|person| person.id == other)

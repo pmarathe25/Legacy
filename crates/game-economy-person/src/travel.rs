@@ -27,6 +27,8 @@ pub struct Journey {
     /// Travel has finished, but arrival has not yet been published.
     #[serde(default, skip_serializing_if = "is_false")]
     pub pending_arrival: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub paused: bool,
 }
 fn is_zero(value: &u64) -> bool {
     *value == 0
@@ -41,7 +43,7 @@ impl Journey {
         if quantum_millis == 0
             || self.progress_millis >= quantum_millis
             || (self.remaining == 0) != self.pending_arrival
-            || (self.pending_arrival && self.progress_millis != 0)
+            || (self.pending_arrival && (self.progress_millis != 0 || self.paused))
         {
             return Err("invalid journey progress");
         }
@@ -55,7 +57,11 @@ impl Journey {
         elapsed: u64,
         quantum_millis: u64,
     ) -> Result<u64, &'static str> {
-        let consumed = self.arrival_after(quantum_millis)?.min(u128::from(elapsed)) as u64;
+        let remaining = self.arrival_after(quantum_millis)?;
+        if self.paused {
+            return Ok(0);
+        }
+        let consumed = remaining.min(u128::from(elapsed)) as u64;
         let progress = u128::from(self.progress_millis) + u128::from(consumed);
         self.remaining -= (progress / u128::from(quantum_millis)) as u64;
         self.progress_millis = (progress % u128::from(quantum_millis)) as u64;
@@ -588,7 +594,7 @@ impl Travel {
                     .map(|i| routes[i]);
                 route.is_none_or(|r| {
                     (j.remaining == 0) != j.pending_arrival
-                        || (j.pending_arrival && j.progress_millis != 0)
+                        || (j.pending_arrival && (j.progress_millis != 0 || j.paused))
                         || j.remaining > r.ticks
                 }) || people
                     .binary_search_by_key(&j.person, |p| p.id)
@@ -647,6 +653,7 @@ impl Travel {
                     remaining: route.ticks,
                     progress_millis: 0,
                     pending_arrival: false,
+                    paused: false,
                 })
             })
             .collect::<Result<_, &str>>()
@@ -992,6 +999,7 @@ mod elapsed_tests {
             remaining: 2,
             progress_millis: 0,
             pending_arrival: false,
+            paused: false,
         }
     }
 

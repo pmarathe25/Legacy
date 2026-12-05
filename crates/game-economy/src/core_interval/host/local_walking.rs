@@ -607,7 +607,7 @@ impl CoreHost {
             .core
             .elapsed_millis()
             .is_none_or(|offset| offset >= self.core.physical.tick_millis())
-            || self.core.next_deadline(None)?.after_millis == 0
+            || self.core.has_due_event()?
         {
             return Err("publish pending interval events before walking".into());
         }

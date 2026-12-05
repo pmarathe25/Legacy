@@ -138,6 +138,14 @@ struct VitalsProgress {
     casualties: Vec<(u64, IncapacityCause)>,
 }
 
+struct PhysicalDeadlines {
+    boundary: u128,
+    work: Option<u128>,
+    arrival: Option<u128>,
+    food_health: Option<u128>,
+    expiry: Option<u128>,
+}
+
 struct ElapsedBirths<'a> {
     children: &'a [game_economy_family::Birth],
     seek_meals: bool,
@@ -441,6 +449,12 @@ impl CoreInterval {
         Some(self.digestion.as_ref()?.fullness_per_mille(person, self.simulated_millis()))
     }
 
+    fn journey(&self, person: u64) -> Option<&travel::Journey> {
+        let travel = self.travel.as_ref()?;
+        let slot = travel.journeys.binary_search_by_key(&person, |row| row.person).ok()?;
+        Some(&travel.journeys[slot])
+    }
+
     fn meal_value(&self, person: &Person, portion: u64) -> i64 {
         self.digestion.as_ref().map_or(i64::from(person.hunger), |owner| {
             owner.meal_value(person.id, person.hunger, portion, self.simulated_millis())
@@ -461,9 +475,7 @@ impl CoreInterval {
         let instant = self.simulated_millis();
         (instant as u64) ^ ((instant >> 64) as u64).rotate_left(29)
     }
-    /// Inspect the earliest work, travel, or optional hunger threshold. Early
-    /// Work and travel can be published early under the restrictions below.
-    pub fn next_deadline(&self, hunger_threshold: Option<u32>) -> Result<CoreDeadline, String> {
+    fn physical_deadlines(&self) -> Result<PhysicalDeadlines, String> {
         debug_assert!(self.deferred_vitals.is_none());
         let interval = self
             .physical
@@ -495,7 +507,7 @@ impl CoreInterval {
                     .journeys
                     .par_iter()
                     .filter(|journey| {
-                        self.people
+                        !journey.paused && self.people
                             .binary_search_by_key(&journey.person, |person| person.id)
                             .ok()
                             .is_some_and(|i| self.people[i].health > 0)
@@ -504,6 +516,26 @@ impl CoreInterval {
                     .try_reduce(|| None, |left, right| Ok(earliest(left, right)))
             })
             .map_err(str::to_owned)?;
+        Ok(PhysicalDeadlines {
+            boundary: u128::from(remaining),
+            work,
+            arrival,
+            food_health: self.next_food_health(),
+            expiry: self.physical.next_expiry_after().map(u128::from),
+        })
+    }
+
+    /// Check the events that can already be due at an action's current instant.
+    /// On valid state, the next metabolism, starvation, and recovery dates are
+    /// strictly in the future. An optional hunger threshold belongs to planning.
+    pub fn has_due_event(&self) -> Result<bool, String> {
+        let PhysicalDeadlines { boundary, work, arrival, food_health, expiry } = self.physical_deadlines()?;
+        Ok(boundary == 0 || [work, arrival, food_health, expiry].contains(&Some(0)))
+    }
+
+    /// Inspect the earliest work, travel, or optional hunger threshold.
+    pub fn next_deadline(&self, hunger_threshold: Option<u32>) -> Result<CoreDeadline, String> {
+        let PhysicalDeadlines { boundary, work, arrival, food_health, expiry } = self.physical_deadlines()?;
         let game_economy_person::PhysiologyDeadlines {
             hunger,
             fatal_starvation: death,
@@ -512,14 +544,12 @@ impl CoreInterval {
             &self.people,
             &self.rules,
             hunger_threshold,
-            quantum,
+            self.physical.tick_millis(),
         )
         .map_err(str::to_owned)?;
         let nutrition = self.next_metabolism().map(u128::from);
-        let food_health = self.next_food_health();
-        let expiry = self.physical.next_expiry_after().map(u128::from);
         let after = [
-            Some(u128::from(remaining)),
+            Some(boundary),
             work,
             arrival,
             hunger,
@@ -535,7 +565,7 @@ impl CoreInterval {
         .expect("quantum deadline");
         Ok(CoreDeadline {
             after_millis: after as u64,
-            quantum: after == u128::from(remaining),
+            quantum: after == boundary,
             expiry: expiry == Some(after),
             work: work == Some(after),
             arrival: arrival == Some(after),
@@ -674,7 +704,7 @@ impl CoreInterval {
         if occupied.par_windows(2).any(|rows| rows[0] >= rows[1]) {
             return Err("invalid occupied people".into());
         }
-        if self.next_deadline(None)?.after_millis == 0 {
+        if self.has_due_event()? {
             return Err("publish pending interval events before departure".into());
         }
         if requests.is_empty() {
@@ -731,7 +761,7 @@ impl CoreInterval {
         {
             return Err("work start has a stale or invalid interval time".into());
         }
-        if self.next_deadline(None)?.after_millis == 0 {
+        if self.has_due_event()? {
             return Err("publish pending interval events before starting work".into());
         }
         if requests.par_iter().any(|(start, _)| {
@@ -865,7 +895,7 @@ impl CoreInterval {
         {
             return Err("invalid autonomous work request".into());
         }
-        if self.next_deadline(None)?.after_millis == 0 {
+        if self.has_due_event()? {
             return Err("publish pending interval events before starting work".into());
         }
         let mut busy = blocked.to_vec();
@@ -917,7 +947,7 @@ impl CoreInterval {
         {
             return Err("work abandonment has a stale or invalid interval time".into());
         }
-        if self.next_deadline(None)?.after_millis == 0 {
+        if self.has_due_event()? {
             return Err("publish pending interval events before abandoning work".into());
         }
         self.physical.abandon_interval_work_with_exposure(requests, exposure)
@@ -937,7 +967,7 @@ impl CoreInterval {
         {
             return Err("transfer has a stale or invalid interval time".into());
         }
-        if self.next_deadline(None)?.after_millis == 0 {
+        if self.has_due_event()? {
             return Err("publish pending interval events before transferring goods".into());
         }
         let region = |place| match place {
@@ -990,7 +1020,7 @@ impl CoreInterval {
         {
             return Err("meal has a stale or invalid interval time".into());
         }
-        if self.next_deadline(None)?.after_millis == 0 {
+        if self.has_due_event()? {
             return Err("publish pending interval events before eating".into());
         }
         if meals.is_empty() {

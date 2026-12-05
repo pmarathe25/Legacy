@@ -1,4 +1,5 @@
 //! Distinct local stores and personal choices to carry goods between them.
+pub mod discussion;
 pub mod goal;
 pub mod preservation;
 pub mod walking;
@@ -84,6 +85,8 @@ pub struct LocalTransport {
     pub stores: Vec<Store>,
     #[serde(default)]
     pub policies: Vec<Policy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discussion: Option<std::sync::Arc<discussion::Discussion>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub preservation: Vec<preservation::Preference>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -99,6 +102,7 @@ impl Clone for LocalTransport {
         Self {
             stores: self.stores.par_iter().cloned().collect(),
             policies: self.policies.par_iter().cloned().collect(),
+            discussion: self.discussion.clone(),
             preservation: self.preservation.par_iter().cloned().collect(),
             goal_fetchers: self.goal_fetchers.par_iter().cloned().collect(),
             events: self.events.par_iter().cloned().collect(),
@@ -202,6 +206,7 @@ impl LocalTransport {
         Self {
             stores: self.stores.par_iter().cloned().collect(),
             policies: self.policies.par_iter().cloned().collect(),
+            discussion: self.discussion.clone(),
             preservation: self.preservation.par_iter().cloned().collect(),
             goal_fetchers: self.goal_fetchers.par_iter().cloned().collect(),
             events: self.events.par_iter().cloned().collect(),
@@ -243,6 +248,9 @@ impl LocalTransport {
                 || s.structure.and_then(|row| row.builder).is_some_and(|builder| !people.contains(&builder)))
             || view.containers.par_iter().any(|c| matches!(c.place, Place::Inventory(id) if self.stores.binary_search_by_key(&id, |s| s.id).is_err()))
             || self.policies.par_windows(2).any(|w| w[0].person >= w[1].person)
+            || self.discussion.as_ref().is_some_and(|discussion| {
+                !discussion.valid(people, goods, &self.stores, now)
+            })
             || self.preservation.par_windows(2).any(|w| w[0].person >= w[1].person)
             || self.preservation.par_iter().any(|p| {
                 let mut stores = HashSet::new();
@@ -366,12 +374,19 @@ impl Context<'_> {
                         fear.saturating_add(obligation) >= threshold
                     })
                 });
+        let persuaded = if let Endpoint::Store { id } = p.destination {
+            self.owner.discussion.as_ref().is_some_and(|discussion| {
+                discussion.willing(person.id, id, p.good, self.now)
+            })
+        } else {
+            false
+        };
         if person.controlled
             || person.health == 0
             || person.region != Some(p.region)
             || person.hunger > self.max_hunger
             || self.busy.binary_search(&person.id).is_ok()
-            || (!p.willing && !pressured)
+            || (!p.willing && !pressured && !persuaded)
         {
             return None;
         }
@@ -541,6 +556,7 @@ impl Context<'_> {
     pub fn prepare(&self, base: u64) -> Result<Plan, String> {
         if self.manual.is_none()
             && self.owner.preservation.is_empty()
+            && self.owner.discussion.is_none()
             && self
                 .owner
                 .policies

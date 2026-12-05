@@ -14,6 +14,21 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- People can express support or opposition to stocking a local store. A
+  listener can remember how they understood the words and use distinct,
+  recent statements as a reason to carry real goods. The tests cover private
+  reception, voluntary refusal, elapsed memory, and two willing carriers
+  competing for space. The archive separates statements from physical moves.
+- Travelers can pause movement and retain their fractional position through
+  settlement and reload. People with rest preferences can decide to stop and
+  later resume during a regional journey. Tests cover both controlled and
+  autonomous pauses and compare irregular advances across worker counts.
+- Immediate action checks use the physical deadlines shared with the full
+  scheduler. Checks for a pending event skip forecasting future physiology.
+  The one-meal benchmark among 50,000 people produced the same checkpoint
+  fingerprint at 0.69 ms on one worker, compared with 11.79 ms after sparse
+  meal publication and 14.51 ms before those changes.
+
 - Speakers can coin a sound and choose where to put a report introduction
   around a holding clause. Listeners interpret the reporter and the inner
   clause using their own words and construction. Tests cover a listener who

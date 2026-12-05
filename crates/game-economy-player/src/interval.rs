@@ -53,6 +53,10 @@ impl<'a> Player<'a> {
         Ok(result.first().is_some_and(|outcome| outcome.departed))
     }
 
+    pub fn pause_travel(&mut self, paused: bool) -> Result<bool, String> {
+        self.host.pause_controlled_regional_travel(self.person, paused)
+    }
+
     pub fn move_apparatus(
         &mut self,
         apparatus: u64,

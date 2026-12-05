@@ -75,6 +75,8 @@ pub enum Meaning {
     },
     /// A personal form for expressing approval or disapproval.
     Stance(bool),
+    /// A person's stated position on supplying a particular local store.
+    Stocking { store: u64, good: u32, support: bool },
 }
 
 impl Meaning {
@@ -89,6 +91,9 @@ impl Meaning {
                 random(apparatus ^ u64::from(outcome).rotate_left(37) ^ 6)
             }
             Self::Stance(favorable) => random(u64::from(favorable) ^ 7),
+            Self::Stocking { store, good, support } => {
+                random(store ^ u64::from(good).rotate_left(23) ^ u64::from(support).rotate_left(47) ^ 8)
+            }
         }
     }
     fn valid(self) -> bool {
@@ -97,6 +102,7 @@ impl Meaning {
             Self::Object(id) | Self::Need(id) | Self::Signal(id) => id != 0,
             Self::MechanicalResult { apparatus, outcome } => apparatus != 0 && outcome < 4,
             Self::Stance(_) => true,
+            Self::Stocking { store, good, .. } => store != 0 && good != 0,
         }
     }
 

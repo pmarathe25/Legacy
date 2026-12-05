@@ -470,11 +470,22 @@ struct LocalTransportConfig {
     #[serde(default)]
     policies: Vec<LocalTransportPolicyConfig>,
     #[serde(default)]
+    stocking_interests: Vec<StockingInterestConfig>,
+    #[serde(default)]
     preservation: Vec<StoragePreferenceConfig>,
     #[serde(default)]
     goal_fetchers: Vec<game_economy::GoalFetchPreference>,
     #[serde(default)]
     walking: Option<game_economy::LocalWalking>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StockingInterestConfig {
+    person: u64,
+    store: u64,
+    good: String,
+    retain_millis: u64,
+    support_at_least: i8,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1198,8 +1209,18 @@ struct LanguageTopic {
     signal: Option<u32>,
     #[serde(default)]
     need: Option<u32>,
+    #[serde(default)]
+    stocking: Option<StockingTopic>,
     enabled: bool,
     value: i64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StockingTopic {
+    store: u64,
+    good: String,
+    support: bool,
 }
 
 #[derive(Deserialize)]
@@ -1582,27 +1603,35 @@ pub fn core_scenario_with_options(
                     topic.person,
                     topic.signal,
                     topic.need,
+                    topic.stocking,
                 ) {
-                    (Some(name), None, None, None, None) => game_language::Meaning::Object(
+                    (Some(name), None, None, None, None, None) => game_language::Meaning::Object(
                         *goods
                             .get(name)
                             .ok_or_else(|| format!("unknown language topic object {name}"))?,
                     ),
-                    (None, Some(region), None, None, None) if regions.contains(&region) => {
+                    (None, Some(region), None, None, None, None) if regions.contains(&region) => {
                         game_language::Meaning::Place(region)
                     }
-                    (None, None, Some(person), None, None) if people.contains(&person) => {
+                    (None, None, Some(person), None, None, None) if people.contains(&person) => {
                         game_language::Meaning::Person(person)
                     }
-                    (None, None, None, Some(form), None) if form != 0 => {
+                    (None, None, None, Some(form), None, None) if form != 0 => {
                         game_language::Meaning::Signal(form)
                     }
-                    (None, None, None, None, Some(need)) if need != 0 => {
+                    (None, None, None, None, Some(need), None) if need != 0 => {
                         game_language::Meaning::Need(need)
                     }
+                    (None, None, None, None, None, Some(topic)) if snapshot.local_transport.as_ref().is_some_and(|owner| {
+                        owner.stores.iter().any(|store| store.id == topic.store)
+                    }) => game_language::Meaning::Stocking {
+                        store: topic.store,
+                        good: *goods.get(topic.good.as_str()).ok_or("unknown stocking topic good")?,
+                        support: topic.support,
+                    },
                     _ => {
                         return Err(
-                            "language topic requires one known object, place, person, signal form or interpreted need".into()
+                            "language topic requires one known object, place, person, signal form, need or stocking proposal".into()
                         );
                     }
                 };
@@ -3061,9 +3090,22 @@ fn build_scenario(
                     })
                 })
                 .collect::<Result<Vec<_>, String>>()?;
+            let mut interests = config.stocking_interests.into_iter().map(|row| {
+                Ok(game_economy::StockingInterest {
+                    person: row.person,
+                    store: row.store,
+                    good: *goods.get(row.good.as_str()).ok_or("unknown stocking interest good")?,
+                    retain_millis: row.retain_millis,
+                    support_at_least: row.support_at_least,
+                    heard: vec![],
+                })
+            }).collect::<Result<Vec<_>, String>>()?;
+            interests.sort_unstable_by_key(|row| (row.person, row.store, row.good));
+            let discussion = (!interests.is_empty()).then(|| std::sync::Arc::new(game_economy::StockingDiscussion { interests }));
             Ok::<_, String>(game_economy::LocalTransport {
                 stores,
                 policies,
+                discussion,
                 preservation: config
                     .preservation
                     .into_iter()

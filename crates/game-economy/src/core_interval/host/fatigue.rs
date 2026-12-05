@@ -185,7 +185,8 @@ impl CoreHost {
                     .ok()
                     .is_none_or(|index| {
                         let person = &self.core.people[index];
-                        person.controlled || person.health == 0 || person.region.is_none()
+                        person.controlled || person.health == 0 || (person.region.is_none()
+                            && self.core.journey(person.id).is_none_or(|journey| journey.pending_arrival))
                     })
         }) {
             return Err("person cannot choose that rest state".into());
@@ -197,6 +198,14 @@ impl CoreHost {
             .map(|person| person.id)
             .collect();
         let staged = owner.fatigue.choose_rest(choices, &people)?;
+        let travel_changes: Vec<_> = choices.par_iter().filter_map(|choice| {
+            let travel = self.core.travel.as_ref()?;
+            let slot = travel.journeys.binary_search_by_key(&choice.person, |row| row.person).ok()?;
+            (travel.journeys[slot].paused != choice.resting).then_some((slot, choice.resting))
+        }).collect();
+        let generation = if travel_changes.is_empty() { None } else {
+            Some(self.core.generation.checked_add(1).ok_or("core revision overflow")?)
+        };
         let events = choices
             .par_iter()
             .map(|choice| CoreChoiceEvent {
@@ -215,6 +224,13 @@ impl CoreHost {
             })
             .collect();
         self.fatigue.as_mut().expect("checked fatigue").fatigue = staged;
+        if let Some(generation) = generation {
+            let travel = self.core.travel.as_mut().expect("checked regional journeys");
+            for (slot, paused) in travel_changes {
+                travel.journeys[slot].paused = paused;
+            }
+            self.core.generation = generation;
+        }
         if !choices.is_empty() {
             self.record_episode_rest(choices.iter().map(|choice| (choice.person, choice.resting)));
             self.work_checked_revision = None;
@@ -286,7 +302,9 @@ impl CoreHost {
             .ok()
             .map(|index| &self.core.people[index])
             .ok_or("unknown person")?;
-        if !actor.controlled || actor.health == 0 || actor.region.is_none() {
+        if !actor.controlled || actor.health == 0 || (actor.region.is_none()
+            && self.core.journey(person).is_none_or(|journey| !journey.paused))
+        {
             return Err("person cannot choose rest here".into());
         }
         let owner = self.fatigue.as_mut().ok_or("fatigue is disabled")?;
@@ -343,6 +361,7 @@ impl CoreHost {
             travel
                 .journeys
                 .par_iter()
+                .filter(|journey| !journey.paused)
                 .map(|journey| journey.person)
                 .collect()
         });
@@ -365,12 +384,12 @@ impl CoreHost {
                     Exertion::Work
                 } else if travel {
                     Exertion::Travel
-                } else if person.region.is_none()
-                    || externally_busy.binary_search(&person.id).is_ok()
-                {
+                } else if externally_busy.binary_search(&person.id).is_ok() {
                     Exertion::Other
                 } else if resting.binary_search(&person.id).is_ok() {
                     Exertion::Rest
+                } else if person.region.is_none() {
+                    Exertion::Other
                 } else {
                     Exertion::Idle
                 };
@@ -786,6 +805,7 @@ impl CoreHost {
             travel
                 .journeys
                 .par_iter()
+                .filter(|journey| !journey.paused)
                 .map(|journey| {
                     journey
                         .arrival_after(travel.unit_millis(quantum))
@@ -838,7 +858,8 @@ impl CoreHost {
                         {
                             return Err("overlapping work and travel activity".into());
                         }
-                        let available = if person.region.is_some()
+                        let is_resting = resting.get(rest_index) == Some(&person.id);
+                        let available = if (person.region.is_some() || is_resting)
                             && externally_busy.get(busy_index) != Some(&person.id)
                         {
                             consumed - work_millis - travel_millis
@@ -857,7 +878,7 @@ impl CoreHost {
                             .travel_millis
                             .checked_add(travel_millis)
                             .ok_or("activity overflow")?;
-                        if resting.get(rest_index) == Some(&person.id) {
+                        if is_resting {
                             row.rest_millis = row
                                 .rest_millis
                                 .checked_add(available)

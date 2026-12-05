@@ -303,16 +303,17 @@ impl CoreHost {
                 else {
                     return Vec::new();
                 };
+                let traveling = self.core.journey(actor.id).is_some_and(|journey| !journey.pending_arrival);
                 if actor.controlled
                     || actor.health == 0
-                    || actor.region.is_none()
+                    || (actor.region.is_none() && !traveling)
                     || occupied.binary_search(&actor.id).is_ok()
                 {
                     return Vec::new();
                 }
                 let is_resting = resting.binary_search(&actor.id).is_ok();
                 let job = jobs.binary_search_by_key(&actor.id, |row| row.0).ok();
-                if !is_resting && job.is_none() {
+                if !is_resting && job.is_none() && !traveling {
                     return Vec::new();
                 }
                 let fatigue = projected

@@ -38,7 +38,7 @@ impl CoreHost {
         {
             return Err("the controlled hunter is unavailable".into());
         }
-        if self.core.next_deadline(None)?.after_millis == 0 {
+        if self.core.has_due_event()? {
             return Err("settle the current event before hunting".into());
         }
         Ok(self
