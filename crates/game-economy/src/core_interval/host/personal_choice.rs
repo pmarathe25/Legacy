@@ -2,6 +2,7 @@
 //! Other scheduler domains keep their existing behavior until separately migrated.
 use super::*;
 use game_personal_choice::{Key, Person, Proposal};
+mod inscription;
 mod meal;
 
 pub(super) const CONSTRUCTION: u32 = 1;
@@ -2074,23 +2075,7 @@ impl CoreHost {
             let proposed: Vec<_> = people
                 .par_iter()
                 .flat_map_iter(|person| {
-                    let enabled = person
-                        .preferences
-                        .binary_search_by_key(&MARK_INSCRIPTION, |row| row.domain)
-                        .ok()
-                        .is_some_and(|index| person.preferences[index].enabled);
-                    let actor = self
-                        .core
-                        .people
-                        .binary_search_by_key(&person.id, |row| row.id)
-                        .ok()
-                        .map(|index| &self.core.people[index]);
-                    let available = enabled
-                        && busy.binary_search(&person.id).is_err()
-                        && actor.is_some_and(|actor| {
-                            actor.health > 0 && actor.region.is_some() && !actor.controlled
-                        })
-                        && self.can_inscribe_current_surface(person.id);
+                    let available = self.inscription_available(person, &busy);
                     forms
                         .minds
                         .binary_search_by_key(&person.id, |mind| mind.person)
@@ -2104,31 +2089,7 @@ impl CoreHost {
                                 .enumerate()
                                 .filter_map(move |(index, form)| {
                                     let action = u64::try_from(index).ok()?.checked_add(1)?;
-                                    Some(CoreChoiceIntent {
-                                        food_trip: None,
-                                        local_trip: None,
-                                        fatigue_value: None,
-                                        actor: person.id,
-                                        key: Key {
-                                            domain: MARK_INSCRIPTION,
-                                            action,
-                                        },
-                                        barrier: None,
-                                        written_form: Some(form.clone()),
-                                        strike: None,
-                                        watch: None,
-                                        assembly: None,
-                                        cultivation: None,
-                                        mechanical_load: None,
-                                        movement: None,
-                                        second_movement: None,
-                                        work: None,
-                                        experiment: None,
-                                        experiment_value: Some(1),
-                                        meal_value: None,
-                                        tool_damage: None,
-                                        health_value: None,
-                                    })
+                                    Some(CoreChoiceIntent::inscription(person.id, action, form))
                                 })
                         })
                 })

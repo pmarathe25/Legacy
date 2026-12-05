@@ -2955,23 +2955,8 @@ impl CoreHost {
                         busy.par_sort_unstable();
                         busy.dedup();
                         let people = personal_choices.as_ref().expect("choice profile");
-                        let (blocked_choice, mut choices) = attempt!('run, self.choice_blocked(&busy, people, &intents, personal_choice::MARK_INSCRIPTION));
-                        let selected: Vec<_> = intents
-                            .par_iter()
-                            .filter(|intent| {
-                                intent.key.domain == personal_choice::MARK_INSCRIPTION
-                                    && blocked_choice.binary_search(&intent.actor).is_err()
-                            })
-                            .map(|intent| CoreMarkInscription {
-                                person: intent.actor,
-                                sounds: intent
-                                    .written_form
-                                    .as_ref()
-                                    .expect("validated inscription")
-                                    .sounds
-                                    .clone(),
-                            })
-                            .collect();
+                        let (selected, mut choices) = attempt!('run,
+                            self.validate_selected_inscriptions(&busy, people, &intents));
                         let outcomes = attempt!('run, self.inscribe_marks(&selected));
                         choices.par_extend(outcomes.par_iter().map(|(actor, item)| {
                             CoreChoiceEvent {
