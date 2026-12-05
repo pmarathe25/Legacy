@@ -131,6 +131,48 @@ fn a_personal_takeover_clears_the_open_vacancy_before_expiry() {
 }
 
 #[test]
+fn contenders_for_one_vacancy_are_ranked_at_the_elapsed_decision() {
+    let run = |workers, quantum, partitions: &[u64]| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut state = opening(quantum, true).snapshot();
+                let mut person = state.core.people[0].clone();
+                person.id = 3;
+                state.core.people.push(person);
+                let custody = &mut state.core.physical.custody.containers;
+                custody.push(
+                    game_lots::Container::new(game_lots::Place::Person(3), 100, Vec::new()).unwrap(),
+                );
+                custody.sort_unstable_by_key(|row| row.place);
+                let family = state.family.as_mut().unwrap();
+                family.next_id = 4;
+                let mut adult = family.members[0].clone();
+                adult.id = 3;
+                family.members.push(adult);
+                let preferences = &mut state.shared_work.as_mut().unwrap()
+                    .owner.succession.as_mut().unwrap().preferences;
+                let mut second = preferences[0].clone();
+                second.person = 3;
+                preferences.push(second);
+                let mut host = CoreHost::resume(state).unwrap();
+                for &span in partitions {
+                    assert_eq!(host.advance_continuous(span, &[1, 3]).unwrap().failure, None);
+                    host = reload(host);
+                }
+                assert_eq!(host.core().simulated_millis(), 300);
+                let adoptions = host.take_over_work_autonomously(&[], 1).unwrap();
+                assert_eq!(adoptions.len(), 1);
+                assert_eq!(adoptions[0].worker, 3);
+                adoptions
+            })
+    };
+    assert_eq!(run(1, 1001, &[300]), run(6, 149, &[1, 149, 150]));
+}
+
+#[test]
 fn a_successor_uses_their_own_capability_even_when_younger_and_hungry() {
     let mut state = opening(1001, true).snapshot();
     state.work_capabilities = Some(game_work_capability::Capabilities {

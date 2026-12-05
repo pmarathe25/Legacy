@@ -1265,7 +1265,7 @@ impl CoreHost {
             seed: self.core.seed,
             tick,
         }
-        .prepare_for(|person, _| {
+        .prepare_at(self.core.decision_time_key(), |person, _| {
             capable
                 .as_ref()
                 .is_none_or(|people| people.contains(&person))

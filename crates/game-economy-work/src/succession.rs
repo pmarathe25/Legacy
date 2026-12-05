@@ -244,10 +244,10 @@ fn priority(seed: u64, tick: u64, job: u64, person: u64) -> u64 {
 
 impl Context<'_> {
     pub fn prepare(&self) -> Vec<Adoption> {
-        self.prepare_for(|_, _| true)
+        self.prepare_at(self.tick, |_, _| true)
     }
 
-    pub fn prepare_for(&self, capable: impl Fn(u64, u32) -> bool + Sync) -> Vec<Adoption> {
+    pub fn prepare_at(&self, round: u64, capable: impl Fn(u64, u32) -> bool + Sync) -> Vec<Adoption> {
         if (self.owner.preferences.is_empty() && self.manual.is_none())
             || !self
                 .work
@@ -358,7 +358,7 @@ impl Context<'_> {
                     }
                     Some((
                         p.job,
-                        priority(self.seed, self.tick, p.job, p.person),
+                        priority(self.seed, round, p.job, p.person),
                         p.person,
                         row.job.worker,
                     ))
