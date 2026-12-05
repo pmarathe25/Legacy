@@ -515,12 +515,12 @@ impl CoreHost {
         let at_millis = self.core.simulated_millis();
         let owner = self.expeditions.as_mut().ok_or("expeditions are disabled")?;
         let itinerary = owner.active(person).ok_or("no active itinerary")?;
-        let note = Event {
+        let note = (itinerary.stage == game_economy_expeditions::elapsed::Stage::Outbound).then_some(Event {
             at_millis, itinerary: itinerary.id, person, region, kind: EventKind::ReturnChosen,
             food_observed: None,
-        };
+        });
         owner.choose_return(person)?;
-        owner.pending_events.push(note);
+        owner.pending_events.extend(note);
         self.continue_controlled_expedition(person)
     }
 
