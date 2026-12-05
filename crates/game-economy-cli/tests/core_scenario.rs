@@ -7229,10 +7229,13 @@ fn work_intentions_compete_with_carrying_and_share_scarce_inputs() {
                                 RecipeMind {
                                     person: 1,
                                     known: vec![recipe + 1],
-                                    share: vec![recipe + 1],
+                                    share: vec![],
                                     share_learned: false,
                                     willing_to_share: true,
                                     willing_to_learn: false,
+                                    requests: vec![],
+                                    honor_requests: true,
+                                    accept_unsolicited: true,
                                     capacity: 2,
                                 },
                                 RecipeMind {
@@ -7242,6 +7245,9 @@ fn work_intentions_compete_with_carrying_and_share_scarce_inputs() {
                                     share_learned: true,
                                     willing_to_share: true,
                                     willing_to_learn: true,
+                                    requests: vec![recipe + 1],
+                                    honor_requests: false,
+                                    accept_unsolicited: false,
                                     capacity: 2,
                                 },
                             ],
@@ -7323,6 +7329,7 @@ fn work_intentions_compete_with_carrying_and_share_scarce_inputs() {
                     u64::from(recipe)
                 );
                 assert_eq!(learning.meet_autonomously(&[]).unwrap().len(), 1);
+                assert!(learning.history_view().recipe_learning[0].requested);
                 assert_eq!(
                     learning
                         .snapshot()
@@ -8212,6 +8219,9 @@ fn integrated_minute_world_runs_with_personal_choices_and_borrowed_history() {
                     .unwrap()
                     .id;
                 assert_eq!(known.minds[0].known, vec![fixture]);
+                assert!(known.minds[0].honor_requests);
+                assert_eq!(known.minds[5].requests, [fixture]);
+                assert!(!known.minds[5].accept_unsolicited);
                 assert!(known.birth_profile.is_some());
                 assert!(initial.mechanics.is_some());
                 assert!(

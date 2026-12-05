@@ -1918,12 +1918,12 @@ affinity_weight = 1
 rules = []
 [skills.recipe_knowledge]
 minds = [
-  { person = 1, known = ["fixture-tool"], share = ["fixture-tool"], willing_to_learn = true, capacity = 8 },
+  { person = 1, known = ["fixture-tool"], share = ["fixture-tool"], honor_requests = true, willing_to_learn = true, capacity = 8 },
   { person = 2, known = ["fixture-tool"], share = ["fixture-tool"], willing_to_learn = true, capacity = 8 },
   { person = 3, known = ["fixture-tool"], share = ["fixture-tool"], willing_to_learn = true, capacity = 8 },
-  { person = 4, known = ["fixture-tool"], share = ["fixture-tool"], willing_to_learn = true, capacity = 8 },
-  { person = 5, known = [], share = [], willing_to_learn = true, capacity = 8 },
-  { person = 6, known = [], share = [], willing_to_learn = true, capacity = 8 },
+  { person = 4, known = ["fixture-tool"], share = ["fixture-tool"], honor_requests = true, willing_to_learn = true, capacity = 8 },
+  { person = 5, known = [], share = [], requests = ["fixture-tool"], willing_to_learn = true, capacity = 8 },
+  { person = 6, known = [], share = [], requests = ["fixture-tool"], accept_unsolicited = false, willing_to_learn = true, capacity = 8 },
   { person = 7, known = [], share = [], willing_to_learn = false, capacity = 8 },
   { person = 8, known = [], share = [], willing_to_learn = true, capacity = 8 },
   { person = 9, known = [], share = [], willing_to_learn = false, capacity = 8 },

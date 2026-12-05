@@ -17,11 +17,27 @@ pub struct Mind {
     #[serde(default = "default_willing")]
     pub willing_to_share: bool,
     pub willing_to_learn: bool,
+    /// The first still-unknown recipe is this person's current question.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requests: Vec<u32>,
+    /// Whether to consider answering a specific question from a student.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub honor_requests: bool,
+    #[serde(default = "default_willing", skip_serializing_if = "is_true")]
+    pub accept_unsolicited: bool,
     pub capacity: usize,
 }
 
 fn default_willing() -> bool {
     true
+}
+
+fn is_true(value: &bool) -> bool {
+    *value
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +47,8 @@ pub struct Learned {
     pub teacher: u64,
     pub student: u64,
     pub recipe: u32,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub requested: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,6 +97,9 @@ impl Knowledge {
             share_learned: profile.share_learned,
             willing_to_share: profile.willing_to_share,
             willing_to_learn: profile.willing_to_learn,
+            requests: Vec::new(),
+            honor_requests: false,
+            accept_unsolicited: true,
             capacity: profile.capacity,
         }));
         self.minds.par_sort_unstable_by_key(|mind| mind.person);
@@ -109,6 +130,8 @@ impl Knowledge {
                     || mind.known.iter().any(|recipe| !recipes.contains(recipe))
                     || mind.share.iter().any(|recipe| !recipes.contains(recipe))
                     || mind.share.iter().collect::<HashSet<_>>().len() != mind.share.len()
+                    || mind.requests.iter().any(|recipe| !recipes.contains(recipe))
+                    || mind.requests.iter().collect::<HashSet<_>>().len() != mind.requests.len()
             })
             || self.events.par_iter().any(|event| {
                 event.tick > tick
@@ -153,31 +176,40 @@ impl Knowledge {
                 {
                     return None;
                 }
+                let unknown = |recipe: &u32| recipient.known.binary_search(recipe).is_err();
+                let current_request = recipient.requests.iter().copied().find(unknown);
+                if let Some(recipe) = current_request.filter(|recipe| {
+                    source.honor_requests && source.known.binary_search(recipe).is_ok()
+                }) {
+                    return Some(Learned {
+                        tick,
+                        teacher,
+                        student,
+                        recipe,
+                        requested: true,
+                    });
+                }
+                if !recipient.accept_unsolicited {
+                    return None;
+                }
                 let recipe = source
                     .share
                     .iter()
-                    .find(|recipe| {
-                        source.known.binary_search(recipe).is_ok()
-                            && recipient.known.binary_search(recipe).is_err()
-                    })
                     .copied()
+                    .find(|recipe| source.known.binary_search(recipe).is_ok() && unknown(recipe))
                     .or_else(|| {
-                        source
-                            .share_learned
-                            .then(|| {
-                                source
-                                    .known
-                                    .iter()
-                                    .find(|recipe| recipient.known.binary_search(recipe).is_err())
-                                    .copied()
-                            })
-                            .flatten()
+                        if source.share_learned {
+                            source.known.iter().copied().find(unknown)
+                        } else {
+                            None
+                        }
                     })?;
                 Some(Learned {
                     tick,
                     teacher,
                     student,
                     recipe,
+                    requested: false,
                 })
             })
             .collect();
@@ -218,6 +250,9 @@ mod tests {
                     share_learned: false,
                     willing_to_share: false,
                     willing_to_learn: false,
+                    requests: vec![],
+                    honor_requests: false,
+                    accept_unsolicited: true,
                     capacity: 4,
                 },
                 Mind {
@@ -227,6 +262,9 @@ mod tests {
                     share_learned: true,
                     willing_to_share: true,
                     willing_to_learn: true,
+                    requests: vec![],
+                    honor_requests: false,
+                    accept_unsolicited: true,
                     capacity: 1,
                 },
                 Mind {
@@ -236,6 +274,9 @@ mod tests {
                     share_learned: false,
                     willing_to_share: true,
                     willing_to_learn: false,
+                    requests: vec![],
+                    honor_requests: false,
+                    accept_unsolicited: true,
                     capacity: 2,
                 },
             ],
@@ -266,7 +307,8 @@ mod tests {
                             tick: 1,
                             teacher: 1,
                             student: 2,
-                            recipe: 2
+                            recipe: 2,
+                            requested: false,
                         }]
                     );
                     let restored: Knowledge =
@@ -290,5 +332,33 @@ mod tests {
                 })
         };
         assert_eq!(run(1), run(4));
+
+        let mut questions = opening;
+        questions.minds[0].honor_requests = true;
+        let student = &mut questions.minds[1];
+        student.requests = vec![3, 1];
+        student.accept_unsolicited = false;
+        student.capacity = 2;
+        assert!(questions.meet(&[(1, 2)], 1, |_, _| true).unwrap().is_none());
+        questions.minds[1].requests = vec![1, 2];
+        assert!(
+            questions
+                .meet(&[(1, 2)], 1, |_, _| false)
+                .unwrap()
+                .is_none()
+        );
+        let answered = questions.meet(&[(1, 2)], 1, |_, _| true).unwrap().unwrap();
+        assert_eq!(answered.minds[1].known, [1]);
+        assert!(answered.events[0].requested);
+        let mut refused = answered.clone();
+        refused.minds[0].honor_requests = false;
+        assert!(refused.meet(&[(1, 2)], 2, |_, _| true).unwrap().is_none());
+        let answered_again = answered.meet(&[(1, 2)], 2, |_, _| true).unwrap().unwrap();
+        assert_eq!(answered_again.minds[1].known, [1, 2]);
+        assert!(answered_again.events[0].requested);
+        refused.minds[1].accept_unsolicited = true;
+        let unsolicited = refused.meet(&[(1, 2)], 2, |_, _| true).unwrap().unwrap();
+        assert_eq!(unsolicited.minds[1].known, [1, 2]);
+        assert!(!unsolicited.events[0].requested);
     }
 }

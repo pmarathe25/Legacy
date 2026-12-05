@@ -2080,7 +2080,7 @@ fn build_scenario(
                 }
                 if let Some(minds) = knowledge.get_mut("minds").and_then(toml::Value::as_array_mut) {
                     for mind in minds {
-                        for field in ["known", "share"] {
+                        for field in ["known", "share", "requests"] {
                             if let Some(rows) = mind.get_mut(field).and_then(toml::Value::as_array_mut) {
                                 resolve(rows)?;
                             }

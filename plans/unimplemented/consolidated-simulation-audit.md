@@ -45,6 +45,11 @@ to track rates, deadlines, and behavior under different advance sizes. The
   the composed test. Physical temperature governs whether the person leaves
   their food when they reach the store.
 
+- At an encounter a learner can ask for a specific recipe and pass on
+  unsolicited instruction. The prospective teacher can decline or help
+  voluntarily or under personally felt pressure. An answered question records
+  an actual lesson and can make the relevant work available at the next choice.
+
 - A failed physical sowing can change the planter's own value for that exact
   seed batch. The test gives two planters opposed interpretations of the
   same failure. One switches to a reachable batch and plants at the next

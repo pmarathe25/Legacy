@@ -706,7 +706,11 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
     }
     if kind == "recipe_learning" {
         return Some(Receipt {
-            label: "recipe lessons recorded",
+            label: if row["requested"].as_bool() == Some(true) {
+                "recipe questions answered"
+            } else {
+                "recipe lessons recorded"
+            },
             actor: Some(row["teacher"].as_u64()?),
             other: Some(row["student"].as_u64()?),
         });
