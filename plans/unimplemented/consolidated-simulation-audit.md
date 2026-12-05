@@ -14,6 +14,18 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- Ordinary resource taking in the integrated scenario uses a review interval
+  measured in elapsed hours. A person can attempt a transfer at the next eligible
+  decision. The target can notice and resist, and a successful transfer still
+  requires physical custody and capacity. Tests compare differing physical
+  intervals, worker counts, and restored saves. The integrated one-minute
+  preflight recorded the same target resisting at 12 and 24 simulated hours.
+
+- Yearly history follows work and transfer networks through partial turnover
+  when consecutive observed cohorts share a strict mutual majority. An even
+  split leaves separate observed histories. The report derives its groups from
+  recurring physical cooperation and records founding and last membership.
+
 - Selected meals recheck the exact actor, remembered hunger, intended
   source, and physical portion. The physical owner still arbitrates
   contenders for shared food. A saved meal becomes stale if the actor's
@@ -310,6 +322,20 @@ to track rates, deadlines, and behavior under different advance sizes. The
   observations gave the same count. Saved state and 21 ordered receipts agree
   across one through eight workers. Whole-simulation scaling under mixed,
   sustained workloads remains open.
+
+- The integrated scenario defaults to one-minute physical settlement and can
+  accept larger caller advances. Two-hour mixed and concentrated experiments
+  used 5,100 people at 1, 2, 4, 6, and 8 workers and produced the same state
+  and event hashes. The mixed two-region run reached 1.94 times the one-worker
+  throughput at six workers. The concentrated-meal run with direct meal
+  revalidation reached 2.01 times at six, with the same hashes as its control.
+  These development-profile timings ran under competing machine load.
+
+- The 300-year integrated history on revision d783554c is running with
+  one-minute physical settlement and retains annual checkpoints. It reported
+  five starvation deaths in year one. An earlier integrated revision reported
+  ten. An isolated 60-day comparison from a shared day-36 checkpoint recorded
+  56 survivors with acquaintance food sharing and 52 without it.
 
 ## Working constraints
 
