@@ -3,7 +3,7 @@ use game_economy::core_interval::{CoreHost, ExpeditionReplyKind};
 #[test]
 fn joining_a_trip_and_keeping_its_rendezvous_are_two_personal_choices() {
     use game_economy::core_interval::{CoreRunEvent, ExpeditionEventKind};
-    let simulate = |workers, join_rendezvous| {
+    let simulate = |workers, join_rendezvous, join_return| {
         rayon::ThreadPoolBuilder::new().num_threads(workers).build().unwrap().install(|| {
             let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
             let template = std::fs::read_to_string(root.join("content/scenarios/economy-core-player.toml")).unwrap();
@@ -32,6 +32,12 @@ group = 82
 minimum_companions = 1
 wait_millis = 3000
 
+[[expedition_return_rendezvous]]
+person = 1
+group = 83
+minimum_companions = 1
+wait_millis = 5000
+
 [[expedition_invitation_initiatives]]
 person = 1
 companions = [{ person = 2, value = 10 }]
@@ -45,7 +51,10 @@ return_after_visit = true
             if join_rendezvous {
                 source.push_str("rendezvous = { minimum_companions = 0, wait_millis = 0 }\n");
             }
-            let path = std::env::temp_dir().join(format!("legacy-invited-rendezvous-{}-{join_rendezvous}.toml", std::process::id()));
+            if join_return {
+                source.push_str("return_rendezvous = { minimum_companions = 1, wait_millis = 5000 }\n");
+            }
+            let path = std::env::temp_dir().join(format!("legacy-invited-rendezvous-{}-{join_rendezvous}-{join_return}.toml", std::process::id()));
             std::fs::write(&path, source).unwrap();
             let loaded = game_economy_cli::core_scenario(&path, &root.join("content"));
             std::fs::remove_file(path).unwrap();
@@ -53,9 +62,10 @@ return_after_visit = true
             let opening = host.advance_continuous(173, &[]).unwrap();
             assert_eq!(opening.failure, None);
             assert_eq!(host.expedition(2).unwrap().rendezvous.is_some(), join_rendezvous);
+            assert_eq!(host.expedition(2).unwrap().return_rendezvous.map(|choice| choice.group), join_return.then_some(83));
             let saved = serde_json::to_vec(&host.snapshot()).unwrap();
             let mut host = CoreHost::resume(serde_json::from_slice(&saved).unwrap()).unwrap();
-            let run = host.advance_continuous(2828, &[]).unwrap();
+            let run = host.advance_continuous(19828, &[]).unwrap();
             assert_eq!(run.failure, None);
             let events: Vec<_> = run.events.into_iter().filter_map(|event| match event {
                 CoreRunEvent::Expeditions(rows) => Some(rows),
@@ -65,11 +75,14 @@ return_after_visit = true
                 .map(|row| (row.person, row.at_millis)).collect();
             assert_eq!(departures, if join_rendezvous { vec![(1, 1000), (2, 1000)] } else { vec![(2, 1000), (1, 3000)] });
             assert_eq!(events.iter().filter(|row| matches!(row.kind, ExpeditionEventKind::CompanionsDeparted { group: 82, companions: 1 })).count(), if join_rendezvous { 2 } else { 0 });
+            assert_eq!(events.iter().filter(|row| matches!(row.kind, ExpeditionEventKind::CompanionsDeparted { group: 83, companions: 1 })).count(), if join_return { 2 } else { 0 });
             events
         })
     };
     for join_rendezvous in [false, true] {
-        assert_eq!(simulate(1, join_rendezvous), simulate(6, join_rendezvous));
+        for join_return in [false, true] {
+            assert_eq!(simulate(1, join_rendezvous, join_return), simulate(6, join_rendezvous, join_return));
+        }
     }
 }
 

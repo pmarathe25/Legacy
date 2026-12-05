@@ -1,6 +1,6 @@
 //! An invitation conveys a proposed itinerary between two people.
 use crate::elapsed::Plan;
-use crate::rendezvous::Rendezvous;
+use crate::rendezvous::{Rendezvous, ReturnPreference};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
@@ -19,6 +19,8 @@ pub struct Invitation {
     pub depart_after_millis: Option<u128>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rendezvous_group: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub return_group: Option<u64>,
     pub offered_at_millis: u128,
 }
 
@@ -32,6 +34,7 @@ pub struct Offer {
     pub visit_millis: u64,
     pub depart_after_millis: Option<u128>,
     pub rendezvous_group: Option<u64>,
+    pub return_group: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,6 +48,8 @@ pub struct Preference {
     pub return_after_visit: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rendezvous: Option<CompanionPreference>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub return_rendezvous: Option<CompanionPreference>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -180,6 +185,7 @@ impl Invitations {
                     || row.origin == row.destination
                     || row.visit_millis == 0
                     || row.rendezvous_group == Some(0)
+                    || row.return_group == Some(0)
                     || row.offered_at_millis > now
                     || !people.contains(&row.inviter)
                     || !people.contains(&row.recipient)
@@ -239,6 +245,7 @@ impl Invitations {
                     || offer.origin == offer.destination
                     || offer.visit_millis == 0
                     || offer.rendezvous_group == Some(0)
+                    || offer.return_group == Some(0)
                     || pending.contains(&(offer.itinerary, offer.recipient))
                     || !self.may_offer(offer.inviter, offer.itinerary)
                 {
@@ -254,6 +261,7 @@ impl Invitations {
                     visit_millis: offer.visit_millis,
                     depart_after_millis: offer.depart_after_millis,
                     rendezvous_group: offer.rendezvous_group,
+                    return_group: offer.return_group,
                     offered_at_millis: now,
                 })
             })
@@ -273,6 +281,7 @@ impl Invitations {
             || offer.origin == offer.destination
             || offer.visit_millis == 0
             || offer.rendezvous_group == Some(0)
+            || offer.return_group == Some(0)
             || self
                 .pending
                 .par_iter()
@@ -294,6 +303,7 @@ impl Invitations {
             visit_millis: offer.visit_millis,
             depart_after_millis: offer.depart_after_millis,
             rendezvous_group: offer.rendezvous_group,
+            return_group: offer.return_group,
             offered_at_millis: now,
         };
         self.pending.push(invitation);
@@ -362,5 +372,14 @@ impl Invitation {
             head_home,
             objective: None,
         }
+    }
+
+    pub fn personal_return(self, preference: Preference) -> Option<ReturnPreference> {
+        let choice = preference.return_rendezvous?;
+        Some(ReturnPreference {
+            group: self.return_group?,
+            minimum_companions: choice.minimum_companions,
+            wait_millis: choice.wait_millis,
+        })
     }
 }

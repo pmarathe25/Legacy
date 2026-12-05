@@ -75,6 +75,7 @@ impl CoreHost {
             visit_millis: trip.visit_millis,
             depart_after_millis: trip.depart_after_millis,
             rendezvous_group: trip.rendezvous.map(|choice| choice.group),
+            return_group: trip.return_rendezvous.map(|choice| choice.group).filter(|_| trip.head_home),
         };
         let response = if beneficiary.controlled {
             None
@@ -92,11 +93,14 @@ impl CoreHost {
             .map(|(choice, head_home)| {
                 let joined = if matches!(choice, Response::Joined | Response::JoinedUnderPressure) {
                     let itinerary = next.start(invitation.personal_plan(region, head_home), now)?.itinerary;
-                    let rendezvous = next.invitations.preference(target, invitation.destination)
-                        .and_then(|choice| invitation.personal_rendezvous(choice, now));
-                    if rendezvous.is_some() {
-                        let event = next.set_rendezvous(target, rendezvous, now)?;
-                        next.pending_events.push(event);
+                    if let Some(choice) = next.invitations.preference(target, invitation.destination) {
+                        if let Some(rendezvous) = invitation.personal_rendezvous(choice, now) {
+                            let event = next.set_rendezvous(target, Some(rendezvous), now)?;
+                            next.pending_events.push(event);
+                        }
+                        if head_home && let Some(preference) = invitation.personal_return(choice) {
+                            next.set_return_rendezvous(target, preference)?;
+                        }
                     }
                     Some(itinerary)
                 } else {
@@ -187,6 +191,7 @@ impl CoreHost {
                     visit_millis: trip.visit_millis,
                     depart_after_millis: trip.depart_after_millis,
                     rendezvous_group: trip.rendezvous.map(|choice| choice.group),
+                    return_group: trip.return_rendezvous.map(|choice| choice.group).filter(|_| trip.head_home),
                 };
                 let reply = (!recipient.controlled).then(|| {
                     self.decide_expedition_invitation(

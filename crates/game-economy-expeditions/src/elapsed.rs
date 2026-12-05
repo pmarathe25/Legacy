@@ -92,6 +92,8 @@ pub enum EventKind {
         joined_itinerary: Option<u64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rendezvous_group: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        return_group: Option<u64>,
     },
 }
 
@@ -434,8 +436,12 @@ impl Expeditions {
                             id,
                             invitation.personal_plan(invitation.origin, *head_home),
                         );
-                        row.rendezvous = self.invitations.preference(invitation.recipient, invitation.destination)
-                            .and_then(|choice| invitation.personal_rendezvous(choice, now));
+                        if let Some(choice) = self.invitations.preference(invitation.recipient, invitation.destination) {
+                            row.rendezvous = invitation.personal_rendezvous(choice, now);
+                            if *head_home {
+                                row.return_rendezvous = invitation.personal_return(choice);
+                            }
+                        }
                         Some(row)
                     }
                     (_, Some((Response::Withdrawn, _))) => {
@@ -454,6 +460,7 @@ impl Expeditions {
                         response: reply.map(|row| row.0),
                         joined_itinerary,
                         rendezvous_group: invitation.rendezvous_group,
+                        return_group: invitation.return_group,
                     },
                 );
                 Ok((note, joined, reply.is_none().then_some(*invitation)))
