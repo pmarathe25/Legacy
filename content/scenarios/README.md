@@ -56,11 +56,11 @@ Optional `opinions.rules.newborn_obligation_development` supplies a developmenta
 
 `[[work_tools]]` can name a recipe, a required good, and its quantity. A worker must carry each required tool to start or continue that work; the tool is not consumed, and work pauses if it is lost or expires. Equipped workers are considered before competing for inputs. An idle person pursuing a personal work preference or goal may first take a missing tool from local stock; someone choosing to continue an existing job can similarly replace a missing tool. A person may also fetch tools to respond to a request when their own willingness, fear, or felt obligation motivates that response. These are physical actions using shared arbitration and the person's own choice about competing claims, and work resumes on a later boundary.
 
-`[work_sites]` can define physical sites with a region, named kind and finite capacity, plus recipe requirements in slots. Active jobs retain their slots through pauses; only a physically accepted start acquires a slot, and completion, abandonment or interruption releases it. Site and input arbitration are conservative, so a boundary can leave capacity unused. Sites may also be assembled by an individual from an actual local or carried kit using an authored construction blueprint. A ruler can choose `destroy-site SITE`; personal demolition preferences can also motivate other individuals to attempt to destroy particular sites. A site used or provisionally reserved during the boundary survives, and destruction produces no salvage. Intra-region transport is not yet modeled.
+`[work_sites]` defines physical sites with a region, named kind, and finite capacity. Recipe requirements specify slots per accepted job. A paused job retains its reservation. Completion, abandonment, and interruption can release it. Individuals can build from actual local or carried kits. A blueprint can retain part of its material as debris after demolition. Recovery requires a later choice, nearby debris, and carrying capacity.
 
 `[construction]` defines named building blueprints and optional personal builder preferences. Each successful build consumes the specified kit and creates one physical site; willingness, fear, obligation, and personal claim choices remain independent. A ruler can inspect blueprints in `catalog` and choose `build-site BLUEPRINT`.
 
-Optional `[[construction.demolition]]` entries name a `person` and `site`, with `willing` and optional paired `pressured_by` and `pressure_threshold` fields. Each entry is one individual's changeable preference; no authority can force an action, and a removed site's identity is never reused.
+Optional `[[construction.demolition]]` entries name a `person` and `site`. `[[construction.salvaging]]` also specifies a `quantity`. Both support `willing` and the optional `pressured_by` and `pressure_threshold` pair. Personal choice domains `37` and `38` let these activities compete with the person's other opportunities and with idleness. A controlled person can use `demolish SITE` or `salvage SITE GOOD QUANTITY`.
 
 `[dynamics.claims]` can also contain `[[dynamics.claims.site_claims]]` entries with `person` and `site`. Each is an individual's assertion, not a title enforced by the simulation. Workers and demolishers decide whether to respect it, and a ruler can use `claim-site SITE` or `withdraw-site-claim SITE`. Demolition preferences can set `disregard_claims = true` independently of their willingness or pressure.
 
@@ -82,13 +82,21 @@ blueprints = [{ id = 1, name = "workshop", kind = "workshop", capacity = 2, kit 
 policies = [{ person = 2, blueprint = 1, target_sites = 1, willing = true }]
 ```
 
-`economy-core.toml` is a small authored interval-host scenario loaded through `game_economy_cli::core_scenario`. It combines an imminent birth, dependent care, gathering, and a wild grazer. The interval host currently rejects scenarios containing unsupported owners rather than ignoring them.
+`economy-core.toml` is a small authored interval-host scenario loaded through `game_economy_cli::core_scenario`. It combines an imminent birth, dependent care, gathering, and a wild grazer. Optional `[[care.work_interruptions]]` rows let caregivers give their current job a signed value using `keep_work_value`. They may leave work when they choose a more valuable care visit.
 
 `economy-core-personality.toml` adds authored dispositions to the interval-host birth scenario, including optional inheritance from the parents.
 
 `economy-core-aspirations.toml` adds a named personal aspiration and an inheritable inclination to learn from witnessed work.
 
 `economy-core-shared-work.toml` demonstrates individually chosen assistance on a job with physically reserved workshop capacity.
+
+`economy-crew-discovery.toml` shows how `[[shared_work.discovery]]` lets a person consider nearby crews for a recipe. The person can weigh directed trust and affinity toward the lead and can respond to fear or obligation. Domain `26` compares helping with the person's other activities. When a job opens, a person who stayed idle can consider it at the same decision instant. A crew still needs enough reserved workshop slots for its lead and helpers.
+
+`economy-spoken-judgments.toml` shows personal judgments expressed with separate name and stance forms. An `[[opinions.sensitivities]]` row can set an `assessment_speech` threshold and optionally `misrepresent` the speaker's actual view. A listener with `assessment_affinity` may react once they recognize the forms and accept the report under their trust policy.
+
+`economy-childhood-peers.toml` shows `[family.familiarity.peers]` and preferences with a personal learning age and minimum number of real meetings. `childhood_peer_weight` determines how an adult's own memory of a particular peer affects attraction.
+
+`economy-expedition-rendezvous.toml` shows `[[expedition_return_rendezvous]]`. Each traveler specifies a group, minimum number of companions, and maximum wait in milliseconds that begins when their visit ends. A shared departure requires matching routes and actual physical admission. An invitation can mention a return group, and each responder may select that group independently of their outbound choice.
 
 `economy-core-succession.toml` adds a personal takeover preference to the shared-work scenario.
 

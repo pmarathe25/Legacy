@@ -14,6 +14,19 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- A trip invitation can mention a return rendezvous. Each recipient can choose
+  the outbound and return appointments separately and use their own minimum
+  group size and maximum wait. Tests compare a single advance with irregular
+  advances, restored state, and different worker counts.
+- A caregiver can compare a visit with their personally stated value for
+  continuing a current job. The test uses the same child and job and changes
+  only the caregiver’s value. When the caregiver leaves to make the visit,
+  the physical job returns unused material at settlement. Narrative history
+  records the choice with its caregiver and job.
+- Name learning at meetings looks up the actual encountered relationship
+  directly in the sorted relationship state. The lookup preserves existing
+  recall and avoids materializing a second copy of the entire relationship graph.
+
 - Ordinary resource taking in the integrated scenario uses a review interval
   measured in elapsed hours. A person can attempt a transfer at the next eligible
   decision. The target can notice and resist, and a successful transfer still
