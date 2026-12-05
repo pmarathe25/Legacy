@@ -14,6 +14,11 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- A person can use their own assessment of a disputed transfer to recommend
+  restitution in a conversation. The respondent can later choose to move
+  their own goods, with their own preferences and feelings as motives. The
+  tests cover an independent refusal, an unavailable quantity, a controlled
+  payment, and matching results after saving and changing worker counts.
 - Experiments can occupy elapsed setup time before applying force. The
   operator can stop before the deadline, including by choosing to rest during
   a personal review. The parts have to be reachable when the trial ends, and

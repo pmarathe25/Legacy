@@ -126,6 +126,8 @@ Controlled travelers can use `pause-travel` and `resume-travel` along a regional
 
 A controlled traveler can also choose to return from an expedition during the outbound leg. They finish that physical leg, then can continue the expedition toward home from the place they reached.
 
+In `[taking.restitution]`, `recommend` profiles can ask someone they actually meet to return goods from a privately assessed taking. A profile names `person` and `valid_for_millis` and can set either bound on the investigator's own assessment. Each `respond` profile gives a person a signed `value` and optional signed `trust_weight`, `fear_weight`, and `obligation_weight`. A positive combined value can motivate the recipient to try a later transfer from their own custody. The transaction requires available goods and space with the original holder. A controlled respondent can inspect their heard recommendations with `restitution` and choose `restitution pay SPEAKER`.
+
 `economy-core-exchange.toml` describes personal exchange policies and offers using named goods. Each `[[market.policies]]` entry has a person, `enabled`, `propose`, and `request_help` choices, optional minimum gain and help value, a `values` table keyed by good name, and optional personal influences. `[[market.offers]]` entries name a proposer and recipient and use `give` and `receive` tables keyed by good name. Offers do not reserve the stated goods.
 
 `economy-core-writing.toml` demonstrates a personal text author, a reader, script knowledge, text retention preferences, and physical paper and ink. Writing creates an identified page in the author's custody; reading depends on a person's own script knowledge and possession. Another person independently practices the known script using their own supplies.

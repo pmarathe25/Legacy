@@ -48,6 +48,7 @@ mod personality;
 mod player;
 mod purpose;
 mod requests;
+mod restitution;
 mod scenario;
 mod scheduler;
 mod shared_work;
@@ -68,6 +69,7 @@ mod work_practices;
 mod work_pause;
 mod writing;
 pub use aid::{AidGift, AidGiftObservation, AidTransition};
+pub use restitution::{RestitutionEvent, RestitutionOutcome};
 mod written_social;
 pub use agriculture::FarmReview;
 pub use campaign::CoreCampaignView;
@@ -1141,6 +1143,9 @@ impl CoreHost {
         if let Some(owner) = &taking {
             if owner.policies.par_iter().any(|policy| policy.escalate) {
                 return Err("taking escalation is not yet supported by the interval host".into());
+            }
+            if !owner.restitution.valid_at(core.simulated_millis()) {
+                return Err("restitution refers to an event after the checkpoint".into());
             }
             let people: HashSet<_> = core.people.par_iter().map(|person| person.id).collect();
             let goods: HashSet<_> = core

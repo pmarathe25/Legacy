@@ -13,6 +13,8 @@ fn one() -> u64 {
 #[serde(deny_unknown_fields)]
 pub struct Config {
     #[serde(default)]
+    pub restitution: crate::restitution::Restitution,
+    #[serde(default)]
     pub review_unit_millis: Option<std::num::NonZeroU64>,
     #[serde(default)]
     pub complaint_preferences: Vec<crate::ComplaintPreference>,
@@ -95,7 +97,9 @@ pub struct PolicyConfig {
 }
 
 impl Config {
-    pub fn build(self, good: impl Fn(&str) -> Option<u32>) -> Result<Taking, String> {
+    pub fn build(mut self, good: impl Fn(&str) -> Option<u32>) -> Result<Taking, String> {
+        std::sync::Arc::make_mut(&mut self.restitution.recommend).sort_unstable_by_key(|row| row.person);
+        std::sync::Arc::make_mut(&mut self.restitution.respond).sort_unstable_by_key(|row| row.person);
         let policies = self
             .policies
             .into_iter()
@@ -152,6 +156,7 @@ impl Config {
             })
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Taking {
+            restitution: self.restitution,
             review_unit_millis: self.review_unit_millis,
             complaints: Default::default(),
             complaint_preferences: self.complaint_preferences.into(),

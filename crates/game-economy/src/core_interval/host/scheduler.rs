@@ -935,6 +935,7 @@ pub enum CoreRunEvent {
     },
     MechanicalExperiments(Vec<game_mechanics::Observation>),
     MechanicalPreparation(Vec<MechanicalPreparationEvent>),
+    Restitution(Vec<RestitutionEvent>),
     MechanicalConclusions(Vec<MechanicalConclusion>),
     MechanicalLoads(Vec<MechanicalLoadResult>),
     MechanicalAssemblies(Vec<game_mechanics::AssemblyOutcome>),
@@ -1355,6 +1356,9 @@ impl CoreHost {
 
     fn record_dynamics(&mut self, run: &mut CoreRun, dynamics: CoreDynamicsResults) {
         self.record_personal_choices(run, dynamics.choices);
+        if !dynamics.restitution.is_empty() {
+            run.events.push(CoreRunEvent::Restitution(dynamics.restitution));
+        }
         let expeditions = self.record_expedition_meetings(&dynamics.meetings);
         if !expeditions.is_empty() {
             run.events.push(CoreRunEvent::Expeditions(expeditions));
@@ -1959,17 +1963,26 @@ impl CoreHost {
                         }
                         let (actors, events) = attempt!('run, self.review_elapsed_giving(&busy));
                         if !actors.is_empty() {
-                            if self.has_elapsed_taking() {
-                                busy.par_extend(actors.par_iter().copied());
-                                busy.par_sort_unstable();
-                                busy.dedup();
-                            }
+                            busy.par_extend(actors.par_iter().copied());
+                            busy.par_sort_unstable();
+                            busy.dedup();
                             meal_people.par_extend(actors);
                             meal_people.par_sort_unstable();
                             meal_people.dedup();
                         }
                         if !events.is_empty() {
                             run.events.push(CoreRunEvent::ElapsedDirectGiving { at_millis: self.core.simulated_millis(), events });
+                        }
+                        let restitution = attempt!('run, self.review_restitution(&busy));
+                        if !restitution.is_empty() {
+                            let actors = restitution.par_iter().map(|event| event.actor);
+                            busy.par_extend(actors.clone());
+                            busy.par_sort_unstable();
+                            busy.dedup();
+                            meal_people.par_extend(actors);
+                            meal_people.par_sort_unstable();
+                            meal_people.dedup();
+                            run.events.push(CoreRunEvent::Restitution(restitution));
                         }
                         let (actors, events) = attempt!('run, self.review_elapsed_taking(&busy));
                         if !actors.is_empty() {

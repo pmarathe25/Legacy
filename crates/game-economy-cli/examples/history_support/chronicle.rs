@@ -363,6 +363,7 @@ impl Chronicle {
                 | "confinement"
                 | "mechanical_experiments"
                 | "mechanical_preparation"
+                | "restitution"
                 | "mechanical_conclusions"
                 | "mechanical_assemblies"
                 | "local_carrying"
@@ -605,6 +606,19 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
             },
             actor: Some(row["actor"].as_u64()?),
             other: Some(row["target"].as_u64()?),
+        });
+    }
+    if kind == "restitution" {
+        let (label, other) = match row["outcome"].as_str()? {
+            "recommended" => ("personally heard requests for restitution", "payer"),
+            "paid" => ("chosen transfers in restitution", "payee"),
+            "unavailable" => ("attempts at restitution without a completed transfer", "payee"),
+            _ => return None,
+        };
+        return Some(Receipt {
+            label,
+            actor: row["actor"].as_u64(),
+            other: row["recommendation"][other].as_u64(),
         });
     }
     if kind == "elapsed_skill_practice" {

@@ -1,6 +1,7 @@
 //! Individual attempts to take real possessions, with independent resistance.
 mod complaints;
 pub mod content;
+pub mod restitution;
 mod reactions;
 mod report_store;
 mod testimony;
@@ -93,6 +94,8 @@ pub struct Event {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Taking {
+    #[serde(default, skip_serializing_if = "restitution::Restitution::is_empty")]
+    pub restitution: restitution::Restitution,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review_unit_millis: Option<std::num::NonZeroU64>,
     #[serde(default, skip_serializing_if = "arc_vec_is_empty")]
@@ -190,6 +193,7 @@ impl Taking {
         witnesses.par_sort_unstable();
         if !testimony::valid(self, people, goods, now)
             || !complaints::valid(self, people, goods, now)
+            || !self.restitution.valid(people, goods, now)
             || actors.par_windows(2).any(|p| p[0] == p[1])
             || responders.par_windows(2).any(|p| p[0] == p[1])
             || reactions.par_windows(2).any(|p| p[0] == p[1])

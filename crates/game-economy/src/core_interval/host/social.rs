@@ -139,6 +139,7 @@ pub struct CoreDynamicsResults {
     pub peer_recognitions: Vec<game_economy_family::familiarity::PeerRecognition>,
     pub choices: Vec<CoreChoiceEvent>,
     pub storage_reports: Vec<game_economy_local_transport::preservation::testimony::Exchange>,
+    pub restitution: Vec<RestitutionEvent>,
 }
 
 impl CoreHost {
@@ -885,27 +886,28 @@ impl CoreHost {
         } else {
             None
         };
-        let taking = self
+        let (taking, restitution) = self
             .taking
             .as_ref()
             .filter(|owner| {
                 (!owner.report_policies.is_empty() && !meetings.is_empty())
                     || !owner.complaints.is_empty()
             })
-            .map(|owner| {
-                let mut owner = owner.clone();
+            .map_or_else(|| (None, Vec::new()), |previous| {
+                let mut owner = previous.clone();
                 let contacts: Vec<_> = meetings
                     .par_iter()
                     .map(|event| (event.a, event.b))
                     .collect();
                 let changes = self.stage_taking_contacts(&mut owner, &contacts, tick);
+                let restitution = self.stage_restitution_recommendations(&mut owner, previous, &contacts);
                 if !changes.is_empty() {
                     let current = opinions.get_or_insert_with(|| self.opinions.clone());
                     if let Some(opinions) = current {
                         opinions.apply_personal_changes(&changes, tick);
                     }
                 }
-                owner
+                (Some(owner), restitution)
             });
         let teaching = next
             .social
@@ -1154,6 +1156,7 @@ impl CoreHost {
             peer_recognitions,
             choices,
             storage_reports,
+            restitution,
         })
     }
 }

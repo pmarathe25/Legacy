@@ -4,7 +4,7 @@ use game_economy::core_interval::{
     CoreWorkInscription, CoreWorkObservation, EpisodeCue, MechanicalApparatus, MechanicalComparison,
     MechanicalDisassemblyOutcome, MechanicalExperiment, MechanicalObservation,
     MechanicalPreparation, MechanicalPreparationEvent, NearbyStore,
-    PastimePractice, RecalledEpisode, WoundTreatment,
+    PastimePractice, RecalledEpisode, RestitutionEvent, RestitutionRecommendation, WoundTreatment,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -196,6 +196,19 @@ impl<'a> Player<'a> {
 
     pub fn pending_trial(&self) -> Result<Option<&MechanicalPreparation>, String> {
         self.host.controlled_mechanical_trial(self.person)
+    }
+
+    pub fn restitution_requests(&self) -> Result<Vec<RestitutionRecommendation>, String> {
+        self.host.controlled_restitution_requests(self.person)
+    }
+
+    pub fn recommend_restitution(&mut self, lifetime_millis: u64) -> Result<RestitutionEvent, String> {
+        let lifetime = std::num::NonZeroU64::new(lifetime_millis).ok_or("recommendation lifetime must be positive")?;
+        self.host.recommend_controlled_restitution(self.person, lifetime)
+    }
+
+    pub fn pay_restitution(&mut self, speaker: u64) -> Result<RestitutionEvent, String> {
+        self.host.pay_controlled_restitution(self.person, speaker)
     }
 
     pub fn walk(

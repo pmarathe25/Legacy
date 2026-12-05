@@ -390,6 +390,7 @@ fn run_steps(
                     ),
                     CoreRunEvent::MechanicalExperiments(rows) => ("experiments", rows.len()),
                     CoreRunEvent::MechanicalPreparation(rows) => ("mechanical_preparation", rows.len()),
+                    CoreRunEvent::Restitution(rows) => ("restitution", rows.len()),
                     CoreRunEvent::Repairs { events, .. } => ("site_repairs", events.len()),
                     CoreRunEvent::Construction { events, .. } => ("construction", events.len()),
                     CoreRunEvent::ToolRepairs(rows) => ("tool_repairs", rows.len()),
