@@ -131,7 +131,7 @@ to track rates, deadlines, and behavior under different advance sizes. The
   ignore local storage conditions or remember the observed temperature for
   a personal duration. The observation can inform a later choice to return.
   The deposit still depends on physical conditions at arrival. Sharing store
-  reports remains open.
+  reports can influence another person's travel and storage choices.
 - Mechanical designs use actual identified parts. Each character can rank
   alternative input components or a branched design. The mechanical owner
   computes force and travel in physical connection order and records which
@@ -140,11 +140,27 @@ to track rates, deadlines, and behavior under different advance sizes. The
   it. Simultaneous trials arbitrate per apparatus, use the actual decision
   instant, and publish only changed apparatus. Broader parts selection and
   learning remain open.
+- Designs can route force through successive parts or split it across
+  branches. Authored motion types govern which parts can connect. A person
+  can rebuild a design they personally tested or chose to watch, using other
+  identified objects. The archive dates the assembly and identifies the
+  source design.
+- A person can operate a real apparatus to convert carried material into
+  an ingredient. Tests cover contested access, stalls, short travel, and
+  ordinary work that uses the resulting paper. The minute history scenario
+  recorded the processing stroke at simulated hour two.
+- Successful construction, site repair, demolition, collapse, and recovery
+  add attributed events to the narrative for that site. Construction and
+  repair receipts use their actual simulated instants.
 - A person can spend an elapsed interval reflecting on their own retained
   trials. Comparing load outcomes holds measured apparatus, output, input
   force, and input travel constant. Results are provisional and contradictory
   evidence stays visible. Interrupted reflection produces no finding. A
   character can weigh their own provisional forecast when choosing a trial.
+- People can give their own signed value to a completed care visit or
+  a newly reached finding. The appraisal changes deprivation according to
+  that person's preference. A missed visit or interrupted investigation
+  produces no completion for the prospective actor.
 - Wildlife selects local mates through personal attraction and inherited
   desire. An authored inherited flexibility can give different animals
   different selectivity within one species. The earlier elapsed history lost
@@ -378,6 +394,9 @@ to track rates, deadlines, and behavior under different advance sizes. The
   The same 300-year run reached 60 living people and 14 living animals by
   year four. The year-four report followed a 20-person cooperation network
   through year four and counted 59 links recurring across the final two years.
+  By year seven it recorded 66 living people, 14 living animals, 12 human
+  births, and six human deaths from starvation. The extended narrative
+  dates a site built by person 3 and that person's measured load findings.
 
 - The workspace library suite and focused minute-engine integration tests on
   revision 7d8683c9 recorded 392 passes and no failures. The individual
@@ -442,11 +461,11 @@ the trip and independently decide whether to wait for company. Exercise
 them through normal authoring, the player interface, history, and saved state.
 The removed runner remains available in Git history.
 
-The interval host now loads site demolition, recovery, and construction for a
-person's active recipe goal. Follow up on procuring missing construction kits
-as intermediate work, comparing demolition and salvage with other personal
-opportunities, and recording construction and recovered material in narrative
-reports.
+The interval host loads site demolition, recovery, and construction for a
+person's active recipe goal. The goal kit planner can identify missing inputs
+for construction. Narrative reports attribute completed construction and
+recovered material. Comparing demolition and salvage with other personal
+opportunities remains open.
 
 Local searches for a personal crafting goal can use exact elapsed retry
 and expiry times. An expiry ends only the search and a walking leg still
