@@ -166,6 +166,30 @@ pub struct MechanicalTrialChange {
     pub load: i64,
 }
 
+impl MechanicalTrialChange {
+    fn apply(
+        self,
+        experiment: &mut game_mechanics::Experiment,
+        previous: &game_mechanics::Observation,
+        capability: &MechanicalCapability,
+    ) {
+        experiment.input_force = previous.input_force
+            .saturating_add_signed(self.force).clamp(1, capability.max_force);
+        experiment.input_distance = previous.input_distance
+            .saturating_add_signed(self.distance).clamp(1, capability.max_distance);
+        experiment.load_force = previous.load_force.saturating_add_signed(self.load).max(1);
+    }
+}
+
+/// An individual's value for reopening an old stalled result with a new trial.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MechanicalRevisit {
+    pub after_millis: u64,
+    pub change: MechanicalTrialChange,
+    pub value: i64,
+}
+
 /// Personal, outcome-dependent exploration; no outcome has an inherent value.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -174,6 +198,8 @@ pub struct MechanicalExploration {
     pub stalled: MechanicalTrialChange,
     pub broken: MechanicalTrialChange,
     pub contended: MechanicalTrialChange,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub revisit_stall: Option<MechanicalRevisit>,
 }
 
 /// An individual's choices about sharing and accepting mechanical testimony.
@@ -1071,9 +1097,13 @@ impl CoreHost {
             .physical
             .work()
             .par_iter()
-            .filter(|row| row.phase == game_lot_runtime::Phase::Working)
+            .filter(|row| {
+                row.phase == game_lot_runtime::Phase::Working
+                    && !self.work_is_voluntarily_paused(row.job.id)
+            })
             .map(|row| row.job.worker)
             .collect();
+        let now = self.core.simulated_millis();
         let parts: HashMap<_, _> = owner
             .world
             .apparatus()
@@ -1123,44 +1153,23 @@ impl CoreHost {
                                 load_force: 1,
                             };
                             let memory = indexed(&owner.memories, actor, |row| row.person);
-                            if let Some((exploration, previous)) = memory.and_then(|memory| {
-                                Some((
-                                    memory.exploration?,
-                                    memory
-                                        .observations
-                                        .iter()
-                                        .rev()
-                                        .find(|row| row.apparatus == machine.id)?,
-                                ))
-                            }) {
+                            let previous = memory.and_then(|memory| {
+                                memory.observations.iter().rev().find(|row| row.apparatus == machine.id)
+                            });
+                            let exploration = memory.and_then(|memory| memory.exploration);
+                            if let Some((exploration, previous)) = exploration.zip(previous) {
                                 let change = match previous.outcome {
                                     game_mechanics::Outcome::Moved => exploration.moved,
                                     game_mechanics::Outcome::Stalled => exploration.stalled,
                                     game_mechanics::Outcome::Broken => exploration.broken,
                                     game_mechanics::Outcome::Contended => exploration.contended,
                                 };
-                                experiment.input_force = previous
-                                    .input_force
-                                    .saturating_add_signed(change.force)
-                                    .clamp(1, capability.max_force);
-                                experiment.input_distance = previous
-                                    .input_distance
-                                    .saturating_add_signed(change.distance)
-                                    .clamp(1, capability.max_distance);
-                                experiment.load_force = previous
-                                    .load_force
-                                    .saturating_add_signed(change.load)
-                                    .max(1);
+                                change.apply(&mut experiment, previous, capability);
                             }
                             let reaction = memory
                                 .and_then(|memory| {
                                     let reactions = memory.reactions?;
-                                    let outcome = memory
-                                        .observations
-                                        .iter()
-                                        .rev()
-                                        .find(|row| row.apparatus == machine.id)
-                                        .map(|row| row.outcome)
+                                    let outcome = previous.map(|row| row.outcome)
                                         .or_else(|| {
                                             memory
                                                 .communication
@@ -1182,14 +1191,33 @@ impl CoreHost {
                                     })
                                 })
                                 .unwrap_or_default();
+                            let value_for = |trial| 1i64.saturating_add(reaction).saturating_add(
+                                memory.and_then(|row| row.inquiry.as_ref()).map_or(0, |study| study.appeal(trial)),
+                            );
+                            let mut value = value_for(&experiment);
+                            if let Some((revisit, previous)) = exploration
+                                .and_then(|policy| policy.revisit_stall)
+                                .zip(previous)
+                                .filter(|(policy, previous)| {
+                                    previous.outcome == game_mechanics::Outcome::Stalled
+                                        && previous.at_millis.and_then(|at| now.checked_sub(at))
+                                            .is_some_and(|elapsed| elapsed >= u128::from(policy.after_millis))
+                                })
+                            {
+                                let mut candidate = experiment;
+                                revisit.change.apply(&mut candidate, previous, capability);
+                                let candidate_value = value_for(&candidate).saturating_add(revisit.value);
+                                if candidate != experiment && candidate_value > value {
+                                    experiment = candidate;
+                                    value = candidate_value;
+                                }
+                            }
                             owner
                                 .eligible(self, &experiment, occupied, &active)
                                 .then_some(MechanicalPolicy {
                                     id: machine.id,
                                     experiment,
-                                    value: 1i64.saturating_add(reaction).saturating_add(
-                                        memory.and_then(|row| row.inquiry.as_ref()).map_or(0, |study| study.appeal(&experiment)),
-                                    ),
+                                    value,
                                     willing: true,
                                 })
                         })

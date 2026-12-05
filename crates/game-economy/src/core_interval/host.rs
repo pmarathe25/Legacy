@@ -98,7 +98,7 @@ pub use mechanics::{
     MechanicalDesignPreferences, MechanicalExploration, MechanicalLoadMaterial,
     MechanicalLoadOutcome, MechanicalLoadPolicy, MechanicalLoadRequest, MechanicalLoadResult,
     MechanicalMaterial, MechanicalMemory, MechanicalPolicy, MechanicalProcess, MechanicalReactions,
-    MechanicalTestimony, MechanicalTrialChange, MechanicalWatchPolicy, MechanicalWitnessRequest,
+    MechanicalRevisit, MechanicalTestimony, MechanicalTrialChange, MechanicalWatchPolicy, MechanicalWitnessRequest,
     WitnessedMechanicalResult,
 };
 pub use offers::CoreSocialResults;

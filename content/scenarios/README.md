@@ -106,6 +106,8 @@ A helper with a preference for domain `42` or `43` can carry an accepted crew co
 
 `economy-core-succession.toml` adds a personal takeover preference to the shared-work scenario. Use `retention_millis` under `[shared_work.succession]` to specify how long an open job and its site reservation remain available. The deadline starts when the job is set aside. At expiry the site opens and unused inputs enter the physical return queue.
 
+A `[[mechanics.memories]]` entry can set `exploration.revisit_stall` with `after_millis`, signed `change` values for force, distance or load, and a signed `value`. Once a personally observed stall is old enough, the character can weigh a changed trial against their usual approach and other activities. Trying it still requires reachable apparatus and the character's physical ability.
+
 `economy-core-exchange.toml` describes personal exchange policies and offers using named goods. Each `[[market.policies]]` entry has a person, `enabled`, `propose`, and `request_help` choices, optional minimum gain and help value, a `values` table keyed by good name, and optional personal influences. `[[market.offers]]` entries name a proposer and recipient and use `give` and `receive` tables keyed by good name. Offers do not reserve the stated goods.
 
 `economy-core-writing.toml` demonstrates a personal text author, a reader, script knowledge, text retention preferences, and physical paper and ink. Writing creates an identified page in the author's custody; reading depends on a person's own script knowledge and possession. Another person independently practices the known script using their own supplies.

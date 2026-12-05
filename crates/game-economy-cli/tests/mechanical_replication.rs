@@ -2,6 +2,84 @@ use game_economy::core_interval::{CoreHost, CoreRunEvent};
 use std::path::Path;
 
 #[test]
+fn a_person_can_reopen_a_stalled_inquiry_with_a_different_trial() {
+    use game_economy::core_interval::{MechanicalExploration, MechanicalReactions};
+    use game_mechanics::{Experiment, Outcome};
+
+    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let mut opening = game_economy_cli::core_scenario(
+        &content.join("scenarios/economy-core-mechanics.toml"),
+        &content,
+    )
+    .unwrap()
+    .snapshot();
+    opening.core.rules.hunger_per_tick = 0;
+    let schedule = opening.schedule.as_mut().unwrap();
+    schedule.period_millis = 300;
+    std::sync::Arc::make_mut(schedule.personal_choices.as_mut().unwrap())[0]
+        .preferences
+        .retain(|preference| preference.domain == 6);
+    let owner = opening.mechanics.as_mut().unwrap();
+    owner.policies.clear();
+    owner.memories[0].reactions = Some(MechanicalReactions {
+        stalled: -100,
+        ..Default::default()
+    });
+
+    let run = |workers, quantum, spans: &[u64], value| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut state = opening.clone();
+                state.core.physical.tick_millis = quantum;
+                let memory = &mut state.mechanics.as_mut().unwrap().memories[0];
+                memory.exploration = Some(
+                    serde_json::from_value::<MechanicalExploration>(serde_json::json!({
+                        "revisit_stall": {
+                            "after_millis":300,
+                            "change":{"distance":-20,"load":-980},
+                            "value":value
+                        }
+                    }))
+                    .unwrap(),
+                );
+                let mut host = CoreHost::resume(state).unwrap();
+                let request = Experiment {
+                    actor: 1,
+                    apparatus: 1,
+                    output_part: 1002,
+                    input_force: 100,
+                    input_distance: 100,
+                    load_force: 1000,
+                };
+                let prior = host.experiment_mechanics(&[request], &[]).unwrap();
+                assert_eq!(prior[0].outcome, Outcome::Stalled);
+                let mut trials = Vec::new();
+                for &span in spans {
+                    let advanced = host.advance_continuous(span, &[]).unwrap();
+                    assert_eq!(advanced.failure, None);
+                    for event in advanced.events {
+                        if let CoreRunEvent::MechanicalExperiments(rows) = event {
+                            trials.extend(rows.into_iter().map(|row| {
+                                (row.at_millis, row.input_distance, row.load_force, row.outcome)
+                            }));
+                        }
+                    }
+                    let state = serde_json::to_vec(&host.snapshot()).unwrap();
+                    host = CoreHost::resume(serde_json::from_slice(&state).unwrap()).unwrap();
+                }
+                trials
+            })
+    };
+    let expected = [(Some(300), 80, 20, Outcome::Moved)];
+    assert_eq!(run(1, 1001, &[301], 120), expected);
+    assert_eq!(run(6, 233, &[17, 216, 67, 1], 120), expected);
+    assert!(run(6, 233, &[299, 2], -120).is_empty());
+}
+
+#[test]
 fn people_can_copy_a_machine_they_actually_choose_to_watch() {
     let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
     let source = std::fs::read_to_string(
