@@ -11692,15 +11692,20 @@ preferences = [{ domain = 13, enabled = true, bias = 10 }]
     std::fs::remove_file(path).unwrap();
     let opening = opening.unwrap().snapshot();
 
-    let simulate = |workers| {
+    let simulate = |workers, consider_chain| {
         rayon::ThreadPoolBuilder::new()
             .num_threads(workers)
             .build()
             .unwrap()
             .install(|| {
-                let mut host = CoreHost::resume(opening.clone()).unwrap();
+                let mut state = opening.clone();
+                if consider_chain {
+                    state.mechanics.as_mut().unwrap().memories[0].design.as_mut().unwrap()
+                        .chain_value = Some(7);
+                }
+                let mut host = CoreHost::resume(state).unwrap();
                 let candidates = host.preview_mechanical_designs(&[1, 2], &[]).unwrap();
-                assert_eq!(candidates.len(), 18);
+                assert_eq!(candidates.len(), if consider_chain { 24 } else { 18 });
                 let choices: Vec<_> = host
                     .preview_personal_choices(&[])
                     .unwrap()
@@ -11714,10 +11719,13 @@ preferences = [{ domain = 13, enabled = true, bias = 10 }]
                             .iter()
                             .find(|part| part.parent.is_none())
                             .unwrap();
-                        (design.actor, input.component, design.apparatus.parts.len())
+                        let chain = design.apparatus.parts.iter().any(|part| {
+                            part.parent.is_some_and(|parent| parent != input.id)
+                        });
+                        (design.actor, input.component, design.apparatus.parts.len(), chain)
                     })
                     .collect();
-                assert_eq!(choices, [(1, 1, 3), (2, 2, 2)]);
+                assert_eq!(choices, [(1, 1, 3, consider_chain), (2, 2, 2, false)]);
                 let run = host.advance_continuous(1, &[]).unwrap();
                 assert_eq!(run.failure, None);
                 assert!(run.events.iter().any(|event| matches!(
@@ -11725,15 +11733,41 @@ preferences = [{ domain = 13, enabled = true, bias = 10 }]
                     if rows.len() == 2 && rows.iter().all(|row| row.accepted)
                 )));
                 let committed = host.snapshot();
-                let restored = CoreHost::resume(
+                let mut restored = CoreHost::resume(
                     serde_json::from_str(&serde_json::to_string(&committed).unwrap()).unwrap(),
                 )
                 .unwrap();
                 assert_eq!(restored.snapshot(), committed);
-                committed
+                let apparatus = committed.mechanics.as_ref().unwrap().world.apparatus.iter()
+                    .find(|machine| machine.parts.len() == 3)
+                    .unwrap();
+                let output = apparatus.parts.iter().find(|part| {
+                    !apparatus.parts.iter().any(|child| child.parent == Some(part.id))
+                }).unwrap();
+                let experiments = restored.experiment_mechanics(&[game_mechanics::Experiment {
+                    actor: 1,
+                    apparatus: apparatus.id,
+                    output_part: output.id,
+                    input_force: 20,
+                    input_distance: 180,
+                    load_force: 150,
+                }], &[]).unwrap();
+                let expected = if consider_chain {
+                    game_mechanics::Outcome::Moved
+                } else {
+                    game_mechanics::Outcome::Stalled
+                };
+                assert_eq!(experiments[0].outcome, expected);
+                if consider_chain {
+                    assert_eq!(experiments[0].travel, 10);
+                }
+                let tested = restored.snapshot();
+                assert_eq!(tested.core.physical.custody, committed.core.physical.custody);
+                tested
             })
     };
-    assert_eq!(simulate(1), simulate(4));
+    assert_eq!(simulate(1, false), simulate(4, false));
+    assert_eq!(simulate(1, true), simulate(4, true));
 }
 
 #[test]

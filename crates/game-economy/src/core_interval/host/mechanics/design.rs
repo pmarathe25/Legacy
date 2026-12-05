@@ -18,8 +18,12 @@ fn assemble(
     actor: u64,
     input: CandidatePart,
     outputs: &[CandidatePart],
+    chain: bool,
 ) -> Assembly {
     let mut id = game_genetics::random(seed ^ 0x6d65_6368_6465_7369, actor, round);
+    if chain {
+        id = game_genetics::random(id, 0x0063_6861_696e, 0);
+    }
     for part in std::iter::once(&input).chain(outputs) {
         id = game_genetics::random(id, part.item, u64::from(part.component));
     }
@@ -32,12 +36,18 @@ fn assemble(
     };
     let mut parts = Vec::with_capacity(outputs.len() + 1);
     parts.push(part(input, None, 1000));
-    let share_per_mille = 1000 / outputs.len() as u16;
-    parts.extend(
-        outputs
-            .iter()
-            .map(|&candidate| part(candidate, Some(input.item), share_per_mille)),
-    );
+    let share_per_mille = if chain {
+        1000
+    } else {
+        1000 / outputs.len() as u16
+    };
+    let mut parent = input.item;
+    for &output in outputs {
+        parts.push(part(output, Some(parent), share_per_mille));
+        if chain {
+            parent = output.item;
+        }
+    }
     parts.sort_unstable_by_key(|row| row.id);
     Assembly {
         actor,
@@ -122,17 +132,52 @@ impl CoreHost {
                     let mut designs = Vec::new();
                     for &input in &parts {
                         for &output in parts.iter().filter(|output| output.item != input.item) {
-                            designs.push(assemble(self.core.seed, round, actor, input, &[output]));
+                            designs.push(assemble(
+                                self.core.seed,
+                                round,
+                                actor,
+                                input,
+                                &[output],
+                                false,
+                            ));
                         }
                     }
                     if let Some(parts) = parts.get(..3) {
+                        let considers_chain = indexed(&owner.memories, actor, |row| row.person)
+                            .and_then(|memory| memory.design.as_ref())
+                            .is_some_and(|preferences| preferences.chain_value.is_some());
                         for &input in parts {
                             let outputs: Vec<_> = parts
                                 .iter()
                                 .copied()
                                 .filter(|part| part.item != input.item)
                                 .collect();
-                            designs.push(assemble(self.core.seed, round, actor, input, &outputs));
+                            designs.push(assemble(
+                                self.core.seed,
+                                round,
+                                actor,
+                                input,
+                                &outputs,
+                                false,
+                            ));
+                            if considers_chain {
+                                designs.push(assemble(
+                                    self.core.seed,
+                                    round,
+                                    actor,
+                                    input,
+                                    &outputs,
+                                    true,
+                                ));
+                                designs.push(assemble(
+                                    self.core.seed,
+                                    round,
+                                    actor,
+                                    input,
+                                    &[outputs[1], outputs[0]],
+                                    true,
+                                ));
+                            }
                         }
                     }
                     if let Some(memory) =
@@ -180,8 +225,19 @@ impl CoreHost {
         })
         .map_or(0, |row| row.value);
         let extra_parts = design.apparatus.parts.len().saturating_sub(2) as i64;
+        let chain_value = preferences
+            .chain_value
+            .filter(|_| {
+                design
+                    .apparatus
+                    .parts
+                    .iter()
+                    .any(|part| part.parent.is_some_and(|parent| parent != input.id))
+            })
+            .unwrap_or(0);
         1i64.saturating_add(input_value)
             .saturating_add(preferences.extra_part_value.saturating_mul(extra_parts))
+            .saturating_add(chain_value)
             .saturating_add(if design.replica.is_some() {
                 preferences.copy_value.unwrap_or(0)
             } else {

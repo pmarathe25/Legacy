@@ -25,10 +25,13 @@ This is a restoration inventory, not a claim of complete behavioral parity. A do
 
 People with optional mechanical exploration settings can propose changed trial
 conditions based on their own remembered outcomes, and compare different
-carried devices. This is an initial iterative experimentation path; general
-inference, retained design copying, and broader invention remain unfinished. Characters can now compare recorded
-experiments they actually performed under matching conditions, and their own
-forecast values affect subsequent trial choices.
+carried devices. Designers can compare branching and successive transmission
+through the same carried parts. A tested three-stage assembly can move a load
+that stalls when the same parts are arranged in a branch. A person can
+rebuild a design they tested using other carried parts. Using an apparatus
+for an authored material operation can produce a real ingredient for
+downstream work. Characters can compare experiments they performed under
+matching conditions, and their own forecasts affect subsequent trials.
 
 Cultivated seed cohorts can also express differently in named seasons, changing
 physical growth and the time at which their offspring can mature. This is an
