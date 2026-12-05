@@ -2038,29 +2038,28 @@ impl CoreHost {
         }
         let owner = self.mechanics.as_ref().ok_or("mechanics is not enabled")?;
         let draft = owner.stage_trials(self, requests)?;
-        let memories = (!owner.memories.is_empty()).then(|| {
-            owner
-                .memories
-                .par_iter()
-                .cloned()
-                .map(|mut memory| {
-                    if memory.retain
-                        && let Some(observation) =
-                            indexed(draft.observations(), memory.person, |row| row.actor)
-                    {
-                        if memory.observations.len() == memory.capacity {
-                            memory.observations.remove(0);
-                        }
-                        memory.observations.push(observation.clone());
-                    }
-                    memory
-                })
-                .collect::<Vec<_>>()
-        });
         let owner = self.mechanics.as_mut().expect("owner checked");
         let observations = owner.world.commit(draft)?;
-        if let Some(memories) = memories {
-            owner.memories = memories;
+        let remember = |memory: &mut MechanicalMemory, observation: &game_mechanics::Observation| {
+            if memory.retain {
+                if memory.observations.len() == memory.capacity {
+                    memory.observations.remove(0);
+                }
+                memory.observations.push(observation.clone());
+            }
+        };
+        if observations.len() < owner.memories.len() / 4 {
+            for observation in &observations {
+                if let Ok(slot) = owner.memories.binary_search_by_key(&observation.actor, |row| row.person) {
+                    remember(&mut owner.memories[slot], observation);
+                }
+            }
+        } else {
+            owner.memories.par_iter_mut().for_each(|memory| {
+                if let Some(observation) = indexed(&observations, memory.person, |row| row.actor) {
+                    remember(memory, observation);
+                }
+            });
         }
         owner.observations = observations.par_iter().cloned().collect();
         Ok(observations)

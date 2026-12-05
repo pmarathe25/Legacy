@@ -1370,7 +1370,12 @@ fn independent_physical_mechanics_benchmark() {
     let scheduled = std::env::var_os("LEGACY_MECHANICS_CHOICES").is_some() || watch_choices;
     let witnesses = std::env::var_os("LEGACY_MECHANICS_WITNESSES").is_some() || watch_choices;
     let retain = std::env::var_os("LEGACY_MECHANICS_MEMORIES").is_some() || witnesses;
+    let active = std::env::var("LEGACY_MECHANICS_ACTIVE")
+        .ok()
+        .map_or(count, |value| value.parse::<u64>().unwrap());
     assert!(!witnesses || !scheduled || watch_choices);
+    assert!(active > 0 && active <= count);
+    assert!(active == count || (!scheduled && !witnesses));
     let people_count = if witnesses { 2 * count + 1 } else { count + 1 };
     assert!(count > 0);
     let mut initial = fixture();
@@ -1547,7 +1552,7 @@ fn independent_physical_mechanics_benchmark() {
         host.enable_personal_choices(choices).unwrap();
     }
     let opening = host.snapshot();
-    let requests: Vec<_> = (2..=count + 1)
+    let requests: Vec<_> = (2..=active + 1)
         .map(|actor| Experiment {
             actor,
             apparatus: actor,
@@ -1601,7 +1606,7 @@ fn independent_physical_mechanics_benchmark() {
                 pool.install(|| host.experiment_mechanics(&requests, &[]).unwrap())
             };
             samples.push(start.elapsed());
-            assert_eq!(observations.len(), count as usize);
+            assert_eq!(observations.len(), active as usize);
             let result = (pool.install(|| host.snapshot()), observations);
             if retain {
                 assert!(
@@ -1615,7 +1620,7 @@ fn independent_physical_mechanics_benchmark() {
                         .all(|memory| if witnesses && memory.person > count + 1 {
                             memory.witnessed.len() == 1
                         } else {
-                            memory.observations.len() == 1
+                            memory.observations.len() == usize::from(memory.person <= active + 1)
                         })
                 );
             }
@@ -1627,7 +1632,7 @@ fn independent_physical_mechanics_benchmark() {
         }
         samples.sort_unstable();
         eprintln!(
-            "{workers} workers: {:?} median for {count} physical experiments; witnesses={witnesses}, concentrated={concentrated_watch}",
+            "{workers} workers: {:?} median for {active} physical experiments among {count} apparatus; witnesses={witnesses}, concentrated={concentrated_watch}",
             samples[1]
         );
     }

@@ -30,6 +30,11 @@ to track rates, deadlines, and behavior under different advance sizes. The
   fingerprints, median encounter time without disease fell from 162 to 131 ms
   on one worker and from 45 to 40 ms on six. With disease it fell from 241 to
   201 ms on one worker and from 69 to 62 ms on six.
+- Mechanical experiments update retained observations in place. A sparse
+  batch visits only the participants' records. With 20,000 independent
+  experiments and retained memories, median time fell from 72.7 to 55.7 ms on
+  one worker and from 18.4 to 15.6 ms on six. A single experiment among 50,000
+  apparatus completed in 0.176 ms on one worker.
 - A traveler can choose to return before reaching the expedition destination.
   The current physical leg finishes before the traveler can take a route home.
   Tests cover a save between the decision and the next arrival and compare
