@@ -2165,7 +2165,25 @@ quantity = 2
 cooling_value_per_degree = 1
 keep_value = 7
 own_cellar = { walking_cost_per_hour = 4 }
-visits = { attention = 5, max_age_millis = 604800000, walking_cost_per_hour = 4 }
+visits = { attention = 5, max_age_millis = 604800000, walking_cost_per_hour = 4, sharing = { willing = true } }
+
+[[local_transport.preservation]]
+person = 6
+region = 1
+good = "bread"
+quantity = 2
+cooling_value_per_degree = 1
+keep_value = 7
+visits = { attention = 5, max_age_millis = 604800000, walking_cost_per_hour = 4, reception = { value = 5, trust_weight = 1 } }
+
+[[local_transport.preservation]]
+person = 7
+region = 1
+good = "bread"
+quantity = 2
+cooling_value_per_degree = 1
+keep_value = 7
+visits = { attention = -1, max_age_millis = 604800000, walking_cost_per_hour = 4, reception = { value = -2, trust_weight = 1 } }
 
 [writing]
 retry_millis = 28800000
@@ -2184,6 +2202,7 @@ literacy = [{person=1,script=1,read=true,auto_read=true},{person=2,script=1,read
 compositions = [
     { person = 2, topics = [{ kind = "place", id = 1 }], value = 12, improvisation = { length = 3, refrain = true, affinity_weight = 1 } },
     { person = 43, topics = [{ kind = "place", id = 1 }, { kind = "person", id = 1 }], value = 9 },
+    { person = 44, value = 8, edition = { mode = "rephrase", affinity_weight = 1 } },
 ]
 [[writing.practice]]
 person = 1

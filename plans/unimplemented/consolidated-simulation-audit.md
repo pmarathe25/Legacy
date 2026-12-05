@@ -26,6 +26,25 @@ to track rates, deadlines, and behavior under different advance sizes. The
   split leaves separate observed histories. The report derives its groups from
   recurring physical cooperation and records founding and last membership.
 
+- A three-word holding phrase can include a place known to the speaker.
+  Two distinguishable demonstrations can lead the listener to adopt its
+  placement, reverse it, or leave it unlearned. Interpretation uses the
+  listener's own sound associations and order. Tests compare saved utterances
+  and learned placements across worker counts and advance partitions.
+
+- A character can copy a work from a page they physically hold or rephrase it
+  using their own associations and remembered explanations. Either choice
+  consumes real materials and identifies its source in the artifact and
+  history. A saved individual inscription that specifies a previous glyph
+  lapses if the person has since changed their mapping. Another writer's
+  selected inscription can still proceed.
+
+- A character can tell someone about a store they visited, including giving a
+  misleading temperature. The listener judges the claim and can remember it
+  separately from a visit. A trusted, inaccurate report motivates a walk in
+  the composed test. Physical temperature governs whether the person leaves
+  their food when they reach the store.
+
 - Selected meals recheck the exact actor, remembered hunger, intended
   source, and physical portion. The physical owner still arbitrates
   contenders for shared food. A saved meal becomes stale if the actor's
@@ -330,6 +349,9 @@ to track rates, deadlines, and behavior under different advance sizes. The
   throughput at six workers. The concentrated-meal run with direct meal
   revalidation reached 2.01 times at six, with the same hashes as its control.
   These development-profile timings ran under competing machine load.
+  A separate two-day run of the integrated language and writing revision
+  produced identical saves and 62 identical retained events using one-minute
+  advances with six workers and ten-minute advances with one worker.
 
 - The 300-year integrated history on revision d783554c is running with
   one-minute physical settlement and retains annual checkpoints. It reported
