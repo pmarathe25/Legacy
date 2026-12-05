@@ -2573,6 +2573,13 @@ group = 18
 minimum_companions = 1
 wait_millis = 7200000
 
+[[expedition_return_reviews]]
+person = 18
+continue_value = 20
+return_value = 0
+hunger_weight = 1
+fatigue_weight = 1
+
 [[expedition_invitation_preferences]]
 person = 19
 destination = 2

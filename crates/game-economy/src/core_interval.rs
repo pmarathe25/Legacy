@@ -81,6 +81,7 @@ pub use host::{AidGift, AidGiftObservation, AidTransition};
 pub use host::WorkTermsTransition;
 pub use host::DirectGivingEvent;
 pub use host::{ExpeditionEvent, ExpeditionEventKind, ExpeditionItinerary, ExpeditionStage};
+pub use game_economy_expeditions::outbound_review::ReturnReview as ExpeditionReturnReview;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

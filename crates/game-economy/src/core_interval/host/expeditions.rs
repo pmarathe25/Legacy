@@ -70,13 +70,22 @@ impl CoreHost {
         &mut self,
         blocked: &[u64],
     ) -> Result<(Vec<u64>, Vec<Event>), String> {
-        let Some(owner) = &self.expeditions else {
+        let Some(owner) = &mut self.expeditions else {
             return Ok((Vec::new(), Vec::new()));
         };
         if owner.itineraries.is_empty() {
             return Ok((Vec::new(), Vec::new()));
         }
+        let now = self.core.simulated_millis();
+        let fatigue = self.fatigue.as_ref();
+        let mut events = owner.review_outbound_returns(&self.core.people, blocked, now, |id| {
+            fatigue.map_or(0, |owner| {
+                let people = &owner.fatigue.people;
+                people.binary_search_by_key(&id, |person| person.id).ok().map_or(0, |index| people[index].fatigue)
+            })
+        });
         let busy = self.local_walk_exclusions(blocked);
+        let owner = self.expeditions.as_ref().expect("expeditions enabled");
         let observers: Vec<_> = owner
             .itineraries
             .par_iter()
@@ -99,7 +108,7 @@ impl CoreHost {
                     .then_some((row.person, row.destination))
             })
             .collect();
-        let mut events = self.observe_expedition_food(&observers)?;
+        events.extend(self.observe_expedition_food(&observers)?);
         let mut busy = blocked.to_vec();
         busy.par_extend(observers.par_iter().map(|&(person, _)| person));
         busy.par_sort_unstable();

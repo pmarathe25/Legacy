@@ -1,4 +1,6 @@
-use game_economy::core_interval::{CoreHost, CoreHostSnapshot, ExpeditionEventKind};
+use game_economy::core_interval::{
+    CoreHost, CoreHostSnapshot, CoreRunEvent, ExpeditionEventKind, ExpeditionReturnReview,
+};
 use game_economy_player::interval::Player;
 use std::path::Path;
 use std::sync::Arc;
@@ -172,4 +174,52 @@ fn a_traveler_can_choose_to_end_an_expedition_midway_and_return_via_a_waypoint()
         })
     };
     assert_eq!(run(1), run(6));
+}
+
+#[test]
+fn autonomous_travelers_reconsider_their_outbound_plans_using_personal_values() {
+    let opening = scene("autonomous-turnaround");
+    let run = |workers, hunger, partitions: &[u64]| {
+        rayon::ThreadPoolBuilder::new().num_threads(workers).build().unwrap().install(|| {
+            let mut host = CoreHost::resume(opening.clone()).unwrap();
+            let mut traveler = Player::new(&mut host, 1).unwrap();
+            traveler.plan_expedition(3, 500, None).unwrap();
+            traveler.continue_expedition().unwrap();
+            assert_eq!(traveler.advance(125).unwrap().failure, None);
+            let mut state = host.snapshot();
+            state.core.people[0].controlled = false;
+            state.core.people[0].hunger = hunger;
+            state.expeditions.as_mut().unwrap().return_reviews = vec![ExpeditionReturnReview {
+                person: 1,
+                continue_value: 10,
+                return_value: 2,
+                hunger_weight: 5,
+                fatigue_weight: 0,
+            }];
+            let mut host = CoreHost::resume(state).unwrap();
+            let mut decisions = Vec::new();
+            for &part in partitions {
+                let progress = host.advance_continuous(part, &[]).unwrap();
+                assert_eq!(progress.failure, None);
+                decisions.extend(progress.events.into_iter().filter_map(|event| match event {
+                    CoreRunEvent::Expeditions(rows) => Some(rows),
+                    _ => None,
+                }).flatten().filter(|row| row.kind == ExpeditionEventKind::ReturnChosen));
+                let saved = serde_json::to_vec(&host.snapshot()).unwrap();
+                host = CoreHost::resume(serde_json::from_slice(&saved).unwrap()).unwrap();
+            }
+            assert_eq!(decisions.len(), usize::from(hunger != 0));
+            if let Some(decision) = decisions.first() {
+                assert_eq!(decision.at_millis, 200);
+            }
+            let state = host.snapshot();
+            assert_eq!(state.core.travel.as_ref().unwrap().journeys[0].destination, 2);
+            assert_eq!(host.advance_continuous(400, &[]).unwrap().failure, None);
+            let state = host.snapshot();
+            assert_eq!(state.core.travel.as_ref().unwrap().journeys[0].destination, if hunger == 0 { 3 } else { 1 });
+            (state, decisions)
+        })
+    };
+    assert_eq!(run(1, 4, &[76]), run(6, 4, &[17, 59]));
+    run(6, 0, &[76]);
 }

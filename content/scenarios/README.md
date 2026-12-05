@@ -126,6 +126,8 @@ Controlled travelers can use `pause-travel` and `resume-travel` along a regional
 
 A controlled traveler can also choose to return from an expedition during the outbound leg. They finish that physical leg, then can continue the expedition toward home from the place they reached.
 
+An autonomous traveler with `[[expedition_return_reviews]]` compares `return_value` against `continue_value` while outbound. Their own `hunger_weight` and `fatigue_weight` can make turning back more or less appealing. A return decision preserves the current leg and changes the route they plan at the next waypoint.
+
 In `[taking.restitution]`, `recommend` profiles can ask someone they actually meet to return goods from a privately assessed taking. A profile names `person` and `valid_for_millis` and can set either bound on the investigator's own assessment. Each `respond` profile gives a person a signed `value` and optional signed `trust_weight`, `fear_weight`, and `obligation_weight`. A positive combined value can motivate the recipient to try a later transfer from their own custody. The transaction requires available goods and space with the original holder. A controlled respondent can inspect their heard recommendations with `restitution` and choose `restitution pay SPEAKER`.
 
 An optional `[[taking.inquiry_initiatives]]` profile gives a person their own value for asking a particular investigator about a subject and witness. A request requires the person's remembered observation or report and an actual conversation. The investigator can decline or later listen to testimony in a separate encounter. The request's lifetime is elapsed milliseconds. The controlled player can ask through `inquire INVESTIGATOR WITNESS SUBJECT MILLISECONDS`.

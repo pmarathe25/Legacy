@@ -88,6 +88,8 @@ struct Scenario {
     expedition_rendezvous: Vec<ScenarioExpeditionRendezvous>,
     #[serde(default)]
     expedition_return_rendezvous: Vec<ScenarioExpeditionRendezvous>,
+    #[serde(default)]
+    expedition_return_reviews: Vec<game_economy::core_interval::ExpeditionReturnReview>,
     stock_capacity: u64,
     food_relief_divisor: u32,
     rules: Rules,
@@ -1324,6 +1326,7 @@ pub fn core_scenario_with_options(
     let expedition_visit_unit_millis = authored.expedition_visit_unit_millis;
     let rendezvous = std::mem::take(&mut authored.expedition_rendezvous);
     let return_rendezvous = std::mem::take(&mut authored.expedition_return_rendezvous);
+    let mut return_reviews = std::mem::take(&mut authored.expedition_return_reviews);
     let on_site_meals = authored.on_site_meals;
     let fatigue_rate_period_millis = authored.fatigue_rate_period_millis;
     let elapsed_fatigue = authored.elapsed_fatigue;
@@ -1492,6 +1495,10 @@ pub fn core_scenario_with_options(
                 wait_millis: row.wait_millis,
             })?;
         }
+    }
+    if !return_reviews.is_empty() {
+        return_reviews.par_sort_unstable_by_key(|row| row.person);
+        snapshot.expeditions.as_mut().ok_or("return reviews require expeditions")?.return_reviews = return_reviews;
     }
     if let Some(config) = work_capabilities {
         let vigor_locus = config.vigor_locus.as_ref().map(|name| {

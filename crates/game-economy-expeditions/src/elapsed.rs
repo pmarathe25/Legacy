@@ -152,6 +152,8 @@ pub struct SupplyAcquisition {
 pub struct Expeditions {
     pub next_id: u64,
     pub itineraries: Vec<Itinerary>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub return_reviews: Vec<crate::outbound_review::ReturnReview>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invitation_pressure: Option<u64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -285,6 +287,7 @@ impl Expeditions {
         Ok(Self {
             next_id: owner.next_id,
             itineraries,
+            return_reviews: Vec::new(),
             invitation_pressure: owner.pressure_threshold,
             pending_events: Vec::new(),
             invitations: Invitations::default(),
@@ -308,6 +311,8 @@ impl Expeditions {
         active.par_sort_unstable();
         if self.next_id == 0
             || self.invitation_pressure == Some(0)
+            || self.return_reviews.par_windows(2).any(|rows| rows[0].person >= rows[1].person)
+            || self.return_reviews.par_iter().any(|row| !people.contains(&row.person))
             || self.pending_events.par_iter().any(|event| {
                 event.at_millis > now || self.itineraries.binary_search_by_key(&event.itinerary, |row| row.id)
                     .ok().is_none_or(|index| self.itineraries[index].person != event.person)
@@ -533,10 +538,7 @@ impl Expeditions {
             .find(|row| row.person == person && row.stage.active())
             .ok_or("no active itinerary")?;
         match row.stage {
-            Stage::Outbound => {
-                row.stage = Stage::Returning;
-                row.rendezvous = None;
-            }
+            Stage::Outbound => row.turn_back(),
             Stage::Visiting { .. } | Stage::ReadyToReturn => row.stage = Stage::ReadyToReturn,
             Stage::Returning => {}
             _ => return Err("return requires an expedition already underway".into()),
