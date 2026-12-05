@@ -116,11 +116,8 @@ impl Person {
         hunger_period: u64,
         damage: StarvationRate,
     ) -> Result<Option<u128>, &'static str> {
-        if damage.per_millis == 0 || self.starvation_remainder >= damage.per_millis {
-            return Err("invalid fractional starvation damage");
-        }
-        let crossing = self.hunger_threshold_after(threshold, hunger_rate, hunger_period)?;
-        if self.health == 0 || self.immortal.is_some() || damage.units == 0 {
+        let crossing = self.starvation_exposure_after(threshold, hunger_rate, hunger_period, damage)?;
+        if damage.units == 0 {
             return Ok(None);
         }
         let Some(crossing) = crossing else {
@@ -129,6 +126,19 @@ impl Person {
         let needed = u128::from(self.health) * u128::from(damage.per_millis)
             - u128::from(self.starvation_remainder);
         Ok(Some(crossing + needed.div_ceil(u128::from(damage.units))))
+    }
+
+    fn starvation_exposure_after(
+        &self,
+        threshold: u32,
+        hunger_rate: u32,
+        hunger_period: u64,
+        damage: StarvationRate,
+    ) -> Result<Option<u128>, &'static str> {
+        if damage.per_millis == 0 || self.starvation_remainder >= damage.per_millis {
+            return Err("invalid fractional starvation damage");
+        }
+        self.hunger_threshold_after(threshold, hunger_rate, hunger_period)
     }
 
     /// Apply elapsed starvation exposure using the opening hunger state.
@@ -140,18 +150,13 @@ impl Person {
         damage: StarvationRate,
         elapsed_millis: u64,
     ) -> Result<(), &'static str> {
-        let death = self.starvation_death_after(threshold, hunger_rate, hunger_period, damage)?;
-        if self.health == 0 || self.immortal.is_some() {
-            return Ok(());
-        }
-        let Some(crossing) = self.hunger_threshold_after(threshold, hunger_rate, hunger_period)?
-        else {
+        let Some(crossing) = self.starvation_exposure_after(threshold, hunger_rate, hunger_period, damage)? else {
             return Ok(());
         };
         let exposure = u128::from(elapsed_millis).saturating_sub(crossing);
         let credit = u128::from(self.starvation_remainder) + exposure * u128::from(damage.units);
         let amount = credit / u128::from(damage.per_millis);
-        if death.is_some_and(|after| after <= u128::from(elapsed_millis)) {
+        if amount >= u128::from(self.health) {
             self.health = 0;
             self.starvation_remainder = 0;
         } else {

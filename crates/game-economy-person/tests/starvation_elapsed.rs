@@ -87,3 +87,32 @@ fn simultaneous_death_prediction_is_deterministic_across_workers() {
     assert_eq!(result.len(), 2048);
     assert!(result.iter().all(|id| id % 2 == 0));
 }
+
+#[test]
+fn applied_damage_turns_fatal_on_the_forecast_millisecond_after_a_hunger_crossing() {
+    let mut rules = rules();
+    rules.hunger_rate = Some(HungerRate {
+        units: 3,
+        per_millis: 1000,
+    });
+    rules.starvation_rate = Some(StarvationRate {
+        units: 2,
+        per_millis: 1000,
+    });
+    let mut opening = person(1);
+    opening.health = 2;
+    opening.hunger = 1;
+    opening.hunger_remainder = 997;
+    opening.starvation_remainder = 1;
+    let death = opening
+        .starvation_death_after(2, 3, 1000, rules.starvation_rate.unwrap())
+        .unwrap()
+        .unwrap() as u64;
+    assert_eq!(death, 1001);
+    let before = game_economy_person::project_vitals(&opening, &rules, death - 1, 1000).unwrap();
+    assert_eq!((before.health, before.starvation_remainder), (1, 999));
+    let split = game_economy_person::project_vitals(&before, &rules, 1, 1000).unwrap();
+    let whole = game_economy_person::project_vitals(&opening, &rules, death, 1000).unwrap();
+    assert_eq!((whole.health, whole.starvation_remainder), (0, 0));
+    assert_eq!(whole, split);
+}
