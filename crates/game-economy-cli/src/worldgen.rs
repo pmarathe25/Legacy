@@ -1,4 +1,5 @@
 //! Generate independent physical regions and connected routes from authored biomes.
+mod wildlife;
 use super::{GatheringConfig, Region, ResourceConfig, Route, Scenario};
 use rayon::prelude::*;
 use serde::Deserialize;
@@ -25,6 +26,8 @@ struct Biome {
     climate: Option<Weather>,
     #[serde(default)]
     resources: Vec<ResourcePatch>,
+    #[serde(default)]
+    wildlife: Vec<wildlife::Population>,
 }
 
 #[derive(Deserialize)]

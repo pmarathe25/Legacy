@@ -48,6 +48,18 @@ fn a_seeded_world_builds_reachable_biomes_and_stocks_actual_founders() {
         .unwrap()
         .climates;
     assert_eq!(climates.len(), 8);
+    let animals = &state.fauna.as_ref().unwrap().animals;
+    assert!(animals.windows(2).all(|rows| rows[0].id + 1 == rows[1].id));
+    assert!(
+        animals
+            .iter()
+            .all(|animal| animal.parents.is_none() && animal.genome.named_loci.is_some())
+    );
+    assert!(
+        animals
+            .windows(2)
+            .any(|rows| rows[0].genome != rows[1].genome)
+    );
     assert!(climates.iter().any(|climate| climate.ambient_celsius == 7));
     assert!(climates.iter().any(|climate| climate.ambient_celsius == 17));
     for climate in climates {
@@ -76,6 +88,13 @@ fn a_seeded_world_builds_reachable_biomes_and_stocks_actual_founders() {
         assert_eq!(
             node.capacity,
             if climate.ambient_celsius == 7 { 35 } else { 80 }
+        );
+        assert_eq!(
+            animals
+                .iter()
+                .filter(|animal| animal.region == climate.region)
+                .count(),
+            if climate.ambient_celsius == 7 { 4 } else { 2 }
         );
     }
     assert!(state.agreements.is_none());
@@ -116,6 +135,19 @@ fn a_seeded_world_builds_reachable_biomes_and_stocks_actual_founders() {
         .find(|row| row.id == node.id)
         .unwrap();
     assert_eq!(after.available, node.available - 3);
+    assert_eq!(
+        resumed.advance_continuous(3_420_000, &[]).unwrap().failure,
+        None
+    );
+    assert!(
+        resumed
+            .snapshot()
+            .fauna
+            .unwrap()
+            .animals
+            .iter()
+            .all(|animal| animal.age == 8761)
+    );
 }
 
 fn stock_in(state: &CoreHostSnapshot, region: u64, name: &str) -> u64 {

@@ -2898,10 +2898,13 @@ fn build_scenario(
             })
         })
         .transpose()?;
-    let fauna = scenario
+    let mut fauna = scenario
         .fauna
         .map(|config| config.build(|name| goods.get(name).copied()))
         .transpose()?;
+    if let Some(worldgen) = &scenario.worldgen {
+        worldgen.seed_wildlife(scenario.seed, fauna.as_mut())?;
+    }
     let animal_care = scenario
         .animal_care
         .map(|config| config.build(|name| goods.get(name).copied()))

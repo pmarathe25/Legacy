@@ -18,7 +18,10 @@ to track rates, deadlines, and behavior under different advance sizes. The
   local climates, and seed physical stocks in proportion to the people who
   actually start in each region. Generated renewable patches use the ordinary
   gathering action and elapsed renewal. Tests compare one and six workers,
-  reload the generated world, and gather from a real patch.
+  reload the generated world, and gather from a real patch. Habitat settings
+  also seed living animals with individual genomes using authored species.
+  The replay checks biome populations, distinct genomes, and the first
+  ecological age advance after reloading.
 - A person can use their own assessment of a disputed transfer to recommend
   restitution in a conversation. The respondent can later choose to move
   their own goods, with their own preferences and feelings as motives. The

@@ -25,6 +25,7 @@ stock = { timber = 60 }
 stock_per_founder = { grain = 25 }
 climate = { ambient_celsius = 17 }
 resources = [{ good = "wild-berries", capacity = 80, yield_per_action = 4, renewal_rate = { units = 1, per_millis = 120000 } }]
+wildlife = [{ species = 1, count = 2 }]
 
 [[worldgen.biomes]]
 weight = 2
@@ -32,6 +33,7 @@ stock = { timber = 20 }
 stock_per_founder = { grain = 12 }
 climate = { ambient_celsius = 7, wetting_per_sample = 30 }
 resources = [{ good = "wild-berries", capacity = 35, yield_per_action = 4, renewal_rate = { units = 1, per_millis = 120000 } }]
+wildlife = [{ species = 1, count = 4 }]
 
 [[population]]
 start_id = 1
@@ -58,3 +60,27 @@ drying_per_sample = 20
 climates = []
 shelter_choices = []
 bodies = []
+
+[fauna]
+animals = []
+next_id = 1
+lifecycle_period_millis = 3600000
+
+[[fauna.species]]
+id = 1
+name = "highland grazer"
+food_good = "grain"
+intake = 1
+hunger_per_tick = 1
+relief_per_unit = 1
+starvation_threshold = 50
+starvation_damage = 1
+max_health = 100
+adult_age = 8760
+fertile_until = 109500
+lifespan = 131400
+gestation = 3650
+conception_one_in = 12000
+breeding_max_hunger = 20
+newborn_health = 100
+traits = { loci = [{ id = 1, name = "courtship-drive", default_alleles = [500, 500] }], mate_desire_locus = 1 }
