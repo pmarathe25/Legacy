@@ -146,6 +146,7 @@ fn observation(event: &CoreRunEvent, current_tick: &mut u64) -> Option<Value> {
             json!({"kind":"construction","at_millis":at_millis,"events":events})
         ),
         CoreRunEvent::LocalCarries(rows) if !rows.is_empty() => Some(json!({"kind":"local_carrying","events":rows})),
+        CoreRunEvent::SuccessionExpiry { at_millis, jobs } => Some(json!({"kind":"work_vacancies_closed","at_millis":at_millis,"jobs":jobs})),
         CoreRunEvent::CrewStarts { at_millis, crew } => Some(json!({"kind":"crew_starts","at_millis":at_millis,"events":crew})),
         CoreRunEvent::PromiseTransfers { at_millis, transfers } => Some(json!({"kind":"promise_transfers","at_millis":at_millis,"events":transfers})),
         CoreRunEvent::AgreementExpiry { at_millis, events } => Some(json!({"kind":"agreement_expiry","at_millis":at_millis,"events":events})),

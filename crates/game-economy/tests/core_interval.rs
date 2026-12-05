@@ -17192,6 +17192,8 @@ fn core_host_shared_work_benchmark() {
             preferences,
             events: vec![],
             succession: succession.then(|| game_economy_work::succession::Succession {
+                retention_millis: None,
+                vacancies: Vec::new(),
                 retention: 3,
                 engagements: vec![],
                 preferences: (jobs + 1..=count)

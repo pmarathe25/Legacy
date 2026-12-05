@@ -102,7 +102,7 @@ An ordinary worker can compare continuing with a voluntary break (domain `39`) o
 
 `economy-expedition-rendezvous.toml` shows `[[expedition_return_rendezvous]]`. Each traveler specifies a group, minimum number of companions, and maximum wait in milliseconds that begins when their visit ends. A shared departure requires matching routes and actual physical admission. An invitation can mention a return group, and each responder may select that group independently of their outbound choice.
 
-`economy-core-succession.toml` adds a personal takeover preference to the shared-work scenario.
+`economy-core-succession.toml` adds a personal takeover preference to the shared-work scenario. Use `retention_millis` under `[shared_work.succession]` to specify how long an open job and its site reservation remain available. The deadline starts when the job is set aside. At expiry the site opens and unused inputs enter the physical return queue.
 
 `economy-core-exchange.toml` describes personal exchange policies and offers using named goods. Each `[[market.policies]]` entry has a person, `enabled`, `propose`, and `request_help` choices, optional minimum gain and help value, a `values` table keyed by good name, and optional personal influences. `[[market.offers]]` entries name a proposer and recipient and use `give` and `receive` tables keyed by good name. Offers do not reserve the stated goods.
 

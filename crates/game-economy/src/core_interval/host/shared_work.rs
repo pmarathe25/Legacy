@@ -925,10 +925,10 @@ impl CoreHost {
         {
             return Err("publish pending interval events before suspending work".into());
         }
-        let until = tick
-            .checked_add(succession.retention)
-            .and_then(|tick| tick.checked_add(1))
-            .ok_or("work retention overflow")?;
+        let closes_at = succession.retention_deadline(self.core.simulated_millis())?;
+        let until = if closes_at.is_some() { u64::MAX } else {
+            tick.checked_add(succession.retention).and_then(|tick| tick.checked_add(1)).ok_or("work retention overflow")?
+        };
         let facilities = &self
             .sites
             .as_ref()
@@ -951,6 +951,9 @@ impl CoreHost {
         let mut ended: Vec<_> = requests.par_iter().map(|row| row.0).collect();
         ended.par_sort_unstable();
         self.core.physical.suspend_interval_work(&transitions)?;
+        if let Some(closes_at) = closes_at {
+            self.open_succession_vacancies(&ended, closes_at);
+        }
         self.finished_shared_jobs(&ended, &[]);
         self.paused_work_rates
             .retain(|row| ended.binary_search(&row.0).is_err());
@@ -992,6 +995,7 @@ impl CoreHost {
         let offset = self.core.elapsed_millis().ok_or("no physical interval")?;
         if offset >= self.core.physical.tick_millis()
             || self.core.next_deadline(None)?.after_millis == 0
+            || self.next_succession_expiry() == Some(0)
         {
             return Err("publish pending interval events before succession".into());
         }
@@ -1093,6 +1097,7 @@ impl CoreHost {
         succession
             .engagements
             .par_sort_unstable_by_key(|row| row.job);
+        succession.retain_vacancies(self.core.physical.work());
         self.work_checked_revision = None;
         Ok(adoptions)
     }
@@ -1165,10 +1170,85 @@ impl CoreHost {
         if eligible.is_empty() {
             return Ok((eligible, 0));
         }
-        let until = tick
-            .checked_add(owner.retention)
-            .and_then(|tick| tick.checked_add(1))
-            .ok_or("work retention overflow")?;
+        let until = if owner.retention_millis.is_some() { u64::MAX } else {
+            tick.checked_add(owner.retention).and_then(|tick| tick.checked_add(1)).ok_or("work retention overflow")?
+        };
         Ok((eligible, until))
+    }
+}
+
+impl CoreHost {
+    pub(super) fn next_succession_expiry(&self) -> Option<u64> {
+        let expiry = self
+            .shared_work
+            .as_ref()?
+            .owner
+            .succession
+            .as_ref()?
+            .vacancies
+            .first()?
+            .closes_at_millis;
+        u64::try_from(expiry.saturating_sub(self.core.simulated_millis())).ok()
+    }
+
+    pub(super) fn prune_elapsed_vacancies(&mut self) {
+        if let Some(succession) = self
+            .shared_work
+            .as_mut()
+            .and_then(|work| work.owner.succession.as_mut())
+        {
+            succession.retain_vacancies(self.core.physical.work());
+        }
+    }
+
+    pub(super) fn open_succession_vacancies(&mut self, jobs: &[u64], closes_at_millis: u128) {
+        if let Some(succession) = self
+            .shared_work
+            .as_mut()
+            .and_then(|work| work.owner.succession.as_mut())
+        {
+            succession.vacancies.par_extend(jobs.par_iter().map(|&job| {
+                game_economy_work::succession::Vacancy {
+                    closes_at_millis,
+                    job,
+                }
+            }));
+            succession.vacancies.par_sort_unstable();
+        }
+    }
+
+    pub(super) fn expire_succession_vacancies(&mut self) -> Result<Vec<u64>, String> {
+        let Some(succession) = self
+            .shared_work
+            .as_ref()
+            .and_then(|work| work.owner.succession.as_ref())
+        else {
+            return Ok(Vec::new());
+        };
+        let now = self.core.simulated_millis();
+        let due = succession
+            .vacancies
+            .partition_point(|row| row.closes_at_millis <= now);
+        if due == 0 {
+            return Ok(Vec::new());
+        }
+        let mut jobs: Vec<_> = succession.vacancies[..due]
+            .par_iter()
+            .map(|row| row.job)
+            .collect();
+        jobs.par_sort_unstable();
+        let sites = self.stage_sites(&[], &jobs, false);
+        self.core.physical.expire_interval_vacancies(&jobs)?;
+        if let Some(sites) = sites {
+            self.sites = Some(sites);
+        }
+        let succession = self
+            .shared_work
+            .as_mut()
+            .and_then(|work| work.owner.succession.as_mut())
+            .expect("checked succession");
+        succession.vacancies.drain(..due);
+        self.work_checked_revision = None;
+        Ok(jobs)
     }
 }

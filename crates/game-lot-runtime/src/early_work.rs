@@ -828,6 +828,43 @@ impl Runtime {
         self.epoch = epoch;
         Ok(())
     }
+    /// End elapsed vacancies; their goods remain with the physical return queue.
+    pub fn expire_interval_vacancies(&mut self, jobs: &[u64]) -> Result<(), String> {
+        if jobs.is_empty() {
+            return Ok(());
+        }
+        let interval = self
+            .work_interval
+            .as_ref()
+            .ok_or("no physical work interval")?;
+        if interval.tick != self.tick()
+            || interval.custody_revision != self.store.revision()
+            || interval.elapsed_millis >= self.tick_millis
+            || jobs.par_windows(2).any(|pair| pair[0] >= pair[1])
+            || jobs.par_iter().any(|job| {
+                self.work
+                    .binary_search_by_key(job, |row| row.job.id)
+                    .ok()
+                    .is_none_or(|index| {
+                        self.work[index].phase != (Phase::Suspended { until: u64::MAX })
+                    })
+            })
+        {
+            return Err("invalid elapsed work vacancy expiry".into());
+        }
+        let epoch = self
+            .epoch
+            .checked_add(1)
+            .ok_or("physical work revision overflow")?;
+        self.work.par_iter_mut().for_each(|row| {
+            if jobs.binary_search(&row.job.id).is_ok() {
+                row.phase = Phase::Returning;
+            }
+        });
+        self.epoch = epoch;
+        Ok(())
+    }
+
     /// Preserve an unfinished job and its inputs for a personally chosen successor.
     pub fn suspend_interval_work(&mut self, requests: &[crate::Suspension]) -> Result<(), String> {
         let interval = self

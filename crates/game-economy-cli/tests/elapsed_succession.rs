@@ -1,0 +1,127 @@
+use game_economy::core_interval::{CoreHost, CoreRunEvent};
+use game_production::Start;
+use std::path::Path;
+
+fn opening(quantum: u64, willing: bool) -> CoreHost {
+    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let source = std::fs::read_to_string(content.join("scenarios/economy-core-succession.toml"))
+        .unwrap()
+        .replace("retention = 3", "retention_millis = 401");
+    let path = std::env::temp_dir().join(format!(
+        "legacy-elapsed-succession-{}-{quantum}-{willing}.toml",
+        std::process::id()
+    ));
+    std::fs::write(&path, source).unwrap();
+    let loaded = game_economy_cli::core_scenario(&path, &content);
+    std::fs::remove_file(path).unwrap();
+    let mut state = loaded.unwrap().snapshot();
+    let recipe = state
+        .core
+        .physical
+        .recipes
+        .iter()
+        .find(|row| row.name == "fixture-tool")
+        .unwrap()
+        .id;
+    state.core.physical.tick_millis = quantum;
+    let succession = state
+        .shared_work
+        .as_mut()
+        .unwrap()
+        .owner
+        .succession
+        .as_mut()
+        .unwrap();
+    assert_eq!(succession.retention_millis, Some(401));
+    succession.preferences[0].willing = willing;
+    let mut host = CoreHost::resume(state).unwrap();
+    let request = Start {
+        id: 1,
+        worker: 2,
+        region: 1,
+        recipe,
+        units: 1,
+    };
+    assert_eq!(
+        host.start_chosen_work(&[(request, 1)]).unwrap(),
+        [(1, true)]
+    );
+    host.suspend_shared_work(&[(1, 2)]).unwrap();
+    host
+}
+
+fn reload(host: CoreHost) -> CoreHost {
+    let data = serde_json::to_vec(&host.snapshot()).unwrap();
+    CoreHost::resume(serde_json::from_slice(&data).unwrap()).unwrap()
+}
+
+#[test]
+fn a_vacant_job_releases_its_site_on_its_elapsed_deadline() {
+    let run = |workers, quantum, steps: &[u64]| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut host = opening(quantum, false);
+                let result = host.advance_continuous(399, &[]).unwrap();
+                assert_eq!(result.failure, None);
+                let before = host.snapshot();
+                assert_eq!(before.sites.unwrap().facilities.bindings.len(), 1);
+                assert_eq!(
+                    before.core.physical.work[0].phase,
+                    game_lot_runtime::Phase::Suspended { until: u64::MAX }
+                );
+                assert_eq!(host.next_deadline(None).unwrap().after_millis, 2);
+                let mut expires = Vec::new();
+                for &step in steps {
+                    host = reload(host);
+                    let run = host.advance_continuous(step, &[]).unwrap();
+                    assert_eq!(run.failure, None);
+                    for event in run.events {
+                        if let CoreRunEvent::SuccessionExpiry { at_millis, jobs } = event {
+                            expires.push((at_millis, jobs));
+                        }
+                    }
+                }
+                let state = host.snapshot();
+                assert!(state.sites.unwrap().facilities.bindings.is_empty());
+                assert_eq!(
+                    state.core.physical.work[0].phase,
+                    game_lot_runtime::Phase::Returning
+                );
+                assert_eq!(expires, [(401, vec![1])]);
+                expires
+            })
+    };
+    assert_eq!(run(1, 1001, &[7]), run(6, 233, &[1, 2, 4]));
+}
+
+#[test]
+fn a_personal_takeover_clears_the_open_vacancy_before_expiry() {
+    let mut host = reload(opening(1001, true));
+    let adoption = host.take_over_work_autonomously(&[], 1).unwrap();
+    assert_eq!(adoption.len(), 1);
+    assert_eq!(adoption[0].worker, 1);
+    let mut host = reload(host);
+    let run = host.advance_continuous(408, &[]).unwrap();
+    assert_eq!(run.failure, None);
+    assert!(
+        !run.events
+            .iter()
+            .any(|event| matches!(event, CoreRunEvent::SuccessionExpiry { .. }))
+    );
+    let state = host.snapshot();
+    assert_eq!(state.sites.unwrap().facilities.bindings.len(), 1);
+    assert!(
+        state
+            .shared_work
+            .unwrap()
+            .owner
+            .succession
+            .unwrap()
+            .vacancies
+            .is_empty()
+    );
+    assert_eq!(state.core.physical.work[0].job.worker, 1);
+}

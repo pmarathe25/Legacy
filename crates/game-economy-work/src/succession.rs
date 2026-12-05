@@ -31,7 +31,12 @@ pub struct Preference {
 #[serde(deny_unknown_fields)]
 pub struct Succession {
     /// Boundaries for which a departing lead's reserved inputs remain at the site.
+    #[serde(default)]
     pub retention: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retention_millis: Option<u64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub vacancies: Vec<Vacancy>,
     #[serde(default)]
     pub preferences: Vec<Preference>,
     /// The original relationship relevant to a currently adopted job.
@@ -43,6 +48,8 @@ impl Clone for Succession {
     fn clone(&self) -> Self {
         Self {
             retention: self.retention,
+            retention_millis: self.retention_millis,
+            vacancies: self.vacancies.clone(),
             preferences: self.preferences.par_iter().cloned().collect(),
             engagements: self.engagements.par_iter().cloned().collect(),
         }
@@ -57,11 +64,22 @@ pub struct Engagement {
     pub former_worker: u64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Vacancy {
+    pub closes_at_millis: u128,
+    pub job: u64,
+}
+
 impl Succession {
     pub fn validate(&self, people: &HashSet<u64>) -> Result<(), String> {
         let mut actors: Vec<_> = self.preferences.par_iter().map(|p| p.person).collect();
         actors.par_sort_unstable();
-        if self.retention == 0
+        if self
+            .retention_millis
+            .map_or(self.retention == 0, |duration| duration == 0)
+            || (self.retention_millis.is_none() && !self.vacancies.is_empty())
+            || self.vacancies.par_windows(2).any(|rows| rows[0] >= rows[1])
             || actors.par_windows(2).any(|p| p[0] == p[1])
             || self
                 .preferences
@@ -84,14 +102,45 @@ impl Succession {
     }
 
     pub fn validate_links(&self, work: &[Work]) -> Result<(), String> {
-        if self.engagements.par_iter().any(|e| {
-            work.binary_search_by_key(&e.job, |w| w.job.id)
-                .ok()
-                .is_none_or(|i| work[i].phase != Phase::Working || work[i].job.worker != e.person)
-        }) {
+        let jobs: HashSet<_> = self
+            .vacancies
+            .par_iter()
+            .map(|vacancy| vacancy.job)
+            .collect();
+        if jobs.len() != self.vacancies.len()
+            || self.vacancies.par_iter().any(|vacancy| {
+                work.binary_search_by_key(&vacancy.job, |row| row.job.id)
+                    .ok()
+                    .is_none_or(|index| work[index].phase != (Phase::Suspended { until: u64::MAX }))
+            })
+            || self.engagements.par_iter().any(|e| {
+                work.binary_search_by_key(&e.job, |w| w.job.id)
+                    .ok()
+                    .is_none_or(|i| {
+                        work[i].phase != Phase::Working || work[i].job.worker != e.person
+                    })
+            })
+        {
             return Err("invalid work succession engagement".into());
         }
         Ok(())
+    }
+
+    pub fn retention_deadline(&self, now: u128) -> Result<Option<u128>, String> {
+        self.retention_millis
+            .map(|duration| {
+                now.checked_add(u128::from(duration))
+                    .ok_or_else(|| "work retention deadline overflow".into())
+            })
+            .transpose()
+    }
+
+    pub fn retain_vacancies(&mut self, work: &[Work]) {
+        self.vacancies.retain(|vacancy| {
+            work.binary_search_by_key(&vacancy.job, |row| row.job.id)
+                .ok()
+                .is_some_and(|index| matches!(work[index].phase, Phase::Suspended { .. }))
+        });
     }
 
     /// Reconsider each successor's own preference against their original relationship.

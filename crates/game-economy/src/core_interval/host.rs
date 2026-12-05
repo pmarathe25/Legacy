@@ -1901,8 +1901,32 @@ impl CoreHost {
         if self.next_local_goal_search_expiry() == Some(0) {
             self.expire_local_goal_searches();
         }
-        let millis = self.next_local_goal_search_expiry().map_or(millis, |after| millis.min(after));
-        let progress = self.progress_with_activity(millis, &[], None, None, false)?.millis;
+        if self.next_succession_expiry() == Some(0)
+            && self
+                .core
+                .elapsed_millis()
+                .is_some_and(|offset| offset < self.core.physical.tick_millis())
+        {
+            self.expire_succession_vacancies()?;
+        }
+        let millis = [
+            self.next_local_goal_search_expiry(),
+            self.next_succession_expiry(),
+        ]
+        .into_iter()
+        .flatten()
+        .fold(millis, u64::min);
+        let progress = self
+            .progress_with_activity(millis, &[], None, None, false)?
+            .millis;
+        if self.next_succession_expiry() == Some(0)
+            && self
+                .core
+                .elapsed_millis()
+                .is_some_and(|offset| offset < self.core.physical.tick_millis())
+        {
+            self.expire_succession_vacancies()?;
+        }
         if self.next_local_goal_search_expiry() == Some(0) {
             self.expire_local_goal_searches();
         }
@@ -1949,6 +1973,7 @@ impl CoreHost {
         let fear_relaxation = self.next_fear_relaxation();
         let agreement_expiry = self.next_agreement_expiry();
         let work_request_expiry = self.next_work_request_expiry();
+        let succession_expiry = self.next_succession_expiry();
         let hauling_request_expiry = self.next_hauling_request_expiry();
         let food_request_expiry = self.next_elapsed_food_request_expiry();
         let farm_request_expiry = self.next_farm_request_expiry();
@@ -1976,6 +2001,7 @@ impl CoreHost {
             fear_relaxation,
             agreement_expiry,
             work_request_expiry,
+            succession_expiry,
             hauling_request_expiry,
             food_request_expiry,
             farm_request_expiry,
@@ -2015,6 +2041,7 @@ impl CoreHost {
                     fear_relaxation: fear_relaxation == Some(after_millis),
                     agreement_expiry: agreement_expiry == Some(after_millis),
                     work_request_expiry: work_request_expiry == Some(after_millis),
+                    succession_expiry: succession_expiry == Some(after_millis),
                     hauling_request_expiry: hauling_request_expiry == Some(after_millis),
                     food_request_expiry: food_request_expiry == Some(after_millis),
                     farm_request_expiry: farm_request_expiry == Some(after_millis),
@@ -2045,6 +2072,7 @@ impl CoreHost {
                 deadline.fear_relaxation = fear_relaxation == Some(after_millis);
                 deadline.agreement_expiry = agreement_expiry == Some(after_millis);
                 deadline.work_request_expiry = work_request_expiry == Some(after_millis);
+                deadline.succession_expiry = succession_expiry == Some(after_millis);
                 deadline.hauling_request_expiry = hauling_request_expiry == Some(after_millis);
                 deadline.food_request_expiry = food_request_expiry == Some(after_millis);
                 deadline.farm_request_expiry = farm_request_expiry == Some(after_millis);
@@ -3644,6 +3672,11 @@ impl CoreHost {
             .collect();
         interrupted.par_sort_unstable();
         let shared_work = self.stage_shared_boundary(&draft.events().finished, &interrupted);
+        let new_vacancy_deadline = self.shared_work.as_ref()
+            .and_then(|work| work.owner.succession.as_ref())
+            .filter(|_| !draft.events().suspended.is_empty())
+            .map(|succession| succession.retention_deadline(self.core.simulated_millis()))
+            .transpose()?.flatten();
         let market = self.stage_market_boundary();
         let mut ended = draft.events().finished.clone();
         ended.par_extend(draft.events().interrupted.par_iter().copied());
@@ -3708,6 +3741,12 @@ impl CoreHost {
         self.publish_request_resolution(requests);
         if let Some(owner) = shared_work {
             self.shared_work = Some(owner);
+        }
+        if !events.interrupted.is_empty() || !events.abandoned.is_empty() {
+            self.prune_elapsed_vacancies();
+        }
+        if let Some(closes_at) = new_vacancy_deadline {
+            self.open_succession_vacancies(&events.suspended, closes_at);
         }
         if let Some(owner) = market {
             self.market = Some(owner);

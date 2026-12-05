@@ -831,6 +831,7 @@ pub enum CoreRunEvent {
         crew: Vec<CoreCrewStart>,
     },
     Adoptions(Vec<game_lot_runtime::Adoption>),
+    SuccessionExpiry { at_millis: u128, jobs: Vec<u64> },
     Exchanges(Vec<u64>),
     ExchangeOffers(Vec<u64>),
     ReadPages(Vec<u64>),
@@ -1520,6 +1521,13 @@ impl CoreHost {
                         });
                     }
                     handled = true;
+                }
+                if deadline.succession_expiry {
+                    let jobs = attempt!('run, self.expire_succession_vacancies());
+                    if !jobs.is_empty() {
+                        run.events.push(CoreRunEvent::SuccessionExpiry { at_millis: self.core.simulated_millis(), jobs });
+                        handled = true;
+                    }
                 }
                 if deadline.work_request_expiry {
                     let events = self.expire_due_work_requests();
