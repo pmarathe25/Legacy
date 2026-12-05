@@ -23,6 +23,11 @@ they are. Sound parts can be used in a different machine, and broken parts
 remain physical material. Old trial results and design copies can refer to the
 archived machine while its old assembly is unavailable for new trials.
 
+When an attached item leaves the container holding the input, force stops at
+that missing link. Other branches can still transmit force to their available
+outputs. Returning the same identified part restores the connection. Existing
+overload damage persists.
+
 The ignored `assembly_scaling` benchmark stages and commits 100,000 proposals.
 Median times at one, two, four and six workers were 86.1, 59.3, 44.9 and
 40.3 ms for independent parts, and 57.4, 31.9, 20.7 and 17.3 ms when all

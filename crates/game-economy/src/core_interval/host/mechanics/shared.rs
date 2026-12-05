@@ -8,6 +8,7 @@ use game_mechanics::{Disassembly, DisassemblyOutcome};
 pub struct CoreSharedApparatus {
     pub store: u64,
     pub apparatus: game_mechanics::Apparatus,
+    pub missing_parts: Vec<u64>,
 }
 
 impl CoreHost {
@@ -49,7 +50,11 @@ impl CoreHost {
         person: u64,
         apparatus: &game_mechanics::Apparatus,
     ) -> Option<Place> {
-        let place = self.core.physical.item_place(apparatus.parts.first()?.id)?;
+        self.reachable_part_holder(person, apparatus.parts.first()?.id)
+    }
+
+    pub(super) fn reachable_part_holder(&self, person: u64, item: u64) -> Option<Place> {
+        let place = self.core.physical.item_place(item)?;
         match place {
             Place::Person(holder) if holder == person => Some(place),
             Place::Inventory(store) if self.mechanical_store_reachable(person, store) => {
@@ -203,10 +208,12 @@ impl CoreHost {
             let holder = self.core.physical.custody(Place::Inventory(store));
             owner
                 .apparatus_in(holder.into_iter())
-                .filter(move |machine| parts_present(holder, machine, &owner.materials, now))
-                .map(move |machine| CoreSharedApparatus {
-                    store,
-                    apparatus: machine.clone(),
+                .filter_map(move |machine| {
+                    let holder = owner.trial_holder(self, person, machine, now)
+                        .filter(|holder| holder.place == Place::Inventory(store))?;
+                    let missing_parts = present_parts(holder, machine, &owner.materials, now)
+                        .filter_map(|(id, present)| (!present).then_some(id)).collect();
+                    Some(CoreSharedApparatus { store, apparatus: machine.clone(), missing_parts })
                 })
         };
         if self.walking().is_some() {

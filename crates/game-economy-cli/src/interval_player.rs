@@ -146,21 +146,25 @@ fn command(host: &mut CoreHost, person: u64, words: &[&str]) -> Result<bool, Str
             let apparatus = view
                 .carried_apparatus
                 .iter()
-                .map(|device| (device, None))
+                .map(|device| (device, None, &[][..]))
                 .chain(
                     view.shared_apparatus
                         .iter()
-                        .map(|placed| (&placed.apparatus, Some(placed.store))),
+                        .map(|placed| (&placed.apparatus, Some(placed.store), placed.missing_parts.as_slice())),
                 );
-            for (apparatus, store) in apparatus {
+            for (apparatus, store, missing_parts) in apparatus {
                 if let Some(store) = store {
                     println!("apparatus={} store={store}", apparatus.id);
                 } else {
                     println!("apparatus={}", apparatus.id);
                 }
                 for part in apparatus.parts.iter() {
+                    let missing = store.map_or_else(
+                        || !view.possessions.iter().any(|lot| lot.item == Some(part.id)),
+                        |_| missing_parts.binary_search(&part.id).is_ok(),
+                    );
                     println!(
-                        "part={} component={} parent={:?} share={} broken={}",
+                        "part={} component={} parent={:?} share={} broken={} missing={missing}",
                         part.id, part.component, part.parent, part.share_per_mille, part.broken
                     );
                 }

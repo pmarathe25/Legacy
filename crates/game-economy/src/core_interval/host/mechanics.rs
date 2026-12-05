@@ -25,32 +25,41 @@ fn parts_present(
     let Some(container) = container else {
         return false;
     };
-    let expected = |part: &game_mechanics::Part| {
-        materials
-            .binary_search_by_key(&part.component, |row| row.component)
-            .ok()
-            .map(|index| materials[index].good)
-    };
-    if apparatus.parts.len() > 16 && container.lots.len() > 32 {
-        let items: std::collections::HashMap<_, _> = container
-            .lots
-            .iter()
-            .filter(|lot| lot.expires_at.is_none_or(|expires| expires > tick))
+    present_parts(container, apparatus, materials, tick).all(|(_, present)| present)
+}
+
+fn part_good(part: &game_mechanics::Part, materials: &[MechanicalMaterial]) -> Option<u32> {
+    materials.binary_search_by_key(&part.component, |row| row.component).ok()
+        .map(|index| materials[index].good)
+}
+
+fn matching_part(container: &game_lots::Container, id: u64, good: u32, now: u64) -> bool {
+    let start = container.lots.partition_point(|lot| lot.good < good);
+    container.lots[start..].iter().take_while(|lot| lot.good == good).any(|lot| {
+        lot.item == Some(id) && lot.expires_at.is_none_or(|expires| expires > now)
+    })
+}
+
+fn present_parts<'a>(
+    container: &'a game_lots::Container,
+    apparatus: &'a game_mechanics::Apparatus,
+    materials: &'a [MechanicalMaterial],
+    now: u64,
+) -> impl Iterator<Item = (u64, bool)> + 'a {
+    let items = (apparatus.parts.len() > 16 && container.lots.len() > 32).then(|| {
+        container.lots.iter()
+            .filter(|lot| lot.expires_at.is_none_or(|expires| expires > now))
             .filter_map(|lot| lot.item.map(|item| (item, lot.good)))
-            .collect();
-        apparatus
-            .parts
-            .iter()
-            .all(|part| expected(part).is_some_and(|good| items.get(&part.id) == Some(&good)))
-    } else {
-        apparatus.parts.iter().all(|part| {
-            container.lots.iter().any(|lot| {
-                lot.item == Some(part.id)
-                    && Some(lot.good) == expected(part)
-                    && lot.expires_at.is_none_or(|expires| expires > tick)
+            .collect::<std::collections::HashMap<_, _>>()
+    });
+    apparatus.parts.iter().map(move |part| {
+        let present = part_good(part, materials).is_some_and(|good| {
+            items.as_ref().map_or_else(|| matching_part(container, part.id, good, now), |items| {
+                items.get(&part.id) == Some(&good)
             })
-        })
-    }
+        });
+        (part.id, present)
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -671,6 +680,38 @@ impl CoreMechanics {
 }
 
 impl Runtime {
+    fn trial_holder<'a>(
+        &self,
+        host: &'a CoreHost,
+        actor: u64,
+        machine: &game_mechanics::Apparatus,
+        now: u64,
+    ) -> Option<&'a game_lots::Container> {
+        let input = self.world.input_part(machine.id)?;
+        let part = indexed(&machine.parts, input, |row| row.id)?;
+        let good = part_good(part, &self.materials)?;
+        let holder = host.core.physical.custody(host.reachable_part_holder(actor, input)?)?;
+        matching_part(holder, input, good, now).then_some(holder)
+    }
+
+    fn stage_trials(
+        &self,
+        host: &CoreHost,
+        requests: &[game_mechanics::Experiment],
+    ) -> Result<game_mechanics::Draft, String> {
+        let tick = host.core.physical.tick();
+        let instant = host.core.physical.lot_instant(tick);
+        self.world.prepare_with_missing_parts(
+            tick, Some(host.core.simulated_millis()), host.core.seed, requests, |request, machine| {
+                let Some(holder) = self.trial_holder(host, request.actor, machine, instant) else {
+                    return machine.parts.iter().map(|part| part.id).collect();
+                };
+                present_parts(holder, machine, &self.materials, instant)
+                    .filter_map(|(id, present)| (!present).then_some(id)).collect()
+            },
+        )
+    }
+
     pub(super) fn owns_part(&self, id: u64) -> bool {
         self.world.part_owner(id).is_some()
     }
@@ -727,13 +768,12 @@ impl Runtime {
                     && request.input_distance <= capability.max_distance
             })
             && apparatus.is_some_and(|apparatus| {
-                parts_present(
-                    host.mechanical_holder(request.actor, apparatus)
-                        .and_then(|place| core.physical.custody(place)),
-                    apparatus,
-                    &self.materials,
-                    core.physical.lot_instant(core.physical.tick()),
-                )
+                let now = core.physical.lot_instant(core.physical.tick());
+                self.trial_holder(host, request.actor, apparatus, now).is_some_and(|holder| {
+                    indexed(&apparatus.parts, request.output_part, |part| part.id)
+                        .and_then(|part| part_good(part, &self.materials))
+                        .is_some_and(|good| matching_part(holder, request.output_part, good, now))
+                })
             })
     }
 }
@@ -747,7 +787,9 @@ impl CoreHost {
         let now = self.core.physical.lot_instant(self.core.physical.tick());
         owner
             .apparatus_in(custody.into_iter())
-            .filter(|device| parts_present(custody, device, &owner.materials, now))
+            .filter(|device| owner.trial_holder(self, person, device, now).is_some_and(|holder| {
+                holder.place == game_lots::Place::Person(person)
+            }))
             .cloned()
             .collect()
     }
@@ -1101,6 +1143,7 @@ impl CoreHost {
             .map(|row| row.job.worker)
             .collect();
         let now = self.core.simulated_millis();
+        let lot_instant = self.core.physical.lot_instant(self.core.physical.tick());
         Ok(people
             .par_iter()
             .flat_map_iter(|&actor| {
@@ -1132,10 +1175,19 @@ impl CoreHost {
                     let trials = owner
                         .apparatus_in(std::iter::once(container).chain(shared))
                         .filter_map(|machine| {
+                            let holder = owner.trial_holder(self, actor, machine, lot_instant)?;
+                            let default = owner.world.terminal_part(machine.id)?;
+                            let output_part = std::iter::once(default)
+                                .chain(machine.parts.iter().rev().map(|part| part.id))
+                                .find(|&id| {
+                                    indexed(&machine.parts, id, |part| part.id)
+                                        .and_then(|part| part_good(part, &owner.materials))
+                                        .is_some_and(|good| matching_part(holder, id, good, lot_instant))
+                                })?;
                             let mut experiment = game_mechanics::Experiment {
                                 actor,
                                 apparatus: machine.id,
-                                output_part: owner.world.terminal_part(machine.id)?,
+                                output_part,
                                 input_force: capability.max_force.min(100),
                                 input_distance: capability.max_distance.min(100),
                                 load_force: 1,
@@ -1499,8 +1551,8 @@ impl CoreHost {
         Ok(())
     }
 
-    /// Execute explicitly selected experiments. Every part must be an actual,
-    /// matching identified item at the actor's reachable holder. Callers own the choice.
+    /// Execute selected experiments at the physical input. Disconnected branches
+    /// cannot transmit force. Callers own the decision to try.
     pub fn experiment_mechanics(
         &mut self,
         requests: &[game_mechanics::Experiment],
@@ -1778,7 +1830,7 @@ impl CoreHost {
                 })
                 .collect());
         }
-        let mechanical = owner.world.prepare_at(tick, Some(self.core.simulated_millis()), self.core.seed, &admitted)?;
+        let mechanical = owner.stage_trials(self, &admitted)?;
         let mut by_actor: Vec<_> = prepared.par_iter().map(|row| (row.0.actor, row)).collect();
         by_actor.par_sort_unstable_by_key(|row| row.0);
         let moved: Vec<_> = mechanical
@@ -1959,9 +2011,7 @@ impl CoreHost {
             return Ok(Vec::new());
         }
         let owner = self.mechanics.as_ref().ok_or("mechanics is not enabled")?;
-        let draft = owner
-            .world
-            .prepare_at(self.core.physical.tick(), Some(self.core.simulated_millis()), self.core.seed, requests)?;
+        let draft = owner.stage_trials(self, requests)?;
         let memories = (!owner.memories.is_empty()).then(|| {
             owner
                 .memories

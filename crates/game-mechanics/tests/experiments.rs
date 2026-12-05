@@ -181,6 +181,21 @@ fn disassembly_releases_sound_parts_while_preserving_damage_and_the_design() {
 }
 
 #[test]
+fn a_missing_link_stalls_the_connected_output_until_it_returns() {
+    let mut state = world(1).snapshot();
+    std::sync::Arc::make_mut(&mut state.apparatus[0].parts)[2].parent = Some(12);
+    let mut world = World::compile(state).unwrap();
+    let observation = request(1, 1, 3);
+    let draft = world.prepare_with_missing_parts(1, Some(120), 2, &[observation], |_, _| vec![12]).unwrap();
+    let disconnected = world.commit(draft).unwrap();
+    assert_eq!(disconnected[0].outcome, Outcome::Stalled);
+    assert!(disconnected[0].broken_parts.is_empty());
+    assert!(world.apparatus()[0].parts.iter().all(|part| !part.broken));
+    let draft = world.prepare_at(1, Some(130), 2, &[observation]).unwrap();
+    assert_eq!(world.commit(draft).unwrap()[0].outcome, Outcome::Moved);
+}
+
+#[test]
 #[ignore = "manual assembly scaling benchmark"]
 fn assembly_scaling() {
     use game_mechanics::Assembly;

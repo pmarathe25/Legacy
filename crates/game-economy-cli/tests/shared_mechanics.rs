@@ -3,7 +3,7 @@ use game_economy::core_interval::{
     CoreHost, CoreRunEvent, MechanicalApparatus, MechanicalDesignPreferences, MechanicalExperiment,
 };
 use game_economy_player::interval::Player;
-use game_lots::Place;
+use game_lots::{Container, Movement, Place, Transaction};
 use game_mechanics::{Outcome, Part};
 use std::path::Path;
 use std::sync::Arc;
@@ -32,6 +32,54 @@ fn workshop_machine() -> MechanicalApparatus {
             },
         ]),
     }
+}
+
+#[test]
+fn a_missing_branch_does_not_disable_the_other_output() {
+    let run = |workers| {
+        rayon::ThreadPoolBuilder::new().num_threads(workers).build().unwrap().install(|| {
+            let mut state = scene().snapshot();
+            let bag = state.core.physical.custody.containers.iter_mut()
+                .find(|row| row.place == Place::Person(1)).unwrap();
+            let tool = bag.lots.iter().find(|row| row.item == Some(1002)).unwrap().clone();
+            let mut lots = bag.lots.to_vec();
+            lots.push(game_lots::Lot { item: Some(1004), ..tool.clone() });
+            *bag = Container::new(bag.place, bag.capacity, lots).unwrap();
+            let mut host = CoreHost::resume(state).unwrap();
+            let mut machine = workshop_machine();
+            let parts = Arc::make_mut(&mut machine.parts);
+            parts[1].share_per_mille = 500;
+            parts.push(Part { id: 1004, ..parts[1] });
+            assert!(Player::new(&mut host, 1).unwrap().assemble(machine).unwrap());
+            assert_eq!(host.advance_continuous(1, &[]).unwrap().failure, None);
+            let transfer = |id, from, to| Transaction {
+                id,
+                movements: vec![Movement {
+                    id,
+                    from: Place::Person(from),
+                    to: Some(Place::Person(to)),
+                    good: tool.good,
+                    item: Some(1004),
+                    batch: None,
+                    quantity: 1,
+                }],
+                creations: vec![],
+            };
+            assert!(host.transfer_goods(&[transfer(1, 1, 2)]).unwrap().transactions[0].accepted);
+            let mut player = Player::new(&mut host, 1).unwrap();
+            assert_eq!(player.view().unwrap().carried_apparatus[0].id, 7);
+            let trial = |output_part| MechanicalExperiment {
+                actor: 1, apparatus: 7, output_part,
+                input_force: 100, input_distance: 100, load_force: 10,
+            };
+            assert!(player.experiment(trial(1004)).is_err());
+            assert_eq!(player.experiment(trial(1002)).unwrap().outcome, Outcome::Moved);
+            assert!(host.transfer_goods(&[transfer(2, 2, 1)]).unwrap().transactions[0].accepted);
+            assert_eq!(Player::new(&mut host, 1).unwrap().experiment(trial(1004)).unwrap().outcome, Outcome::Moved);
+            host.snapshot()
+        })
+    };
+    assert_eq!(run(1), run(6));
 }
 
 fn workshop_scene(stored_parts: bool, autonomous: bool) -> CoreHost {

@@ -436,6 +436,12 @@ impl World {
         Some(self.state.apparatus[index].parts[part].id)
     }
 
+    pub fn input_part(&self, apparatus: u64) -> Option<u64> {
+        let index = self.state.apparatus.binary_search_by_key(&apparatus, |row| row.id).ok()?;
+        let part = self.topology[index].first()?.part;
+        Some(self.state.apparatus[index].parts[part].id)
+    }
+
     /// Stage chosen designs independently. Competing proposals must win every
     /// part and apparatus identifier they name; losing one grants no parts.
     /// The caller verifies physical custody before publishing the draft.
@@ -621,6 +627,18 @@ impl World {
         seed: u64,
         requests: &[Experiment],
     ) -> Result<Draft, String> {
+        self.prepare_with_missing_parts(tick, at_millis, seed, requests, |_, _| Vec::new())
+    }
+
+    /// Account for absent physical pieces without permanently damaging the known design.
+    pub fn prepare_with_missing_parts(
+        &self,
+        tick: u64,
+        at_millis: Option<u128>,
+        seed: u64,
+        requests: &[Experiment],
+        missing_parts: impl Fn(Experiment, &Apparatus) -> Vec<u64> + Sync,
+    ) -> Result<Draft, String> {
         let round = at_millis.map_or(tick, |now| {
             (now as u64) ^ ((now >> 64) as u64).rotate_left(29)
         });
@@ -716,6 +734,8 @@ impl World {
                         .expect("validated apparatus")
                 };
                 let mut machine = self.state.apparatus[slot].clone();
+                let mut missing = missing_parts(request, &machine);
+                missing.sort_unstable();
                 let observation = evaluate(
                     &mut machine,
                     &self.topology[slot],
@@ -723,6 +743,7 @@ impl World {
                     tick,
                     at_millis,
                     request,
+                    &missing,
                 )?;
                 Ok((slot, machine, observation))
             })
@@ -827,6 +848,7 @@ struct Reading {
     force: u64,
     distance: u64,
     blocked: bool,
+    disconnected: bool,
 }
 
 fn evaluate(
@@ -836,17 +858,26 @@ fn evaluate(
     tick: u64,
     at_millis: Option<u128>,
     request: Experiment,
+    missing: &[u64],
 ) -> Result<Observation, String> {
     let blocked = Reading {
         force: 0,
         distance: 0,
         blocked: true,
+        disconnected: false,
     };
     let mut readings = SmallVec::<[Reading; 8]>::from_elem(blocked, machine.parts.len());
     let mut broken_parts = Vec::new();
     for node in topology {
         let index = node.part;
         let part = &machine.parts[index];
+        if !missing.is_empty()
+            && (missing.binary_search(&part.id).is_ok()
+                || node.parent.is_some_and(|parent| readings[parent].disconnected))
+        {
+            readings[index].disconnected = true;
+            continue;
+        }
         let input = if let Some(parent_index) = node.parent {
             let parent = readings[parent_index];
             Reading {
@@ -854,12 +885,14 @@ fn evaluate(
                     as u64,
                 distance: parent.distance,
                 blocked: parent.blocked,
+                disconnected: false,
             }
         } else {
             Reading {
                 force: request.input_force,
                 distance: request.input_distance,
                 blocked: false,
+                disconnected: false,
             }
         };
         let component = &catalog.components[node.component];
@@ -894,6 +927,7 @@ fn evaluate(
             force: force.min(u128::from(u64::MAX)) as u64,
             distance,
             blocked: false,
+            disconnected: false,
         };
     }
     broken_parts.sort_unstable();
@@ -901,7 +935,9 @@ fn evaluate(
         .parts
         .binary_search_by_key(&request.output_part, |row| row.id)
         .expect("validated output")];
-    let outcome = if target.blocked {
+    let outcome = if target.disconnected {
+        Outcome::Stalled
+    } else if target.blocked {
         Outcome::Broken
     } else if target.distance == 0 || target.force < request.load_force {
         Outcome::Stalled

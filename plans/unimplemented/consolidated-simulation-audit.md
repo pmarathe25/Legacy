@@ -14,6 +14,15 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- Missing mechanical parts interrupt their own transmission paths. A trial
+  still requires the actor to reach both its input and its chosen output.
+  Tests cover a missing intermediate link, a usable neighboring branch, and
+  returning the same physical part without changing the design.
+- The narrative archive tracks the physical clock and skips settlement records
+  with empty observed fields. The first 1,500 lines sampled from the minute
+  archive contained 35,952 such rows and about 4 MB of boundary payload. A
+  focused test checks that a settlement finishing a job is still recorded.
+
 - Stomach contents clear in elapsed time without a scheduled system pass.
   People with the same hunger can choose differently when they anticipate
   different discomfort. Only accepted meals add contents. Meal drafts update
@@ -22,6 +31,14 @@ to track rates, deadlines, and behavior under different advance sizes. The
   48-hour checkpoints and 62 ordered observed event batches when comparing
   minute advances on four workers with ten-minute advances on one worker.
   Sixty people had recorded intake in the final state.
+  The 20,000-person mixed workload took 14.79 seconds on one worker and
+  5.22 seconds on six for two simulated hours at minute resolution. The
+  5,100-person shared-stock workload took 3.56 and 1.76 seconds. Each workload
+  produced matching states and ordered event streams on one, two, four, six,
+  and eight workers. These are development-build timings on a shared machine.
+  With one identified meal in a world of 50,000 people, the focused benchmark
+  went from 14.51 ms to 11.79 ms on one worker and from 4.19 ms to 3.14 ms on
+  six. The before and after checkpoints had identical fingerprints.
 
 - People can choose to disassemble a reachable apparatus. The whole design
   and earlier observations survive save and resume. The sound components are

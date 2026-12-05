@@ -190,7 +190,12 @@ fn observation(event: &CoreRunEvent, current_tick: &mut u64) -> Option<Value> {
         CoreRunEvent::WrittenWorks(rows) if !rows.is_empty() => Some(json!({"kind":"written_works","events":rows})),
         CoreRunEvent::Boundary(row) => {
             *current_tick = row.tick;
-            Some(json!({"kind":"boundary","tick":row.tick,"finished":row.finished,"delivered":row.delivered,"interrupted":row.interrupted,"spoiled":row.spoiled,"physical_actions":row.physical_actions}))
+            (!row.finished.is_empty()
+                || !row.delivered.is_empty()
+                || !row.interrupted.is_empty()
+                || !row.spoiled.is_empty()
+                || !row.physical_actions.is_empty()
+            ).then(|| json!({"kind":"boundary","tick":row.tick,"finished":row.finished,"delivered":row.delivered,"interrupted":row.interrupted,"spoiled":row.spoiled,"physical_actions":row.physical_actions}))
         },
         _ => None,
     }
@@ -259,6 +264,7 @@ fn run(
         "event times and autonomous decision cadence are defined by the enabled systems",
         "the archive covers modeled discoveries and an incomplete range of scientific, institutional, and selection behaviors",
         "observations include only selected event types; snapshots are retained annually",
+        "quiet physical settlements are omitted from the narrative archive",
     ];
     if !resume
         && source
@@ -552,6 +558,21 @@ fn main() -> Result<(), String> {
 mod tests {
     use super::*;
     use game_economy::core_interval::CoreHostSnapshot;
+
+    #[test]
+    fn quiet_settlements_keep_the_observer_clock_without_an_archive_row() {
+        let settlement = |finished| CoreRunEvent::Boundary(Box::new(game_lot_runtime::Events {
+            tick: 9,
+            started: vec![], start_denied: vec![], abandoned: vec![], suspended: vec![],
+            adopted: vec![], finished, delivered: vec![], output_lost: vec![],
+            interrupted: vec![], returned: vec![], empty_returns: vec![], spoiled: vec![],
+            physical_actions: vec![], physical_movements: Default::default(),
+        }));
+        let mut tick = 4;
+        assert!(observation(&settlement(vec![]), &mut tick).is_none());
+        assert_eq!(tick, 9);
+        assert_eq!(observation(&settlement(vec![6]), &mut tick).unwrap()["finished"], json!([6]));
+    }
 
     fn records(path: &Path) -> Vec<Value> {
         let mut pending = Vec::new();
