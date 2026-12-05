@@ -5,7 +5,7 @@ use std::path::Path;
 fn elapsed_encounters_keep_their_ordinal_and_infect_at_the_actual_time() {
     let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
     let scene = content.join("scenarios/economy-social-disease-clocks.toml");
-    let run = |workers, quantum, parts: &[u64]| {
+    let run = |workers, quantum, bystanders: u64, parts: &[u64]| {
         rayon::ThreadPoolBuilder::new()
             .num_threads(workers)
             .build()
@@ -15,6 +15,12 @@ fn elapsed_encounters_keep_their_ordinal_and_infect_at_the_actual_time() {
                     .unwrap()
                     .snapshot();
                 initial.core.physical.tick_millis = quantum;
+                let template = initial.core.people[0].clone();
+                initial.core.people.extend((3..3 + bystanders).map(|id| {
+                    let mut person = template.clone();
+                    person.id = id;
+                    person
+                }));
                 let mut host = CoreHost::resume(initial).unwrap();
                 let mut encounters = Vec::new();
                 let mut disease = Vec::new();
@@ -61,5 +67,7 @@ fn elapsed_encounters_keep_their_ordinal_and_infect_at_the_actual_time() {
                 (encounters, disease)
             })
     };
-    assert_eq!(run(1, 37, &[170]), run(6, 129, &[11, 72, 46, 41]));
+    let reference = run(1, 37, 0, &[170]);
+    assert_eq!(reference, run(6, 129, 0, &[11, 72, 46, 41]));
+    assert_eq!(reference, run(6, 129, 500, &[11, 72, 46, 41]));
 }

@@ -35,6 +35,10 @@ to track rates, deadlines, and behavior under different advance sizes. The
   experiments and retained memories, median time fell from 72.7 to 55.7 ms on
   one worker and from 18.4 to 15.6 ms on six. A single experiment among 50,000
   apparatus completed in 0.176 ms on one worker.
+- Disease contact checks can read just the people in the contact batch and
+  the current cases. The contact replay gives the same infection and exposure
+  times when 500 uninvolved people are added. Already sorted disease inputs
+  are borrowed during preparation.
 - A traveler can choose to return before reaching the expedition destination.
   The current physical leg finishes before the traveler can take a route home.
   Tests cover a save between the decision and the next arrival and compare

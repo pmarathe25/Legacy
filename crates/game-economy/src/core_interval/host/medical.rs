@@ -168,7 +168,22 @@ impl CoreHost {
         encounters: &[game_social::Encounter],
         tick: u64,
     ) -> Result<(CoreHealth, Vec<game_disease::Event>), String> {
-        let people = disease_people(&self.core.people);
+        let people = &self.core.people;
+        let cases = &health.owner.cases;
+        let possible_participants = encounters.len().saturating_mul(2).saturating_add(cases.len());
+        let people: Vec<_> = if possible_participants < people.len() / 4 {
+            let mut participants: Vec<_> = cases.par_iter().map(|case| case.person)
+                .chain(encounters.par_iter().flat_map_iter(|row| [row.a, row.b]))
+                .collect();
+            participants.par_sort_unstable();
+            participants.dedup();
+            participants.par_iter().filter_map(|id| {
+                let index = people.binary_search_by_key(id, |row| row.id).ok()?;
+                Some(disease_person(&people[index]))
+            }).collect()
+        } else {
+            people.par_iter().map(disease_person).collect()
+        };
         let mut next = staged.unwrap_or_else(|| health.clone());
         let events = if health.owner.time_unit_millis.is_some() {
             next.owner.admit_elapsed_contacts(
@@ -216,12 +231,6 @@ impl CoreHost {
     }
 }
 
-fn disease_people(people: &[game_economy_person::Person]) -> Vec<game_disease::Person> {
-    people
-        .par_iter()
-        .map(|person| game_disease::Person {
-            id: person.id,
-            health: person.health,
-        })
-        .collect()
+fn disease_person(person: &game_economy_person::Person) -> game_disease::Person {
+    game_disease::Person { id: person.id, health: person.health }
 }

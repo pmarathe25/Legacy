@@ -515,10 +515,12 @@ impl Disease {
     ) -> Result<Draft, &'static str> {
         let now = clock.previous;
         let next = clock.tick;
-        let mut people: Vec<_> = people.par_iter().copied().collect();
-        if people.par_windows(2).any(|pair| pair[0].id > pair[1].id) {
+        let ordered = people.par_windows(2).any(|pair| pair[0].id > pair[1].id).then(|| {
+            let mut people: Vec<_> = people.par_iter().copied().collect();
             people.par_sort_unstable_by_key(|person| person.id);
-        }
+            people
+        });
+        let people = ordered.as_deref().unwrap_or(people);
         if people.par_windows(2).any(|pair| pair[0].id == pair[1].id) {
             return Err("duplicate disease person");
         }
