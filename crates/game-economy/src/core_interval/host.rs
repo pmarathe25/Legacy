@@ -2627,15 +2627,25 @@ impl CoreHost {
         if attempts.is_empty() {
             return Vec::new();
         }
-        let Some(capabilities) = &self.work_capabilities else {
+        let techniques = self.skills.as_ref()
+            .and_then(|skills| skills.owner.recipe_knowledge.as_ref())
+            .filter(|knowledge| !knowledge.required.is_empty());
+        let capabilities = self.work_capabilities.as_ref();
+        if capabilities.is_none() && techniques.is_none() {
             return vec![true; attempts.len()];
-        };
+        }
+        let recalled = techniques.and_then(|_| {
+            let campaign = self.campaign.as_ref()?;
+            let person = campaign.controlled()?;
+            let owner = &campaign.costs.as_ref()?.owner;
+            (owner.owner == Some(person)).then_some((person, &owner.active))
+        });
         let family = self.family.as_ref();
         let now = self.core.simulated_millis();
         let vigor = family
             .and_then(|family| family.traits.as_deref())
-            .zip(capabilities.vigor_locus);
-        let members = family.map(|family| {
+            .zip(capabilities.and_then(|owner| owner.vigor_locus));
+        let members = capabilities.and(family).map(|family| {
             game_family_index::MemberIndex::new(&family.members).expect("validated family")
         });
         let wounds = self
@@ -2645,6 +2655,16 @@ impl CoreHost {
         attempts
             .par_iter()
             .map(|&(person, recipe)| {
+                if techniques.is_some_and(|knowledge| {
+                    knowledge.required.binary_search(&recipe).is_ok()
+                        && !knowledge.knows(person, recipe)
+                        && !recalled.is_some_and(|(actor, lives)| {
+                            person == actor && lives.iter().any(|&life| knowledge.knows(life, recipe))
+                        })
+                }) {
+                    return false;
+                }
+                let Some(capabilities) = capabilities else { return true };
                 let body = members
                     .as_ref()
                     .and_then(|members| members.get(&person))

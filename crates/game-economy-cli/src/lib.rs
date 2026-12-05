@@ -2064,31 +2064,36 @@ fn build_scenario(
                 .iter()
                 .map(|recipe| (recipe.name.as_str(), recipe.id))
                 .collect();
-            if let Some(minds) = value
-                .get_mut("recipe_knowledge")
-                .and_then(|knowledge| knowledge.get_mut("minds"))
-                .and_then(toml::Value::as_array_mut)
-            {
-                for mind in minds {
-                    for field in ["known", "share"] {
-                        if let Some(rows) = mind.get_mut(field).and_then(toml::Value::as_array_mut)
-                        {
-                            for row in rows {
-                                if let Some(name) = row.as_str() {
-                                    *row = toml::Value::Integer(i64::from(
-                                        *recipes.get(name).ok_or_else(|| {
-                                            format!("unknown recipe knowledge {name}")
-                                        })?,
-                                    ));
-                                }
+            let resolve = |rows: &mut Vec<toml::Value>| -> Result<(), String> {
+                for row in rows {
+                    if let Some(name) = row.as_str() {
+                        *row = toml::Value::Integer(i64::from(
+                            *recipes.get(name).ok_or_else(|| format!("unknown recipe knowledge {name}"))?,
+                        ));
+                    }
+                }
+                Ok(())
+            };
+            if let Some(knowledge) = value.get_mut("recipe_knowledge") {
+                if let Some(rows) = knowledge.get_mut("required").and_then(toml::Value::as_array_mut) {
+                    resolve(rows)?;
+                }
+                if let Some(minds) = knowledge.get_mut("minds").and_then(toml::Value::as_array_mut) {
+                    for mind in minds {
+                        for field in ["known", "share"] {
+                            if let Some(rows) = mind.get_mut(field).and_then(toml::Value::as_array_mut) {
+                                resolve(rows)?;
                             }
                         }
                     }
                 }
             }
-            value
-                .try_into()
-                .map_err(|error: toml::de::Error| error.to_string())
+            let mut skills: game_economy::Skills = value.try_into()
+                .map_err(|error: toml::de::Error| error.to_string())?;
+            if let Some(knowledge) = &mut skills.recipe_knowledge {
+                knowledge.required.sort_unstable();
+            }
+            Ok::<_, String>(skills)
         })
         .transpose()?;
     if let Some(skills) = &mut skills {

@@ -48,6 +48,9 @@ pub struct BirthProfile {
 #[serde(deny_unknown_fields)]
 pub struct Knowledge {
     pub minds: Vec<Mind>,
+    /// Techniques that require retained instructions before a person can perform them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub required: Vec<u32>,
     /// Optional inclinations for new individuals, who begin with no recipes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub birth_profile: Option<BirthProfile>,
@@ -60,6 +63,7 @@ impl Knowledge {
     pub fn parallel_copy(&self) -> Self {
         Self {
             minds: self.minds.par_iter().cloned().collect(),
+            required: self.required.clone(),
             birth_profile: self.birth_profile,
             events: self.events.par_iter().copied().collect(),
         }
@@ -79,16 +83,25 @@ impl Knowledge {
         }));
         self.minds.par_sort_unstable_by_key(|mind| mind.person);
     }
+    pub fn knows(&self, person: u64, recipe: u32) -> bool {
+        self.minds
+            .binary_search_by_key(&person, |row| row.person)
+            .ok()
+            .is_some_and(|index| self.minds[index].known.binary_search(&recipe).is_ok())
+    }
+
     pub fn validate(
         &self,
         people: &HashSet<u64>,
         recipes: &HashSet<u32>,
         tick: u64,
     ) -> Result<(), &'static str> {
-        if self
-            .minds
-            .windows(2)
-            .any(|rows| rows[0].person >= rows[1].person)
+        if self.required.windows(2).any(|pair| pair[0] >= pair[1])
+            || self.required.iter().any(|recipe| !recipes.contains(recipe))
+            || self
+                .minds
+                .windows(2)
+                .any(|rows| rows[0].person >= rows[1].person)
             || self.minds.par_iter().any(|mind| {
                 !people.contains(&mind.person)
                     || mind.known.len() > mind.capacity
@@ -181,6 +194,7 @@ impl Knowledge {
             }
         });
         Ok(Some(Self {
+            required: self.required.clone(),
             minds,
             events,
             birth_profile: self.birth_profile,
@@ -195,6 +209,7 @@ mod tests {
     #[test]
     fn actual_encounters_share_specific_recipes_only_when_each_persons_choices_allow_it() {
         let opening = Knowledge {
+            required: Vec::new(),
             minds: vec![
                 Mind {
                     person: 1,

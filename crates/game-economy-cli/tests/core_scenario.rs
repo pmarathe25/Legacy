@@ -1498,6 +1498,7 @@ strain_damage_per_tick = 1
 rules = []
 
 [skills.recipe_knowledge]
+required = ["fixture-tool"]
 [[skills.recipe_knowledge.minds]]
 person = 1
 known = ["fixture-tool"]
@@ -1511,7 +1512,7 @@ capacity = 1
     std::fs::write(&path, source).unwrap();
     let loaded = game_economy_cli::core_scenario(&path, &root.join("content"));
     std::fs::remove_file(path).unwrap();
-    let opening = loaded.unwrap().snapshot();
+    let mut opening = loaded.unwrap().snapshot();
     let known_recipe = opening
         .core
         .physical
@@ -1520,6 +1521,9 @@ capacity = 1
         .find(|row| row.name == "fixture-tool")
         .unwrap()
         .id;
+    let techniques = opening.skills.as_mut().unwrap().owner.recipe_knowledge.as_mut().unwrap();
+    assert_eq!(techniques.required, [known_recipe]);
+    techniques.required.clear();
     let run = |workers, time: &[u64]| {
         rayon::ThreadPoolBuilder::new()
             .num_threads(workers)
@@ -1635,6 +1639,20 @@ capacity = 1
     assert_eq!(current_rate(&already_invoked, next_job), own * 9);
     already_invoked.dismiss_past_lives(3).unwrap();
     assert_eq!(current_rate(&already_invoked, next_job), own);
+
+    let mut specialized = whole.clone();
+    let techniques = specialized.skills.as_mut().unwrap().owner.recipe_knowledge.as_mut().unwrap();
+    techniques.required = vec![known_recipe];
+    let mut practitioner = CoreHost::resume(specialized).unwrap();
+    assert!(!practitioner.start_controlled_work(3, known_recipe, 1).unwrap().1);
+    practitioner.activate_past_lives(3, &[1]).unwrap();
+    let invoked = practitioner.snapshot();
+    let mut dismissed = CoreHost::resume(invoked.clone()).unwrap();
+    dismissed.dismiss_past_lives(3).unwrap();
+    assert!(!dismissed.start_controlled_work(3, known_recipe, 1).unwrap().1);
+    let mut practitioner = CoreHost::resume(invoked).unwrap();
+    assert!(practitioner.start_controlled_work(3, known_recipe, 1).unwrap().1);
+    assert!(!practitioner.snapshot().skills.unwrap().owner.recipe_knowledge.unwrap().knows(3, known_recipe));
 
     let mut host = CoreHost::resume(whole).unwrap();
     assert!(host.consult_past_life(3, 1).is_err());
@@ -7206,6 +7224,7 @@ fn work_intentions_compete_with_carrying_and_share_scarce_inputs() {
                         teachers: vec![],
                         inherit_teachers: false,
                         recipe_knowledge: Some(RecipeKnowledge {
+                            required: vec![recipe + 1],
                             minds: vec![
                                 RecipeMind {
                                     person: 1,
