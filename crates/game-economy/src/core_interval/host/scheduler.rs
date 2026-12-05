@@ -805,6 +805,7 @@ pub enum CoreRunEvent {
         at_millis: u128,
         events: Vec<game_economy_family::FamilyEvent>,
     },
+    PeerRecognitions(Vec<game_economy_family::familiarity::PeerRecognition>),
     Repairs {
         at_millis: u128,
         events: Vec<game_economy_building::maintenance::Event>,
@@ -1380,6 +1381,9 @@ impl CoreHost {
                     dynamics.written_explanations,
                 ));
             }
+        }
+        if !dynamics.peer_recognitions.is_empty() {
+            run.events.push(CoreRunEvent::PeerRecognitions(dynamics.peer_recognitions));
         }
         if !dynamics.disease_events.is_empty() {
             run.events

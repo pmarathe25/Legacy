@@ -507,6 +507,51 @@ impl CoreHost {
     }
 }
 
+impl CoreHost {
+    pub(super) fn learn_from_childhood_meetings(
+        &mut self,
+        meetings: &[game_social::Encounter],
+        now: u128,
+    ) -> Vec<game_economy_family::familiarity::PeerRecognition> {
+        use game_economy_family::familiarity::Experience;
+        let Some(family) = &mut self.family else {
+            return Vec::new();
+        };
+        let Some(peers) = family
+            .familiarity
+            .as_ref()
+            .and_then(|memory| memory.peers.as_deref())
+        else {
+            return Vec::new();
+        };
+        let child_age = |id| {
+            let index = family.members.binary_search_by_key(&id, |row| row.id).ok()?;
+            let age = family.age_at(&family.members[index], now);
+            (age < family.rules.adult_age).then_some(age)
+        };
+        let experiences: Vec<_> = meetings
+            .par_iter()
+            .flat_map_iter(|meeting| {
+                child_age(meeting.a)
+                    .zip(child_age(meeting.b))
+                    .into_iter()
+                    .flat_map(move |(a, b)| [(meeting.a, a, meeting.b), (meeting.b, b, meeting.a)])
+                    .filter(|&(child, age, peer)| peers.can_learn(child, age, peer))
+                    .map(|(child, age, peer)| Experience { child, age, caregiver: peer })
+            })
+            .collect();
+        if experiences.is_empty() {
+            return Vec::new();
+        }
+        let memory = family.familiarity.as_mut().expect("childhood familiarity checked");
+        std::sync::Arc::make_mut(memory)
+            .peers
+            .as_mut()
+            .expect("peer learning checked")
+            .observe_meetings(&experiences, now)
+    }
+}
+
 fn mate_feelings<'a>(
     opinions: Option<&'a game_opinions::Opinions>,
     familiarity: Option<&'a game_economy_family::familiarity::Familiarity>,
@@ -523,9 +568,13 @@ fn mate_feelings<'a>(
                     fear,
                     obligation,
                     caregiver_known: false,
+                    childhood_peer_known: false,
                 }
             });
         feelings.caregiver_known = familiarity.is_some_and(|records| records.recognizes(observer, target));
+        feelings.childhood_peer_known = familiarity
+            .and_then(|records| records.peers.as_deref())
+            .is_some_and(|peers| peers.recognizes(observer, target));
         feelings
     }
 }

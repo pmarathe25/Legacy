@@ -327,6 +327,12 @@ fn run_steps(
                         )?;
                         ("family_events", events.len())
                     }
+                    CoreRunEvent::PeerRecognitions(events) => {
+                        if let Some(first) = events.first() {
+                            write_line(&mut writer, &json!({"kind":"peer_recognitions","step":step,"at_millis":first.at_millis,"events":events}))?;
+                        }
+                        ("peer_recognitions", events.len())
+                    }
                     CoreRunEvent::Fauna(row) => {
                         write_line(
                             &mut writer,

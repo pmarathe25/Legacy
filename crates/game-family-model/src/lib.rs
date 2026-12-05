@@ -29,6 +29,9 @@ pub struct MatePreference {
     /// Personal response to a known caregiver from childhood.
     #[serde(skip_serializing_if = "is_zero")]
     pub childhood_weight: i32,
+    /// Personal response to someone encountered as a child.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub childhood_peer_weight: i32,
     /// Personal response to a stable, directed attraction toward this person.
     pub attraction_weight: i32,
     /// Individual attraction adjustments for the candidate's modeled sex.
@@ -54,6 +57,7 @@ impl Default for MatePreference {
             fear_weight: 0,
             obligation_weight: 0,
             childhood_weight: 0,
+            childhood_peer_weight: 0,
             attraction_weight: 100,
             female_attraction: 0,
             male_attraction: 0,
@@ -119,6 +123,7 @@ pub struct MateFeelings {
     pub fear: u64,
     pub obligation: u64,
     pub caregiver_known: bool,
+    pub childhood_peer_known: bool,
 }
 
 /// Committed or staged physical reads keyed by stable identity.

@@ -64,7 +64,8 @@ fn mate_score(
         Sex::Female => pref.female_attraction,
         Sex::Male => pref.male_attraction,
     };
-    let childhood = if feelings.caregiver_known { i64::from(pref.childhood_weight) } else { 0 };
+    let childhood = i64::from(pref.childhood_weight) * i64::from(feelings.caregiver_known)
+        + i64::from(pref.childhood_peer_weight) * i64::from(feelings.childhood_peer_known);
     if pref.trust_weight == 0 && pref.fear_weight == 0 && pref.obligation_weight == 0 {
         return i64::from(pref.affinity_weight) * i64::from(feelings.affinity)
             + i64::from(pref.attraction_weight) * attraction / 1000

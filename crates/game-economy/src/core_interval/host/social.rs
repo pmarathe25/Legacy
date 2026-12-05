@@ -124,6 +124,7 @@ pub struct CoreDynamicsResults {
     pub language_events: Vec<game_language::Event>,
     pub signal_events: Vec<game_signals::Event>,
     pub recipe_learning: Vec<game_economy_skills::recipe_knowledge::Learned>,
+    pub peer_recognitions: Vec<game_economy_family::familiarity::PeerRecognition>,
     pub choices: Vec<CoreChoiceEvent>,
     pub storage_reports: Vec<game_economy_local_transport::preservation::testimony::Exchange>,
 }
@@ -1103,6 +1104,7 @@ impl CoreHost {
             self.work_checked_revision = None;
         }
         self.remember_meetings(&meetings, now);
+        let peer_recognitions = self.learn_from_childhood_meetings(&meetings, now);
         Ok(CoreDynamicsResults {
             encounter_at_millis: elapsed.map(|_| now),
             meetings,
@@ -1111,6 +1113,7 @@ impl CoreHost {
             language_events,
             signal_events,
             recipe_learning: learned_recipes,
+            peer_recognitions,
             choices,
             storage_reports,
         })

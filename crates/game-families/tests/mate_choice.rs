@@ -38,6 +38,7 @@ impl PhysicalView for PressureView {
                 fear: 20,
                 obligation: 20,
                 caregiver_known: false,
+                childhood_peer_known: false,
             }
         } else {
             MateFeelings {
@@ -76,6 +77,7 @@ fn pref() -> MatePreference {
         fear_weight: 0,
         obligation_weight: 0,
         childhood_weight: 0,
+        childhood_peer_weight: 0,
         attraction_weight: 0,
         female_attraction: 0,
         male_attraction: 0,
@@ -523,6 +525,7 @@ fn concentrated_mate_choice_benchmark() {
                 fear_weight: 0,
                 obligation_weight: 0,
                 childhood_weight: 0,
+                childhood_peer_weight: 0,
                 attraction_weight: 0,
                 female_attraction: 0,
                 male_attraction: 0,
@@ -595,6 +598,7 @@ fn concentrated_mate_choice_with_opinions_benchmark() {
                 fear,
                 obligation,
                 caregiver_known: false,
+                childhood_peer_known: false,
             }
         }
     }
@@ -610,6 +614,7 @@ fn concentrated_mate_choice_with_opinions_benchmark() {
                 fear_weight: 1,
                 obligation_weight: 1,
                 childhood_weight: 0,
+                childhood_peer_weight: 0,
                 attraction_weight: 100,
                 female_attraction: 0,
                 male_attraction: 0,
