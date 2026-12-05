@@ -290,15 +290,15 @@ impl Search<'_> {
 }
 impl Context<'_> {
     pub fn prepare(&self, base: u64) -> Result<Plan, String> {
-        finish(self.choices(false), base, None)
+        finish(self.choices(false, &|_| true), base, None)
     }
 
     /// Interval actors use only their current endpoint and their own cargo.
-    pub(super) fn directed_choices(&self) -> Vec<Choice> {
-        self.choices(true)
+    pub(super) fn directed_choices(&self, selected: &(impl Fn(u64) -> bool + Sync)) -> Vec<Choice> {
+        self.choices(true, selected)
     }
 
-    fn choices(&self, local_only: bool) -> Vec<Choice> {
+    fn choices(&self, local_only: bool, selected: &(impl Fn(u64) -> bool + Sync)) -> Vec<Choice> {
         if self.needs.is_empty() || !self.owner.goal_fetchers.par_iter().any(|p| p.enabled) {
             return Vec::new();
         }
@@ -343,6 +343,7 @@ impl Context<'_> {
         self.owner
             .goal_fetchers
             .par_iter()
+            .filter(|policy| selected(policy.person))
             .filter_map(|preference| {
                 if !preference.enabled
                     || self.busy.binary_search(&preference.person).is_ok()

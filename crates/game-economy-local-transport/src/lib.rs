@@ -478,7 +478,7 @@ impl Context<'_> {
             .collect()
     }
 
-    fn direct_choices(&self) -> Vec<Choice> {
+    fn direct_choices(&self, selected: &(impl Fn(u64) -> bool + Sync)) -> Vec<Choice> {
         let opinions = self
             .owner
             .policies
@@ -489,11 +489,13 @@ impl Context<'_> {
         self.owner
             .policies
             .par_iter()
+            .filter(|policy| selected(policy.person))
             .filter_map(|p| self.personal_choice(p, opinions.as_ref()))
             .chain(
                 self.owner
                     .preservation
                     .par_iter()
+                    .filter(|policy| selected(policy.person))
                     .filter_map(|p| p.choose(self)),
             )
             .collect()
@@ -505,7 +507,11 @@ impl Context<'_> {
     }
 
     pub fn opportunities(&self, goals: Option<&goal::Context<'_>>) -> Vec<Opportunity> {
-        self.choices_with_goals(goals)
+        self.opportunities_for(goals, |_| true)
+    }
+
+    pub fn opportunities_for(&self, goals: Option<&goal::Context<'_>>, selected: impl Fn(u64) -> bool + Sync) -> Vec<Opportunity> {
+        self.choices_with_goals(goals, &selected)
             .into_par_iter()
             .map(|row| Opportunity {
                 person: row.person,
@@ -518,18 +524,15 @@ impl Context<'_> {
     }
 
     pub fn prepare_with_goals(&self, base: u64, goals: &goal::Context<'_>) -> Result<Plan, String> {
-        finish(self.choices_with_goals(Some(goals)), base, self.claims)
+        finish(self.choices_with_goals(Some(goals), &|_| true), base, self.claims)
     }
 
-    fn choices_with_goals(&self, goals: Option<&goal::Context<'_>>) -> Vec<Choice> {
-        let mut choices = self.direct_choices();
+    fn choices_with_goals(&self, goals: Option<&goal::Context<'_>>, selected: &(impl Fn(u64) -> bool + Sync)) -> Vec<Choice> {
+        let mut choices = self.direct_choices(selected);
         if let Some(goals) = goals {
-            let selected: HashSet<_> = choices.par_iter().map(|row| row.person).collect();
+            let direct_people: HashSet<_> = choices.par_iter().map(|row| row.person).collect();
             choices.par_extend(
-                goals
-                    .directed_choices()
-                    .into_par_iter()
-                    .filter(|row| !selected.contains(&row.person)),
+                goals.directed_choices(&|person| selected(person) && !direct_people.contains(&person)),
             );
         }
         choices
@@ -551,7 +554,7 @@ impl Context<'_> {
                 rows: vec![],
             });
         }
-        let mut rows = if self.manual.is_some() { Vec::new() } else { self.direct_choices() };
+        let mut rows = if self.manual.is_some() { Vec::new() } else { self.direct_choices(&|_| true) };
         if let Some(manual) = self.manual {
             let person = self
                 .people

@@ -1230,7 +1230,7 @@ impl CoreHost {
                     goal_needs: &goal_needs,
                     unwilling: &[],
                 }
-                .opportunities();
+                .opportunities_for(selected);
                 let rows: Vec<_> = opportunities
                     .into_par_iter()
                     .map(|opportunity| {
@@ -1316,7 +1316,7 @@ impl CoreHost {
                     walking: owner.walking.as_ref(),
                     storage_celsius: &|place| self.core.physical.storage_celsius(place),
                 }
-                .opportunities(goal.as_ref());
+                .opportunities_for(goal.as_ref(), selected);
                 let rows: Vec<_> = opportunities
                     .into_par_iter()
                     .map(|opportunity| CoreChoiceIntent {
@@ -1376,7 +1376,7 @@ impl CoreHost {
                     seed: self.core.seed,
                     tick,
                 }
-                .direct_opportunities()
+                .direct_opportunities_for(selected)
                 .into_par_iter()
                 .map(|opportunity| CoreChoiceIntent {
                     food_trip: None,

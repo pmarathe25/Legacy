@@ -363,7 +363,11 @@ pub struct Context<'a> {
 impl Context<'_> {
     /// Inspect each person's opportunity without reserving a site or materials.
     pub fn direct_opportunities(&self) -> Vec<Opportunity> {
-        self.choices()
+        self.direct_opportunities_for(|_| true)
+    }
+
+    pub fn direct_opportunities_for(&self, selected: impl Fn(u64) -> bool + Sync) -> Vec<Opportunity> {
+        self.choices(&selected)
             .0
             .into_par_iter()
             .map(|choice| Opportunity {
@@ -375,7 +379,7 @@ impl Context<'_> {
             .collect()
     }
 
-    fn choices(&self) -> (Vec<Choice>, Option<Choice>) {
+    fn choices(&self, selected: &(impl Fn(u64) -> bool + Sync)) -> (Vec<Choice>, Option<Choice>) {
         let occupied: HashSet<_> = self.sites.bindings.par_iter().map(|b| b.site).collect();
         let opinions = self
             .opinions
@@ -426,6 +430,7 @@ impl Context<'_> {
             self.owner
                 .policies
                 .par_iter()
+                .filter(|policy| selected(policy.person))
                 .filter_map(|p| {
                     let pressure = p.pressured_by.zip(p.pressure_threshold).is_some_and(
                         |(other, threshold)| {
@@ -453,7 +458,7 @@ impl Context<'_> {
                 rows: Vec::new(),
             });
         }
-        let (mut choices, manual) = self.choices();
+        let (mut choices, manual) = self.choices(&|_| true);
         if self.manual.is_some() {
             choices.push(
                 manual.ok_or(

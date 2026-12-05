@@ -425,7 +425,7 @@ impl Context<'_> {
             .filter(|c| c.quantity(blueprint.kit) >= blueprint.quantity)
             .map(|_| stock)
     }
-    fn direct_choices(&self) -> Vec<Choice<'_>> {
+    fn direct_choices(&self, selected: &(impl Fn(u64) -> bool + Sync)) -> Vec<Choice<'_>> {
         let mut counts: Vec<_> = self
             .sites
             .sites
@@ -441,7 +441,7 @@ impl Context<'_> {
             .policies
             .par_iter()
             .filter_map(|policy| {
-                if self.busy.binary_search(&policy.person).is_ok() {
+                if !selected(policy.person) || self.busy.binary_search(&policy.person).is_ok() {
                     return None;
                 }
                 let person = self
@@ -486,8 +486,8 @@ impl Context<'_> {
         choices
     }
 
-    fn autonomous_choices(&self) -> Vec<Choice<'_>> {
-        let mut choices = self.direct_choices();
+    fn autonomous_choices(&self, selected: &(impl Fn(u64) -> bool + Sync)) -> Vec<Choice<'_>> {
+        let mut choices = self.direct_choices(selected);
         if !self.goal_needs.is_empty() && !self.owner.goal_builders.is_empty() {
             let chosen: HashSet<_> = choices.par_iter().map(|choice| choice.person).collect();
             let sites = site_access::Index::new(self.sites, self.claims);
@@ -514,7 +514,8 @@ impl Context<'_> {
                 .goal_builders
                 .par_iter()
                 .filter_map(|policy| {
-                    if !policy.enabled
+                    if !selected(policy.person)
+                        || !policy.enabled
                         || chosen.contains(&policy.person)
                         || self.busy.binary_search(&policy.person).is_ok()
                         || self.unwilling.binary_search(&policy.person).is_ok()
@@ -561,7 +562,11 @@ impl Context<'_> {
 
     /// Personal construction opportunities without reserving materials or site IDs.
     pub fn opportunities(&self) -> Vec<Opportunity> {
-        self.autonomous_choices()
+        self.opportunities_for(|_| true)
+    }
+
+    pub fn opportunities_for(&self, selected: impl Fn(u64) -> bool + Sync) -> Vec<Opportunity> {
+        self.autonomous_choices(&selected)
             .into_par_iter()
             .map(|choice| Opportunity {
                 person: choice.person,
@@ -593,7 +598,7 @@ impl Context<'_> {
                 next_id: self.sites.next_id,
             });
         }
-        let mut choices = self.autonomous_choices();
+        let mut choices = self.autonomous_choices(&|_| true);
         if let Some(manual) = self.manual {
             let person = self
                 .people
