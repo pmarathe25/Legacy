@@ -313,7 +313,7 @@ pub struct CoreHost {
     dependent_care: Option<crate::DependentCare>,
     skill_rates: Option<game_economy_skills::Index>,
     skill_practice_recipes: HashSet<u32>,
-    personality_refusal_tick: Option<u64>,
+    personality_refusal_round: Option<u64>,
     personality_refusals: Vec<u64>,
     work_checked_revision: Option<u64>,
     work_checked_blocked: Vec<u64>,
@@ -1751,7 +1751,7 @@ impl CoreHost {
             dependent_care,
             skill_rates,
             skill_practice_recipes,
-            personality_refusal_tick: None,
+            personality_refusal_round: None,
             personality_refusals: Vec::new(),
             work_checked_revision: None,
             work_checked_blocked: Vec::new(),
@@ -2599,10 +2599,11 @@ impl CoreHost {
         let rest = self.blocked_with_rest(blocked);
         let mut busy = rest.as_deref().unwrap_or(blocked).to_vec();
         let tick = self.core.physical.tick();
-        if self.personality_refusal_tick == Some(tick) {
+        let round = self.core.decision_time_key();
+        if self.personality_refusal_round == Some(round) {
             busy.par_extend(self.personality_refusals.par_iter().copied());
         } else if let Some(personality) = &self.personality {
-            busy.par_extend(personality.work_refusals(self.core.seed, tick));
+            busy.par_extend(personality.work_refusals(self.core.seed, round));
         }
         if !personal
             && self.work_capabilities.is_none()

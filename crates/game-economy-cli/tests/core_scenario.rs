@@ -5,6 +5,63 @@ fn root() -> PathBuf {
 }
 
 #[test]
+fn work_inclinations_follow_the_decision_instant_across_settlements() {
+    use game_economy::core_interval::CoreHost;
+    let content = root().join("content");
+    let mut opening = game_economy_cli::core_scenario(
+        &content.join("scenarios/economy-crew-discovery.toml"),
+        &content,
+    )
+    .unwrap()
+    .snapshot();
+    opening.shared_work = None;
+    opening.personality = Some(serde_json::from_value(serde_json::json!({
+        "social_urgency_per_isolation":0,
+        "people":[
+            {"person":1,"sociability":500,"diligence":500},
+            {"person":2,"sociability":500,"diligence":500}
+        ]
+    })).unwrap());
+    let profiles = opening.schedule.as_mut().unwrap().personal_choices.as_mut().unwrap();
+    // One person's work goes through the personal chooser, the other through
+    // the ordinary production phase.
+    std::sync::Arc::make_mut(profiles).retain(|person| person.id != 2);
+
+    let run = |workers, quantum, before: &[u64]| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut state = opening.clone();
+                state.core.physical.tick_millis = quantum;
+                let mut host = CoreHost::resume(state).unwrap();
+                for &span in before {
+                    let result = host.advance_continuous(span, &[]).unwrap();
+                    assert_eq!(result.failure, None);
+                    let state = host.snapshot();
+                    assert!(state.core.physical.work.is_empty());
+                    let bytes = serde_json::to_vec(&state).unwrap();
+                    host = CoreHost::resume(serde_json::from_slice(&bytes).unwrap()).unwrap();
+                }
+                assert_eq!(host.core().simulated_millis(), 299_999);
+                assert_eq!(host.advance_continuous(2, &[]).unwrap().failure, None);
+                let mut jobs = host.snapshot().core.physical.work;
+                jobs.sort_unstable_by_key(|row| row.job.worker);
+                assert_eq!(
+                    jobs.iter().map(|row| row.job.worker).collect::<Vec<_>>(),
+                    [1, 2]
+                );
+                jobs
+            })
+    };
+    assert_eq!(
+        run(1, 60_000, &[299_999]),
+        run(6, 223_003, &[1, 223_002, 76_996])
+    );
+}
+
+#[test]
 fn directed_nonverbal_signals_are_personal_and_need_no_meeting() {
     use game_economy::core_interval::{CoreHost, CoreRunEvent};
     fn run(workers: usize) -> serde_json::Value {

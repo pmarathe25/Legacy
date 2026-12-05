@@ -3,14 +3,14 @@ use super::*;
 
 impl CoreHost {
     pub(super) fn refresh_personality_work_refusals(&mut self) {
-        let tick = self.core.physical.tick();
-        if self.personality_refusal_tick != Some(tick) {
+        let round = self.core.decision_time_key();
+        if self.personality_refusal_round != Some(round) {
             self.personality_refusals = self
                 .personality
                 .as_ref()
-                .map_or_else(Vec::new, |owner| owner.work_refusals(self.core.seed, tick));
+                .map_or_else(Vec::new, |owner| owner.work_refusals(self.core.seed, round));
             self.personality_refusals.par_sort_unstable();
-            self.personality_refusal_tick = Some(tick);
+            self.personality_refusal_round = Some(round);
         }
     }
 

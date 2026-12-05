@@ -14,6 +14,12 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- Work inclinations use the elapsed decision instant as the randomness key.
+  The focused test compares a person who chooses through the general
+  activity chooser with one who uses ordinary work planning. Both wait and
+  then start at the same decision after changing the physical settlement
+  interval, worker count, caller partitions, and save boundary.
+
 - Ongoing helpers can keep or leave a crew on their personal decision clock.
   A physical settlement preserves their assignment and actual contribution.
   A voluntary departure ends just that person's help. Real practice can change
@@ -636,6 +642,14 @@ Source entry points for rechecking these behaviors include the
    build reached 2.90× at eight workers for the mixed world and 2.05× at six
    for the shared stock. Timings were measured on a loaded host. The
    simulation and development profiles have different compiler settings.
+   A later development run on `01c33316` peaked at 2.05× for the mixed and
+   2.03× for the concentrated 5,100-person case, both at six workers. The
+   exact saved state and ordered events agreed across worker counts again.
+   On 2,304 people organized across 48 localities, sparse crew settlement
+   preserved the state and event hashes of `01c33316` across one through
+   eight workers. The follow-up peaked at 1.92× at six workers in that
+   workload. The list of continuing assignments survived physical
+   settlement without copying the crew owner's rules and preferences.
 5. Keep the long-running milestone integrated. Run a representative scenario
    with the available features and suitable tick granularity before interpreting
    centuries of output. Stream causal events for narrative histories of people,

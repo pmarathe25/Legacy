@@ -88,10 +88,10 @@ impl Personality {
             .collect();
         self.people.par_extend(rows);
     }
-    pub fn work_refusals(&self, seed: u64, tick: u64) -> Vec<u64> {
+    pub fn work_refusals(&self, seed: u64, round: u64) -> Vec<u64> {
         self.people
             .par_iter()
-            .filter(|row| sample(seed ^ 0x776f726b, row.person, tick) >= u32::from(row.diligence))
+            .filter(|row| sample(seed ^ 0x776f726b, row.person, round) >= u32::from(row.diligence))
             .map(|row| row.person)
             .collect()
     }
