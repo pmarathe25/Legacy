@@ -101,6 +101,27 @@ pub fn next_physiology(
     hunger_threshold: Option<u32>,
     boundary_millis: u64,
 ) -> Result<PhysiologyDeadlines, &'static str> {
+    physiology_in_window(people, rules, hunger_threshold, boundary_millis, None)
+}
+
+/// Forecast physiology events that can affect the given elapsed window.
+pub fn next_physiology_within(
+    people: &[Person],
+    rules: &Rules,
+    hunger_threshold: Option<u32>,
+    boundary_millis: u64,
+    through_millis: u64,
+) -> Result<PhysiologyDeadlines, &'static str> {
+    physiology_in_window(people, rules, hunger_threshold, boundary_millis, Some(through_millis))
+}
+
+fn physiology_in_window(
+    people: &[Person],
+    rules: &Rules,
+    hunger_threshold: Option<u32>,
+    boundary_millis: u64,
+    through_millis: Option<u64>,
+) -> Result<PhysiologyDeadlines, &'static str> {
     let units = rules
         .hunger_rate
         .map_or(rules.hunger_per_tick, |rate| rate.units);
@@ -111,6 +132,7 @@ pub fn next_physiology(
         return Err("invalid fractional hunger batch");
     }
     let earliest = |a: Option<u128>, b: Option<u128>| a.into_iter().chain(b).min();
+    let in_window = |&time: &u128| through_millis.is_none_or(|limit| time <= u128::from(limit));
     people
         .par_iter()
         .map(|person| {
@@ -118,20 +140,22 @@ pub fn next_physiology(
                 hunger: hunger_threshold
                     .map(|threshold| person.hunger_threshold_after(threshold, units, period))
                     .transpose()?
-                    .flatten(),
+                    .flatten()
+                    .filter(in_window),
                 fatal_starvation: rules
                     .starvation_rate
                     .map(|damage| {
-                        person.starvation_death_after(
+                        person.starvation_death_in_window(
                             rules.starvation_threshold,
                             units,
                             period,
                             damage,
+                            through_millis,
                         )
                     })
                     .transpose()?
                     .flatten(),
-                recovery: person.recovery_after()?,
+                recovery: person.recovery_after()?.filter(in_window),
             })
         })
         .try_reduce(PhysiologyDeadlines::default, |a, b| {
@@ -283,17 +307,14 @@ pub fn starvation_deaths_within(
         .par_iter()
         .map(|person| {
             person
-                .starvation_death_after(
+                .starvation_death_in_window(
                     rules.starvation_threshold,
                     hunger_units,
                     hunger_period,
                     damage,
+                    Some(elapsed_millis),
                 )
-                .map(|after| {
-                    after
-                        .filter(|time| *time <= u128::from(elapsed_millis))
-                        .map(|_| person.id)
-                })
+                .map(|after| after.map(|_| person.id))
         })
         .collect::<Result<_, _>>()?;
     Ok(rows.into_par_iter().flatten().collect())

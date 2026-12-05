@@ -116,16 +116,34 @@ impl Person {
         hunger_period: u64,
         damage: StarvationRate,
     ) -> Result<Option<u128>, &'static str> {
-        let crossing = self.starvation_exposure_after(threshold, hunger_rate, hunger_period, damage)?;
-        if damage.units == 0 {
+        self.starvation_death_in_window(threshold, hunger_rate, hunger_period, damage, None)
+    }
+
+    pub(crate) fn starvation_death_in_window(
+        &self,
+        threshold: u32,
+        hunger_rate: u32,
+        hunger_period: u64,
+        damage: StarvationRate,
+        through_millis: Option<u64>,
+    ) -> Result<Option<u128>, &'static str> {
+        self.validate_starvation_damage(damage)?;
+        if !self.valid_hunger_progress(hunger_period) {
+            return Err("invalid fractional hunger");
+        }
+        if self.health == 0 || self.immortal.is_some() || damage.units == 0 {
             return Ok(None);
         }
-        let Some(crossing) = crossing else {
-            return Ok(None);
-        };
+        let damage_rate = u128::from(damage.units);
         let needed = u128::from(self.health) * u128::from(damage.per_millis)
             - u128::from(self.starvation_remainder);
-        Ok(Some(crossing + needed.div_ceil(u128::from(damage.units))))
+        if through_millis.is_some_and(|time| u128::from(time) * damage_rate < needed) {
+            // Even continuous exposure could not be fatal before this deadline.
+            return Ok(None);
+        }
+        Ok(self.hunger_threshold_after_validated(threshold, hunger_rate, hunger_period)
+            .map(|crossing| crossing + needed.div_ceil(damage_rate))
+            .filter(|&time| through_millis.is_none_or(|limit| time <= u128::from(limit))))
     }
 
     fn starvation_exposure_after(
@@ -135,10 +153,15 @@ impl Person {
         hunger_period: u64,
         damage: StarvationRate,
     ) -> Result<Option<u128>, &'static str> {
+        self.validate_starvation_damage(damage)?;
+        self.hunger_threshold_after(threshold, hunger_rate, hunger_period)
+    }
+
+    fn validate_starvation_damage(&self, damage: StarvationRate) -> Result<(), &'static str> {
         if damage.per_millis == 0 || self.starvation_remainder >= damage.per_millis {
             return Err("invalid fractional starvation damage");
         }
-        self.hunger_threshold_after(threshold, hunger_rate, hunger_period)
+        Ok(())
     }
 
     /// Apply elapsed starvation exposure using the opening hunger state.
@@ -184,19 +207,23 @@ impl Person {
         if !self.valid_hunger_progress(quantum_millis) {
             return Err("invalid fractional hunger");
         }
+        Ok(self.hunger_threshold_after_validated(threshold, rate, quantum_millis))
+    }
+
+    fn hunger_threshold_after_validated(&self, threshold: u32, rate: u32, quantum_millis: u64) -> Option<u128> {
         if self.health == 0 || self.immortal.is_some() {
-            return Ok(None);
+            return None;
         }
         if self.hunger >= threshold {
-            return Ok(Some(0));
+            return Some(0);
         }
         if rate == 0 {
-            return Ok(None);
+            return None;
         }
         let quantum = u128::from(quantum_millis);
         let remaining = u128::from(threshold) * quantum
             - (u128::from(self.hunger) * quantum + u128::from(self.hunger_remainder));
-        Ok(Some(remaining.div_ceil(u128::from(rate))))
+        Some(remaining.div_ceil(u128::from(rate)))
     }
 
     /// Advance hunger alone; callers retain responsibility for meals, damage,

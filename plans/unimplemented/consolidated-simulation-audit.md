@@ -14,6 +14,15 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- Physiology deadline forecasting uses the earliest known physical event to
+  bound its work. It skips exact starvation dates when even uninterrupted
+  exposure could not be fatal that soon, and keeps events at the cutoff.
+  In one-hour matched profiles, the forecast on one worker fell from 801 to
+  599 ms for 20,000 people and from 196 to 155 ms for 5,100 people sharing
+  stock. The state and ordered event fingerprints matched at every worker
+  count. The 48-hour minute world retained its exact earlier checkpoint and
+  matched event and decision counts across worker counts and advance sizes.
+
 - World generation can lay out a connected map, sample authored biomes, set
   local climates, and seed physical stocks in proportion to the people who
   actually start in each region. Generated renewable patches use the ordinary

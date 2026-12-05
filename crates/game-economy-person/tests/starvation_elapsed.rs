@@ -109,6 +109,25 @@ fn applied_damage_turns_fatal_on_the_forecast_millisecond_after_a_hunger_crossin
         .unwrap()
         .unwrap() as u64;
     assert_eq!(death, 1001);
+    let before_deadline = game_economy_person::next_physiology_within(
+        &[opening.clone()],
+        &rules,
+        Some(2),
+        1000,
+        death - 1,
+    )
+    .unwrap();
+    assert_eq!(before_deadline.hunger, Some(1));
+    assert_eq!(before_deadline.fatal_starvation, None);
+    let deadline = game_economy_person::next_physiology_within(
+        &[opening.clone()],
+        &rules,
+        Some(2),
+        1000,
+        death,
+    )
+    .unwrap();
+    assert_eq!(deadline.fatal_starvation, Some(u128::from(death)));
     let before = game_economy_person::project_vitals(&opening, &rules, death - 1, 1000).unwrap();
     assert_eq!((before.health, before.starvation_remainder), (1, 999));
     let split = game_economy_person::project_vitals(&before, &rules, 1, 1000).unwrap();

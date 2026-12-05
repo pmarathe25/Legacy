@@ -542,18 +542,27 @@ impl CoreInterval {
     /// Inspect the earliest work, travel, or optional hunger threshold.
     pub fn next_deadline(&self, hunger_threshold: Option<u32>) -> Result<CoreDeadline, String> {
         let PhysicalDeadlines { boundary, work, arrival, food_health, expiry } = self.physical_deadlines()?;
+        let nutrition = self.next_metabolism().map(u128::from);
+        let horizon = [work, arrival, food_health, expiry, nutrition]
+            .into_iter().flatten().fold(boundary, u128::min);
+        #[cfg(feature = "profile")]
+        let forecast_phase = game_diagnostics::span("elapsed.prepare.physiology_deadlines");
+        #[cfg(feature = "profile")]
+        game_diagnostics::count("elapsed.rows.physiology_deadlines", self.people.len() as u64);
         let game_economy_person::PhysiologyDeadlines {
             hunger,
             fatal_starvation: death,
             recovery,
-        } = game_economy_person::next_physiology(
+        } = game_economy_person::next_physiology_within(
             &self.people,
             &self.rules,
             hunger_threshold,
             self.physical.tick_millis(),
+            horizon as u64,
         )
         .map_err(str::to_owned)?;
-        let nutrition = self.next_metabolism().map(u128::from);
+        #[cfg(feature = "profile")]
+        drop(forecast_phase);
         let after = [
             Some(boundary),
             work,
@@ -1242,7 +1251,7 @@ impl CoreInterval {
             .ok_or("invalid interval elapsed time")?;
         let limit = requested_millis.min(remaining);
         let deadlines =
-            game_economy_person::next_physiology(&self.people, &self.rules, None, quantum)
+            game_economy_person::next_physiology_within(&self.people, &self.rules, None, quantum, limit)
                 .map_err(str::to_owned)?;
         Ok([
             deadlines.fatal_starvation,
