@@ -92,6 +92,8 @@ policies = [{ person = 2, blueprint = 1, target_sites = 1, willing = true }]
 
 `economy-core-shared-work.toml` demonstrates individually chosen assistance on a job with physically reserved workshop capacity.
 
+An ordinary worker can compare continuing with a voluntary break (domain `39`) or abandonment (domain `41`). A paused worker can choose to resume at the site (domain `40`). Each action uses the job ID. A break keeps the current progress, inputs, and site reservation. In `[[care.work_interruptions]]`, `retain_job = true` lets a caregiver pause when they choose a visit over work. The CLI commands `pause-work JOB` and `resume-work JOB` let a controlled person make these decisions.
+
 `economy-crew-discovery.toml` shows how `[[shared_work.discovery]]` lets a person consider nearby crews for a recipe. The person can weigh directed trust and affinity toward the lead and can respond to fear or obligation. Domain `26` compares helping with the person's other activities. When a job opens, a person who stayed idle can consider it at the same decision instant. A crew still needs enough reserved workshop slots for its lead and helpers.
 
 `economy-spoken-judgments.toml` shows personal judgments expressed with separate name and stance forms. An `[[opinions.sensitivities]]` row can set an `assessment_speech` threshold and optionally `misrepresent` the speaker's actual view. A listener with `assessment_affinity` may react once they recognize the forms and accept the report under their trust policy.

@@ -37,17 +37,7 @@ impl CoreHost {
             return Ok((Vec::new(), Vec::new()));
         }
         let now = self.core.simulated_millis();
-        let mut busy = self.local_walk_exclusions(blocked);
-        if owner.itineraries.par_iter().any(|row| row.rendezvous.is_some()) {
-            busy.par_extend(self.core.physical.work().par_iter()
-                .filter(|row| row.phase == game_lot_runtime::Phase::Working)
-                .map(|row| row.job.worker));
-            busy.par_sort_unstable();
-            busy.dedup();
-            if let Some(excluded) = self.blocked_with_rest(&busy) {
-                busy = excluded;
-            }
-        }
+        let busy = self.local_walk_exclusions(blocked);
         let outside = self.block_away_from_stock(&busy);
         let proposals = owner.departures(TravelContext {
             people: &self.core.people,

@@ -65,6 +65,7 @@ mod taking;
 mod tools;
 mod treatment;
 mod work_practices;
+mod work_pause;
 mod writing;
 pub use aid::{AidGift, AidGiftObservation, AidTransition};
 mod written_social;
@@ -161,6 +162,8 @@ pub struct CoreHostSnapshot {
     pub tool_requirements: Vec<game_economy_work::tools::Requirement>,
     #[serde(default, alias = "tool_paused_rates")]
     pub paused_work_rates: Vec<(u64, u64)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub voluntarily_paused_work: Vec<u64>,
     /// Physiological deaths waiting for the family owner's next settlement.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pending_vital_deaths: Vec<u64>,
@@ -273,6 +276,7 @@ pub struct CoreHost {
     tool_wear: Option<ToolWear>,
     tool_requirements: Vec<game_economy_work::tools::Requirement>,
     paused_work_rates: Vec<(u64, u64)>,
+    voluntarily_paused_work: Vec<u64>,
     pending_vital_deaths: Vec<u64>,
     fatigue: Option<game_economy_fatigue::TimedFatigue>,
     activity: Vec<game_economy_fatigue::TimedActivity>,
@@ -337,6 +341,7 @@ struct CoreRuntimeOptions {
     schedule: Option<CoreSchedule>,
     tool_requirements: Vec<game_economy_work::tools::Requirement>,
     paused_work_rates: Vec<(u64, u64)>,
+    voluntarily_paused_work: Vec<u64>,
     pending_vital_deaths: Vec<u64>,
     fatigue: Option<game_economy_fatigue::TimedFatigue>,
     activity: Vec<game_economy_fatigue::TimedActivity>,
@@ -395,6 +400,7 @@ impl CoreHost {
             tool_wear,
             tool_requirements,
             paused_work_rates,
+            voluntarily_paused_work,
             pending_vital_deaths,
             fatigue,
             activity,
@@ -469,6 +475,7 @@ impl CoreHost {
                 schedule,
                 tool_requirements,
                 paused_work_rates,
+                voluntarily_paused_work,
                 pending_vital_deaths,
                 fatigue,
                 activity,
@@ -516,6 +523,7 @@ impl CoreHost {
             tool_wear,
             tool_requirements,
             paused_work_rates,
+            voluntarily_paused_work,
             pending_vital_deaths,
             fatigue,
             activity,
@@ -586,6 +594,7 @@ impl CoreHost {
                 schedule,
                 tool_requirements,
                 paused_work_rates,
+                voluntarily_paused_work,
                 pending_vital_deaths,
                 fatigue,
                 activity,
@@ -647,6 +656,7 @@ impl CoreHost {
             schedule,
             tool_requirements,
             paused_work_rates,
+            voluntarily_paused_work,
             pending_vital_deaths,
             fatigue,
             mut activity,
@@ -765,11 +775,10 @@ impl CoreHost {
             .work_interval()
             .ok_or("no physical interval")?
             .rates;
-        if (tool_requirements.is_empty()
-            && fatigue.is_none()
-            && health.is_none()
-            && personal_conflict.is_none()
-            && !paused_work_rates.is_empty())
+        if voluntarily_paused_work.par_windows(2).any(|jobs| jobs[0] >= jobs[1])
+            || voluntarily_paused_work.par_iter().any(|job| {
+                paused_work_rates.binary_search_by_key(job, |row| row.0).is_err()
+            })
             || paused_work_rates
                 .par_windows(2)
                 .any(|rows| rows[0].0 >= rows[1].0)
@@ -1705,6 +1714,7 @@ impl CoreHost {
             tool_wear,
             tool_requirements,
             paused_work_rates,
+            voluntarily_paused_work,
             pending_vital_deaths,
             fatigue,
             activity,
@@ -1826,6 +1836,7 @@ impl CoreHost {
             tool_wear: self.tool_wear.clone(),
             tool_requirements: self.tool_requirements.clone(),
             paused_work_rates: self.paused_work_rates.clone(),
+            voluntarily_paused_work: self.voluntarily_paused_work.clone(),
             pending_vital_deaths: self.pending_vital_deaths.clone(),
             fatigue: self.fatigue.clone(),
             activity: self.activity.clone(),
@@ -2203,6 +2214,8 @@ impl CoreHost {
         self.record_early_work_outcomes(&[], &ended);
         self.paused_work_rates
             .retain(|row| ended.binary_search(&row.0).is_err());
+        self.voluntarily_paused_work
+            .retain(|job| ended.binary_search(job).is_err());
         self.work_checked_revision = None;
         self.publish_request_resolution(next);
         if let Some(sites) = sites {
@@ -3821,6 +3834,9 @@ impl CoreHost {
                 .is_some_and(|index| {
                     self.core.physical.work()[index].phase == game_lot_runtime::Phase::Working
                 })
+        });
+        self.voluntarily_paused_work.retain(|job| {
+            self.paused_work_rates.binary_search_by_key(job, |row| row.0).is_ok()
         });
         self.work_checked_revision = None;
         if let (Some(next), Some(current)) = (next_schedule, &self.schedule) {

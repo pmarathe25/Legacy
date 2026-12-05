@@ -18,6 +18,7 @@ pub struct CorePlayerJob {
     pub id: u64,
     pub recipe: u32,
     pub remaining: u64,
+    pub paused: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -235,12 +236,11 @@ impl CoreHost {
     pub fn eat_controlled(&mut self, id: u64, good: u32) -> Result<bool, String> {
         let person = self.controlled_person(id)?;
         if person.health == 0
-            || self
-                .core
-                .physical
-                .work()
-                .par_iter()
-                .any(|work| work.phase == game_lot_runtime::Phase::Working && work.job.worker == id)
+            || self.core.physical.work().par_iter().any(|work| {
+                work.phase == game_lot_runtime::Phase::Working
+                    && work.job.worker == id
+                    && !self.work_is_voluntarily_paused(work.job.id)
+            })
             || self
                 .blocked_with_rest(&[])
                 .as_ref()
@@ -496,6 +496,7 @@ impl CoreHost {
                 id: work.job.id,
                 recipe: work.job.recipe,
                 remaining: work.job.remaining,
+                paused: self.work_is_voluntarily_paused(work.job.id),
             });
         let fatigue = self.fatigue.as_ref().map(|owner| {
             let state = owner.fatigue.people.iter().find(|row| row.id == id);

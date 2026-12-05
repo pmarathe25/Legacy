@@ -411,6 +411,14 @@ impl<'a> Player<'a> {
         Ok(accepted.then_some(job))
     }
 
+    pub fn pause_work(&mut self, job: u64) -> Result<(), String> {
+        self.host.set_controlled_work_paused(self.person, job, true)
+    }
+
+    pub fn resume_work(&mut self, job: u64) -> Result<(), String> {
+        self.host.set_controlled_work_paused(self.person, job, false)
+    }
+
     pub fn stop_work(&mut self, job: u64) -> Result<(), String> {
         let person = self.host.controlled_person(self.person)?;
         if person.health == 0 {

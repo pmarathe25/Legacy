@@ -115,7 +115,12 @@ impl CoreHost {
                 Some((
                     id,
                     rate,
-                    !present || rests || dead || !capable[rate_index] || (was_paused && !able),
+                    self.work_is_voluntarily_paused(id)
+                        || !present
+                        || rests
+                        || dead
+                        || !capable[rate_index]
+                        || (was_paused && !able),
                 ))
             })
             .collect();

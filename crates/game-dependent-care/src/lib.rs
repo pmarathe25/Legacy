@@ -132,6 +132,8 @@ pub struct DependentCare {
 pub struct WorkInterruption {
     pub person: u64,
     pub keep_work_value: i32,
+    #[serde(default)]
+    pub retain_job: bool,
 }
 #[derive(Clone, Copy)]
 struct Child {

@@ -738,7 +738,11 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
     }
     if kind == "care_interruptions" {
         return Some(Receipt {
-            label: "jobs left to give care",
+            label: if row["paused"].as_bool() == Some(true) {
+                "jobs paused to give care"
+            } else {
+                "jobs left to give care"
+            },
             actor: row["person"].as_u64(),
             other: None,
         });

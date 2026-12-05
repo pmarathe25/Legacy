@@ -99,7 +99,7 @@ impl CoreHost {
                 .physical
                 .work()
                 .par_iter()
-                .filter(|row| row.phase == game_lot_runtime::Phase::Working)
+                .filter(|row| row.phase == game_lot_runtime::Phase::Working && !self.work_is_voluntarily_paused(row.job.id))
                 .map(|row| row.job.worker),
         );
         busy.par_sort_unstable();
@@ -212,7 +212,7 @@ impl CoreHost {
                 .physical
                 .work()
                 .par_iter()
-                .filter(|row| row.phase == game_lot_runtime::Phase::Working)
+                .filter(|row| row.phase == game_lot_runtime::Phase::Working && !self.work_is_voluntarily_paused(row.job.id))
                 .map(|row| row.job.worker),
         );
         busy.par_sort_unstable();

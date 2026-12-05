@@ -220,7 +220,8 @@ impl CoreHost {
             busy.extend(owner.actors());
         }
         busy.par_extend(self.core.physical.work().par_iter().filter_map(|row| {
-            (row.phase == game_lot_runtime::Phase::Working).then_some(row.job.worker)
+            (row.phase == game_lot_runtime::Phase::Working && !self.work_is_voluntarily_paused(row.job.id))
+                .then_some(row.job.worker)
         }));
         if let Some(shared) = &self.shared_work {
             busy.par_extend(shared.sessions.par_iter().map(|row| row.event.person));

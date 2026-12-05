@@ -947,6 +947,8 @@ impl CoreHost {
         self.finished_shared_jobs(&ended, &[]);
         self.paused_work_rates
             .retain(|row| ended.binary_search(&row.0).is_err());
+        self.voluntarily_paused_work
+            .retain(|job| ended.binary_search(job).is_err());
         self.record_early_work_outcomes(&[], &ended);
         self.publish_request_resolution(resolved);
         self.prune_successions();

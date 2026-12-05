@@ -31,15 +31,16 @@ fn a_caregiver_can_value_a_visit_more_or_less_than_their_current_job() {
         .find(|row| row.name == "timber")
         .unwrap()
         .id;
-    let run = |workers, chunks: &[u64], keep_work_value| {
+    let run = |workers, chunks: &[u64], keep_work_value, retain_job| {
         rayon::ThreadPoolBuilder::new()
             .num_threads(workers)
             .build()
             .unwrap()
             .install(|| {
                 let mut initial = opening.clone();
-                initial.dependent_care.as_mut().unwrap().work_interruptions[0].keep_work_value =
-                    keep_work_value;
+                let choice = &mut initial.dependent_care.as_mut().unwrap().work_interruptions[0];
+                choice.keep_work_value = keep_work_value;
+                choice.retain_job = retain_job;
                 let mut host = CoreHost::resume(initial).unwrap();
                 let start = Start {
                     id: 1,
@@ -70,9 +71,13 @@ fn a_caregiver_can_value_a_visit_more_or_less_than_their_current_job() {
                     visit
                         .interrupted_work
                         .iter()
-                        .map(|row| (row.person, row.job))
+                        .map(|row| (row.person, row.job, row.paused))
                         .collect::<Vec<_>>(),
-                    if left_work { vec![(1, 1)] } else { Vec::new() }
+                    if left_work {
+                        vec![(1, 1, retain_job)]
+                    } else {
+                        Vec::new()
+                    }
                 );
                 assert_eq!(host.advance_continuous(863, &[]).unwrap().failure, None);
                 let state = host.snapshot();
@@ -90,12 +95,25 @@ fn a_caregiver_can_value_a_visit_more_or_less_than_their_current_job() {
                             }
                     })
                     .unwrap();
-                assert_eq!(stock.used, if left_work { 5 } else { 0 });
+                assert_eq!(stock.used, if left_work && !retain_job { 5 } else { 0 });
+                assert_eq!(
+                    state.voluntarily_paused_work,
+                    if left_work && retain_job {
+                        vec![1]
+                    } else {
+                        vec![]
+                    }
+                );
                 (state, visits)
             })
     };
     for cost in [3, 20] {
-        assert_eq!(run(1, &[138], cost), run(4, &[99, 20, 19], cost));
+        for retain_job in [false, true] {
+            assert_eq!(
+                run(1, &[138], cost, retain_job),
+                run(4, &[99, 20, 19], cost, retain_job)
+            );
+        }
     }
 }
 
