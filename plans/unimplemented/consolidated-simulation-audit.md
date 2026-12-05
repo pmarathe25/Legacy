@@ -14,15 +14,22 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- An authored elapsed vacancy can retain an unfinished job at a workshop until
+  its own deadline. Before expiry a person can choose to take it over. Otherwise
+  the slot is released at the elapsed instant and reserved materials enter the
+  physical return queue. The test crosses a settlement boundary and changes
+  worker counts and advance partitions without moving the expiry.
+
 - Crew discovery considers active jobs in the relevant region and recipe. A
   second review of just-opened jobs looks them up by identity. The focused
   test gives a helper forty older jobs and checks that a new opening can still
   be noticed and accepted under that person's own fear response. Results
   match across one and six workers.
-- Mechanical choice validation rechecks the selected people and their actual
-  material and apparatus prerequisites. Empty selections skip candidate
-  rebuilding. Some other owners still rebuild opportunities for an entire
-  domain during validation.
+- Mechanical, construction, maintenance, and carrying validation recheck
+  selected people against current physical prerequisites. Goal-directed carrying
+  also skips people with valid direct carrying plans. Empty selections skip
+  candidate rebuilding. Some other owners still rebuild opportunities for an
+  entire domain during validation.
 - With the additional work and expedition preferences enabled, the minute
   scenario produced identical checkpoint bytes and 62 ordered observed event
   batches after 48 hours, using one-minute advances with four workers and
