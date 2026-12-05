@@ -14,6 +14,21 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- Crew discovery considers active jobs in the relevant region and recipe. A
+  second review of just-opened jobs looks them up by identity. The focused
+  test gives a helper forty older jobs and checks that a new opening can still
+  be noticed and accepted under that person's own fear response. Results
+  match across one and six workers.
+- Mechanical choice validation rechecks the selected people and their actual
+  material and apparatus prerequisites. Empty selections skip candidate
+  rebuilding. Some other owners still rebuild opportunities for an entire
+  domain during validation.
+- With the additional work and expedition preferences enabled, the minute
+  scenario produced identical checkpoint bytes and 62 ordered observed event
+  batches after 48 hours, using one-minute advances with four workers and
+  ten-minute advances with one worker. The projected physiology and saved
+  interval tests also passed.
+
 - Ordinary work and assistance use recipe-specific physical capabilities when
   that owner is enabled. A younger but stronger individual can perform work
   that a weaker adult cannot do. Carrying limits belong to individual custody
