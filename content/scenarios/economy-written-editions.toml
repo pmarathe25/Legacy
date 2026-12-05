@@ -1,0 +1,140 @@
+seed = 72
+tick_millis = 37
+decision_period_millis = 83
+stock_capacity = 100
+food_relief_divisor = 1
+
+[rules]
+hunger_rate = { units = 0, per_millis = 1000 }
+meal_threshold = 24
+starvation_threshold = 120
+max_health = 100
+carrying_capacity = 30
+max_work_hunger = 100
+
+[language.rules]
+sounds = ["a", "i", "m"]
+word_length = 2
+capacity = 8
+
+[language.writing]
+capacity = 8
+sharing = [{ person = 2, remember_capacity = 4 }]
+observations = [
+    { person = 2, page = 20, speaker = 3, marks = [12], heard = [1, 0], first_seen_at = 0, seen_at = 0 },
+]
+
+[[language.minds]]
+person = 2
+words = [
+    { meaning = { kind = "place", id = 1 }, sounds = [0, 1] },
+    { meaning = { kind = "person", id = 5 }, sounds = [1, 0] },
+]
+
+[[language.writing.minds]]
+person = 2
+associations = [{ sounds = [0, 1], marks = [11] }, { sounds = [1, 0], marks = [22] }]
+
+[[regions]]
+id = 1
+stock = {}
+
+[dynamics.social]
+participants = []
+[dynamics.social.rules]
+interval = 1
+min_health = 1
+max_hunger = 100
+familiarity_gain = 1
+familiarity_max = 10
+
+[writing]
+paper = "paper"
+ink = "ink"
+page = "written-page"
+paper_quantity = 1
+ink_quantity = 1
+next_item = 100
+compositions = [
+    { person = 1, value = 7, edition = { mode = "copy" } },
+    { person = 2, value = 7, edition = { mode = "rephrase" } },
+    { person = 4, value = 0, edition = { mode = "copy" } },
+    { person = 5, value = 7, edition = { mode = "copy" } },
+]
+
+[[writing.pages]]
+item = 10
+author = 3
+script = 0
+written_at = 0
+work = { created_at_millis = 0, forms = [[11], [12], [13]] }
+
+[[writing.pages]]
+item = 11
+author = 3
+script = 0
+written_at = 0
+work = { created_at_millis = 0, forms = [[11], [12], [13]] }
+
+[[writing.pages]]
+item = 12
+author = 3
+script = 0
+written_at = 0
+work = { created_at_millis = 0, forms = [[11], [12], [13]] }
+
+[[writing.pages]]
+item = 13
+author = 3
+script = 0
+written_at = 0
+work = { created_at_millis = 0, forms = [[11], [12], [13]] }
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+goods = { paper = 1, ink = 1 }
+
+[[people]]
+id = 2
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+goods = { paper = 1, ink = 1 }
+items = [{ id = 11, good = "written-page" }]
+
+[[people]]
+id = 3
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+goods = {  }
+items = [{ id = 10, good = "written-page" }]
+
+[[people]]
+id = 4
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+goods = { paper = 1, ink = 1 }
+items = [{ id = 12, good = "written-page" }]
+
+[[people]]
+id = 5
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+goods = { paper = 1 }
+items = [{ id = 13, good = "written-page" }]

@@ -1,7 +1,9 @@
 //! Compose and interpret a page through personal phonemes and marks.
 use super::*;
+use crate::writing::{EditionMode, EditionPreference, EditionSource};
 use std::cmp::Reverse;
 use std::collections::HashSet;
+mod editions;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CoreWorkInscription {
@@ -26,6 +28,8 @@ pub struct CoreWorkEdition {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub improvised: bool,
     pub glyphs: Vec<Vec<u32>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<EditionSource>,
 }
 
 impl CoreHost {
@@ -126,7 +130,17 @@ impl CoreHost {
                 if competing_value.is_some_and(|value| value >= intent.value) {
                     return None;
                 }
-                let glyphs = if let Some(style) = intent.improvisation {
+                let affinity = |other| {
+                    opinions
+                        .as_ref()
+                        .map_or(0, |index| index.affinity(intent.person, other))
+                };
+                let glyphs = if let Some(style) = intent.edition {
+                    if !self.can_inscribe_current_surface(intent.person) {
+                        return None;
+                    }
+                    editions::choose(self, owner, language, intent.person, style, affinity)?
+                } else if let Some(style) = intent.improvisation {
                     let index = language
                         .minds
                         .binary_search_by_key(&intent.person, |row| row.person)
@@ -138,11 +152,7 @@ impl CoreHost {
                         style,
                         self.core.seed,
                         turn,
-                        |other| {
-                            opinions
-                                .as_ref()
-                                .map_or(0, |index| index.affinity(intent.person, other))
-                        },
+                        affinity,
                     )?
                 } else if intent.topics.is_empty() {
                     work_marks(forms, intent.person, &intent.words)?
@@ -164,7 +174,7 @@ impl CoreHost {
                                 .map(<[u32]>::to_vec)
                         })
                         .collect::<Option<Vec<_>>>()?;
-                    GlyphPage::Work(marked)
+                    GlyphPage::Work(marked, None)
                 };
                 Some((intent.person, glyphs))
             })
@@ -176,6 +186,7 @@ impl CoreHost {
             .filter_map(|(person, item)| {
                 let item = item?;
                 let page = writing.page(item).expect("accepted edition exists");
+                let work = page.work.as_ref().expect("edition has physical marks");
                 Some(CoreWorkEdition {
                     person,
                     item,
@@ -186,7 +197,8 @@ impl CoreHost {
                         .binary_search_by_key(&person, |row| row.person)
                         .ok()
                         .is_some_and(|index| writing.compositions[index].improvisation.is_some()),
-                    glyphs: page.work.as_ref().expect("edition has physical marks").forms.clone(),
+                    glyphs: work.forms.clone(),
+                    source: work.source,
                 })
             })
             .collect();
@@ -250,7 +262,7 @@ fn improvised_work(
     if style.refrain {
         chosen.push(chosen[0].clone());
     }
-    Some(GlyphPage::Work(chosen))
+    Some(GlyphPage::Work(chosen, None))
 }
 
 fn work_marks(
@@ -262,5 +274,5 @@ fn work_marks(
         .iter()
         .map(|sounds| forms.marks(person, sounds).map(<[u32]>::to_vec))
         .collect::<Option<Vec<_>>>()
-        .map(GlyphPage::Work)
+        .map(|forms| GlyphPage::Work(forms, None))
 }

@@ -634,12 +634,14 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
     }
     if kind == "written_works" {
         return Some(Receipt {
-            label: if row["improvised"].as_bool() == Some(true) {
-                "works composed from personal vocabulary"
-            } else {
-                "written works composed"
+            label: match row["source"]["mode"].as_str() {
+                Some("copy") => "written works copied",
+                Some("rephrase") => "written works rephrased",
+                _ if row["improvised"].as_bool() == Some(true) => "works composed from personal vocabulary",
+                _ => "written works composed",
             },
-            actor: Some(row["person"].as_u64()?), other: None,
+            actor: Some(row["person"].as_u64()?),
+            other: row["source"]["author"].as_u64(),
         });
     }
     if kind == "heard_performances" {

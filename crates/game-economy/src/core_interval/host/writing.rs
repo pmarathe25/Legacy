@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 enum GlyphPage {
     Form(Vec<u32>),
-    Work(Vec<Vec<u32>>),
+    Work(Vec<Vec<u32>>, Option<crate::WrittenEditionSource>),
 }
 
 fn writing_action(
@@ -46,30 +46,47 @@ pub struct CoreMarkObservation {
 }
 
 impl CoreHost {
-    pub(super) fn can_inscribe_current_surface(&self, writer: u64, view: &game_lots::View) -> bool {
+    pub(super) fn can_inscribe_current_surface(&self, writer: u64) -> bool {
         let Some(owner) = &self.writing else {
             return false;
         };
-        let Some(holder) = view.container(game_lots::Place::Person(writer)) else {
+        let physical = &self.core.physical;
+        let Some(holder) = physical.custody(game_lots::Place::Person(writer)) else {
             return false;
         };
+        if self.pastimes.as_ref().is_some_and(|pastimes| pastimes.session(writer).is_some()) {
+            return false;
+        }
         let surface = owner.surface_for(writer);
         let (blank, blanks) = surface.blank;
+        let instant = physical.lot_instant(physical.tick());
+        let footprints = physical.footprints();
+        let mut blank_available = 0u128;
+        let mut pigment_available = 0u128;
+        let mut free = u128::from(holder.capacity - holder.used);
+        for lot in &holder.lots {
+            if lot.expires_at.is_some_and(|at| at <= instant) {
+                free += footprints.occupied(lot.good, lot.quantity);
+                continue;
+            }
+            if lot.good == blank {
+                blank_available += u128::from(lot.quantity);
+            }
+            if surface.pigment.is_some_and(|(pigment, _)| pigment == lot.good) {
+                pigment_available += u128::from(lot.quantity);
+            }
+        }
         let extra_blanks = surface.pigment
             .filter(|(pigment, _)| *pigment == blank)
             .map_or(0, |(_, quantity)| quantity);
-        if u128::from(holder.quantity(blank)) < u128::from(blanks) + u128::from(extra_blanks)
-            || surface.pigment.is_some_and(|(pigment, quantity)| holder.quantity(pigment) < quantity)
-            || self.pastimes.as_ref().is_some_and(|pastimes| pastimes.session(writer).is_some())
+        if blank_available < u128::from(blanks) + u128::from(extra_blanks)
+            || surface.pigment.is_some_and(|(_, quantity)| pigment_available < u128::from(quantity))
         {
             return false;
         }
-        let freed = view.footprints.occupied(blank, blanks)
-            + surface.pigment.map_or(0, |(pigment, quantity)| {
-                view.footprints.occupied(pigment, quantity)
-            });
-        let free = u128::from(holder.capacity - holder.used);
-        view.footprints.occupied(surface.page, 1) <= free + freed
+        let freed = footprints.occupied(blank, blanks)
+            + surface.pigment.map_or(0, |(pigment, quantity)| footprints.occupied(pigment, quantity));
+        footprints.occupied(surface.page, 1) <= free + freed
     }
 
     pub fn controlled_writing_surfaces(&self, person: u64) -> Result<(u32, Vec<u32>), String> {
@@ -196,7 +213,7 @@ impl CoreHost {
                     .map(|_| {
                         let (marks, work) = match payload {
                             GlyphPage::Form(marks) => (Some(marks), None),
-                            GlyphPage::Work(forms) => (None, Some(crate::WrittenWork { created_at_millis: now, forms })),
+                            GlyphPage::Work(forms, source) => (None, Some(crate::WrittenWork { created_at_millis: now, forms, source })),
                         };
                         crate::WrittenPage {
                             item: action.item, author: action.writer, script: 0, written_at: tick,

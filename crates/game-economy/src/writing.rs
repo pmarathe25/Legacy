@@ -84,6 +84,8 @@ pub struct Composition {
     pub topics: Vec<game_language::Meaning>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub improvisation: Option<Improvisation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edition: Option<EditionPreference>,
     pub value: i64,
     #[serde(default)]
     pub idle: i64,
@@ -101,8 +103,26 @@ pub struct Improvisation {
     pub affinity_weight: i32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EditionMode {
+    Copy,
+    Rephrase,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EditionPreference {
+    pub mode: EditionMode,
+    #[serde(default)]
+    pub affinity_weight: i32,
+}
+
 impl Composition {
     fn valid_form(&self) -> bool {
+        if self.edition.is_some() {
+            return self.improvisation.is_none() && self.words.is_empty() && self.topics.is_empty();
+        }
         if let Some(style) = self.improvisation {
             return self.words.is_empty()
                 && self.topics.len() <= MAX_WORK_FORMS
@@ -221,6 +241,16 @@ pub struct Page {
 pub struct Work {
     pub created_at_millis: u128,
     pub forms: Vec<Vec<u32>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<EditionSource>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EditionSource {
+    pub item: u64,
+    pub author: u64,
+    pub mode: EditionMode,
 }
 
 pub const MAX_WORK_FORMS: usize = 16;
@@ -382,6 +412,17 @@ impl Writing {
                     || row.work.as_ref().is_some_and(|work| {
                         !(2..=MAX_WORK_FORMS).contains(&work.forms.len())
                             || work.forms.iter().any(|marks| marks.is_empty() || marks.len() > 16 || marks.contains(&0))
+                            || work.source.is_some_and(|source| {
+                                source.item == 0
+                                    || source.item >= row.item
+                                    || !people.contains(&source.author)
+                                    || self.page(source.item).is_some_and(|original| {
+                                        original.author != source.author
+                                            || original.work.as_ref().is_none_or(|edition| {
+                                                edition.created_at_millis > work.created_at_millis
+                                            })
+                                    })
+                            })
                     })
                     || row
                         .text

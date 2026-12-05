@@ -184,7 +184,8 @@ pub use writing::{
     Writing,
 };
 pub use writing::{
-    Composition as WritingComposition, Surface as WritingSurface,
+    Composition as WritingComposition, EditionMode as WrittenEditionMode,
+    EditionSource as WrittenEditionSource, Surface as WritingSurface,
     SurfaceChoice as WritingSurfaceChoice, Work as WrittenWork,
 };
 pub use writing_memory::{TextMemory, TextRetention};

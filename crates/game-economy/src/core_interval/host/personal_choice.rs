@@ -907,19 +907,12 @@ impl CoreHost {
         let profiled_amendment = includes(AMEND_FIELD) && self.has_profiled_amendment();
         let profiled_walks = (includes(WALK_TO_STOCK) || includes(WALK_TO_STORE))
             && self.has_ranked_local_walks();
-        let profiled_inscription = includes(MARK_INSCRIPTION)
-            && self.writing.is_some()
-            && self.schedule.as_ref().and_then(|schedule| schedule.personal_choices.as_ref())
-                .is_some_and(|profiles| profiles.par_iter().any(|person| {
-                    person.preferences.iter().any(|row| row.domain == MARK_INSCRIPTION && row.enabled)
-                }));
         let profiled_food_trips = includes(SEEK_FOOD) && self.has_ranked_food_trips();
         let needs_view = needs_provision
             || on_site_meals
             || profiled_watering
             || profiled_amendment
             || profiled_walks
-            || profiled_inscription
             || profiled_food_trips
             || (includes(CONSTRUCTION)
                 && self.construction.as_ref().is_some_and(|owner| {
@@ -2066,7 +2059,8 @@ impl CoreHost {
                 .collect();
             intents.par_extend(proposed);
         }
-        if profiled_inscription
+        if includes(MARK_INSCRIPTION)
+            && self.writing.is_some()
             && let Some(people) = self
                 .schedule
                 .as_ref()
@@ -2077,7 +2071,6 @@ impl CoreHost {
                 .and_then(|social| social.language.as_ref())
                 .and_then(|language| language.writing.as_ref())
         {
-            let view = view.as_ref().expect("inscription view");
             let proposed: Vec<_> = people
                 .par_iter()
                 .flat_map_iter(|person| {
@@ -2097,7 +2090,7 @@ impl CoreHost {
                         && actor.is_some_and(|actor| {
                             actor.health > 0 && actor.region.is_some() && !actor.controlled
                         })
-                        && self.can_inscribe_current_surface(person.id, view);
+                        && self.can_inscribe_current_surface(person.id);
                     forms
                         .minds
                         .binary_search_by_key(&person.id, |mind| mind.person)
