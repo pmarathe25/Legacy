@@ -1022,6 +1022,16 @@ impl CoreHost {
         blocked: &[u64],
         includes: impl Fn(u32) -> bool + Sync,
     ) -> Result<Vec<CoreChoiceIntent>, String> {
+        self.choice_candidates_for(blocked, includes, None)
+    }
+
+    fn choice_candidates_for(
+        &self,
+        blocked: &[u64],
+        includes: impl Fn(u32) -> bool + Sync,
+        actors: Option<&[u64]>,
+    ) -> Result<Vec<CoreChoiceIntent>, String> {
+        let selected = |actor| actors.is_none_or(|ids| ids.binary_search(&actor).is_ok());
         let tick = self.core.physical.tick();
         let needs_provision = includes(FOOD_PICKUP)
             && self.food_search.is_some()
@@ -1483,7 +1493,7 @@ impl CoreHost {
                     .map(|person| person.id)
                     .collect();
                 people.par_sort_unstable();
-                let mut policies = self.preview_mechanical_experiments(&busy)?;
+                let mut policies = self.preview_mechanical_experiments_for(&busy, actors)?;
                 policies.par_extend(self.preview_personal_device_trials(&people, &busy)?);
                 Ok(policies
                     .into_par_iter()
@@ -1592,7 +1602,7 @@ impl CoreHost {
                 return Ok(Vec::new());
             }
             Ok(self
-                .preview_mechanical_watching(&busy)?
+                .preview_mechanical_watching_for(&busy, actors)?
                 .into_par_iter()
                 .map(|policy| CoreChoiceIntent {
                     food_trip: None,
@@ -1636,7 +1646,7 @@ impl CoreHost {
                     people
                         .par_iter()
                         .filter(|person| {
-                            person
+                            selected(person.id) && person
                                 .preferences
                                 .binary_search_by_key(&MECHANICAL_DESIGN, |preference| {
                                     preference.domain
@@ -1695,7 +1705,7 @@ impl CoreHost {
                 })
             {
                 Ok(self
-                    .preview_mechanical_loads(&busy)?
+                    .preview_mechanical_loads_for(&busy, actors)?
                     .into_par_iter()
                     .map(|policy| CoreChoiceIntent {
                         food_trip: None,
@@ -2770,10 +2780,16 @@ impl CoreHost {
     ) -> Result<(Vec<u64>, Vec<CoreChoiceEvent>), String> {
         #[cfg(feature = "profile")]
         let _span = game_diagnostics::span("choice.revalidate");
-        let current = self.choice_candidates(blocked, |candidate| candidate == domain)?;
-        let checked: Vec<_> = intents
-            .par_iter()
-            .filter(|row| row.key.domain == domain)
+        let selected: Vec<_> = intents.par_iter().filter(|row| row.key.domain == domain).collect();
+        let current = if selected.is_empty() {
+            Vec::new()
+        } else {
+            let mut actors: Vec<_> = selected.par_iter().map(|row| row.actor).collect();
+            actors.par_sort_unstable();
+            self.choice_candidates_for(blocked, |candidate| candidate == domain, Some(&actors))?
+        };
+        let checked: Vec<_> = selected
+            .into_par_iter()
             .map(|intent| {
                 let found = candidate_index(&current, intent.actor, intent.key).is_some_and(|i| {
                     current[i].movement == intent.movement

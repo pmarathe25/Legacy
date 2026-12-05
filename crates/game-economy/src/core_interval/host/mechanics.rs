@@ -767,6 +767,15 @@ impl CoreHost {
         &self,
         occupied: &[u64],
     ) -> Result<Vec<MechanicalWatchPolicy>, String> {
+        self.preview_mechanical_watching_for(occupied, None)
+    }
+
+    pub(super) fn preview_mechanical_watching_for(
+        &self,
+        occupied: &[u64],
+        actors: Option<&[u64]>,
+    ) -> Result<Vec<MechanicalWatchPolicy>, String> {
+        let selected = |actor| actors.is_none_or(|ids| ids.binary_search(&actor).is_ok());
         if occupied.par_windows(2).any(|rows| rows[0] >= rows[1]) {
             return Err("invalid occupied people".into());
         }
@@ -783,7 +792,11 @@ impl CoreHost {
             .physical
             .work()
             .par_iter()
-            .filter(|row| row.phase == game_lot_runtime::Phase::Working)
+            .filter(|row| {
+                row.phase == game_lot_runtime::Phase::Working
+                    && selected(row.job.worker)
+                    && !self.work_is_voluntarily_paused(row.job.id)
+            })
             .map(|row| row.job.worker)
             .collect();
         let locations = game_economy_person::travel::Colocation::new(self.core.travel.as_ref());
@@ -791,6 +804,9 @@ impl CoreHost {
             .watch_policies
             .par_iter()
             .filter(|policy| {
+                if !selected(policy.observer) {
+                    return false;
+                }
                 let observer = indexed(&self.core.people, policy.observer, |row| row.id);
                 let actor = indexed(&self.core.people, policy.actor, |row| row.id);
                 policy.willing
@@ -1272,6 +1288,15 @@ impl CoreHost {
         &self,
         occupied: &[u64],
     ) -> Result<Vec<MechanicalLoadPolicy>, String> {
+        self.preview_mechanical_loads_for(occupied, None)
+    }
+
+    pub(super) fn preview_mechanical_loads_for(
+        &self,
+        occupied: &[u64],
+        actors: Option<&[u64]>,
+    ) -> Result<Vec<MechanicalLoadPolicy>, String> {
+        let selected = |actor| actors.is_none_or(|ids| ids.binary_search(&actor).is_ok());
         if occupied.par_windows(2).any(|rows| rows[0] >= rows[1]) {
             return Err("invalid occupied people".into());
         }
@@ -1288,14 +1313,18 @@ impl CoreHost {
             .physical
             .work()
             .par_iter()
-            .filter(|row| row.phase == game_lot_runtime::Phase::Working)
+            .filter(|row| {
+                row.phase == game_lot_runtime::Phase::Working
+                    && selected(row.job.worker)
+                    && !self.work_is_voluntarily_paused(row.job.id)
+            })
             .map(|row| row.job.worker)
             .collect();
         let claims = self.claims.as_ref().map(game_economy_claims::Claims::index);
         let mut sources: Vec<_> = owner
             .load_policies
             .par_iter()
-            .filter(|policy| policy.request.movement.item.is_none())
+            .filter(|policy| selected(policy.request.actor) && policy.request.movement.item.is_none())
             .map(|policy| (policy.request.movement.from, policy.request.movement.good))
             .collect();
         sources.par_sort_unstable();
@@ -1315,6 +1344,9 @@ impl CoreHost {
             .par_iter()
             .filter(|policy| {
                 let request = policy.request;
+                if !selected(request.actor) {
+                    return false;
+                }
                 let Some(person) = indexed(&self.core.people, request.actor, |row| row.id)
                     .filter(|person| !person.controlled)
                 else {
@@ -1402,6 +1434,15 @@ impl CoreHost {
         &self,
         occupied: &[u64],
     ) -> Result<Vec<MechanicalPolicy>, String> {
+        self.preview_mechanical_experiments_for(occupied, None)
+    }
+
+    pub(super) fn preview_mechanical_experiments_for(
+        &self,
+        occupied: &[u64],
+        actors: Option<&[u64]>,
+    ) -> Result<Vec<MechanicalPolicy>, String> {
+        let selected = |actor| actors.is_none_or(|ids| ids.binary_search(&actor).is_ok());
         if occupied.par_windows(2).any(|rows| rows[0] >= rows[1]) {
             return Err("invalid occupied people".into());
         }
@@ -1415,14 +1456,19 @@ impl CoreHost {
             .physical
             .work()
             .par_iter()
-            .filter(|work| work.phase == game_lot_runtime::Phase::Working)
+            .filter(|work| {
+                work.phase == game_lot_runtime::Phase::Working
+                    && selected(work.job.worker)
+                    && !self.work_is_voluntarily_paused(work.job.id)
+            })
             .map(|work| work.job.worker)
             .collect();
         Ok(owner
             .policies
             .par_iter()
             .filter(|policy| {
-                policy.willing
+                selected(policy.experiment.actor)
+                    && policy.willing
                     && indexed(&self.core.people, policy.experiment.actor, |person| {
                         person.id
                     })
