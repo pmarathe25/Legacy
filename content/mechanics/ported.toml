@@ -5,6 +5,7 @@ force_ratio_numerator = 3
 force_ratio_denominator = 1
 efficiency_per_mille = 900
 max_input_force = 1000
+adjustment_span = 4
 input_motion = "linear"
 output_motion = "linear"
 
@@ -25,6 +26,7 @@ force_ratio_numerator = 1
 force_ratio_denominator = 1
 efficiency_per_mille = 950
 max_input_force = 700
+adjustment_span = 3
 input_motion = "linear"
 output_motion = "rotary"
 

@@ -43,8 +43,7 @@ fn minimum_force(
     let mut travels = SmallVec::<[(u64, u64); 8]>::new();
     let mut input = request.input_distance;
     for node in path.iter().rev() {
-        let component = &catalog.components[node.component];
-        let output = output_distance(component, input).ok()?;
+        let output = node.ratio.distance(input).ok()?;
         if output == 0 {
             return None;
         }
@@ -56,9 +55,9 @@ fn minimum_force(
     for (node, &(input, output)) in path.iter().zip(travels.iter().rev()) {
         let component = &catalog.components[node.component];
         let efficiency = u128::from(component.efficiency_per_mille);
-        let ratio_need =
-            (u128::from(needed) * u128::from(component.force_ratio_denominator) * 1000)
-                .div_ceil(u128::from(component.force_ratio_numerator) * efficiency);
+        let ratio_need = node
+            .ratio
+            .force_required(needed, component.efficiency_per_mille);
         let output_work = u128::from(needed) * u128::from(output);
         let work_need = ((output_work / efficiency)
             .saturating_mul(1000)
@@ -69,12 +68,4 @@ fn minimum_force(
         needed = u64::try_from((u128::from(local) * 1000).div_ceil(share)).ok()?;
     }
     Some(needed)
-}
-
-pub(super) fn output_distance(component: &Component, distance: u64) -> Result<u64, &'static str> {
-    u64::try_from(
-        u128::from(distance) * u128::from(component.force_ratio_denominator)
-            / u128::from(component.force_ratio_numerator),
-    )
-    .map_err(|_| "mechanical travel overflow")
 }

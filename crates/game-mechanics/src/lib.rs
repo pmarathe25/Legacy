@@ -2,6 +2,8 @@
 pub mod inquiry;
 mod disassembly;
 mod feedback;
+mod geometry;
+pub use geometry::Adjustment;
 mod replication;
 pub use disassembly::{Disassembly, DisassemblyDraft, DisassemblyOutcome};
 pub use replication::{MAX_REPLICATION_PARTS, Replica};
@@ -32,6 +34,8 @@ pub struct Component {
     pub max_input_force: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_output_force: Option<std::num::NonZeroU64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adjustment_span: Option<std::num::NonZeroU16>,
     /// A source that reduces its effort to the minimum needed at the selected outlet.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub load_feedback: bool,
@@ -64,6 +68,8 @@ pub struct Part {
     pub parent: Option<u64>,
     /// Fraction of the parent's output force directed to this branch.
     pub share_per_mille: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adjustment: Option<Adjustment>,
     #[serde(default)]
     pub broken: bool,
 }
@@ -217,6 +223,7 @@ struct SolveNode {
     part: usize,
     parent: Option<usize>,
     component: usize,
+    ratio: geometry::Ratio,
 }
 
 type Topology = Arc<[SolveNode]>;
@@ -247,6 +254,17 @@ fn prepare_topology(
             .components
             .binary_search_by_key(&part.component, |row| row.id)
             .map_err(|_| "unknown physical component")?;
+        let definition = &catalog.components[component];
+        if part.adjustment.is_some_and(|adjustment| {
+            definition.adjustment_span.is_none_or(|span| !adjustment.fits(span))
+        }) {
+            return Err("mechanical adjustment exceeds the available span".into());
+        }
+        let ratio = geometry::Ratio::new(
+            definition.force_ratio_numerator,
+            definition.force_ratio_denominator,
+            part.adjustment,
+        );
         let parent = if let Some(parent) = part.parent {
             let parent = machine
                 .parts
@@ -270,6 +288,7 @@ fn prepare_topology(
             part: index,
             parent,
             component,
+            ratio,
         });
     }
     let root = root.ok_or("apparatus requires one source")?;
@@ -409,6 +428,12 @@ impl World {
 
     /// Check visible connection types before offering a proposed shape.
     /// Physical assembly still verifies the entire apparatus.
+    pub fn adjustment_span(&self, component: u32) -> Option<std::num::NonZeroU16> {
+        let components = &self.state.catalog.components;
+        let index = components.binary_search_by_key(&component, |row| row.id).ok()?;
+        components[index].adjustment_span
+    }
+
     pub fn accepts_connections(&self, machine: &Apparatus) -> bool {
         if !self.typed_connections {
             return true;
@@ -918,12 +943,8 @@ fn evaluate(
             broken_parts.push(part_id);
             continue;
         }
-        let distance = feedback::output_distance(component, input.distance)?;
-        let raw_force = u128::from(input.force)
-            * u128::from(component.force_ratio_numerator)
-            * u128::from(component.efficiency_per_mille)
-            / u128::from(component.force_ratio_denominator)
-            / 1000;
+        let distance = node.ratio.distance(input.distance)?;
+        let raw_force = node.ratio.raw_force(input.force, component.efficiency_per_mille);
         let input_work = u128::from(input.force) * u128::from(input.distance);
         let efficiency = u128::from(component.efficiency_per_mille);
         let work = (input_work / 1000) * efficiency + (input_work % 1000) * efficiency / 1000;
@@ -1000,6 +1021,7 @@ mod sparse_trials {
                                 efficiency_per_mille: 1000,
                                 max_input_force: 100,
                                 max_output_force: None,
+                                adjustment_span: None,
                                 load_feedback: false,
                                 input_motion: None,
                                 output_motion: None,
@@ -1013,6 +1035,7 @@ mod sparse_trials {
                                     component: 1,
                                     parent: None,
                                     share_per_mille: 1000,
+                                    adjustment: None,
                                     broken: false,
                                 }]),
                             })

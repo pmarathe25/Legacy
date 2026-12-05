@@ -101,6 +101,7 @@ fn a_crafted_item_can_supply_the_actual_part_for_a_new_apparatus() {
                 component: 2,
                 parent: None,
                 share_per_mille: 1000,
+                adjustment: None,
                 broken: false,
             }]),
         },

@@ -45,6 +45,7 @@ impl Replica {
                 component: part.component,
                 parent,
                 share_per_mille: part.share_per_mille,
+                adjustment: part.adjustment,
                 broken: false,
             });
         }

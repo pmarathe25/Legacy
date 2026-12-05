@@ -293,6 +293,10 @@ pub struct MechanicalDesignPreferences {
     /// Interest in designs that route force through successive parts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chain_value: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub force_geometry_value: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub travel_geometry_value: Option<i64>,
     /// Interest in rebuilding a design from a personally witnessed trial.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub witnessed_copy_value: Option<i64>,
@@ -2081,6 +2085,7 @@ mod tests {
                         component: 1,
                         parent: None,
                         share_per_mille: 1000,
+                        adjustment: None,
                         broken: false,
                     })
                     .collect(),

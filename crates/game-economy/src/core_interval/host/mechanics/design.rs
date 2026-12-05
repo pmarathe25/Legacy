@@ -1,6 +1,7 @@
 //! Bounded, person-owned alternatives for combining physically reachable components.
 use super::*;
-use game_mechanics::{Apparatus, Assembly, Part};
+use game_mechanics::{Adjustment, Apparatus, Assembly, Part};
+use std::num::NonZeroU16;
 mod replication;
 
 const PART_SEARCH_LIMIT: usize = 4;
@@ -71,6 +72,7 @@ fn assemble(
         component: proposal.component,
         parent,
         share_per_mille,
+        adjustment: None,
         broken: false,
     };
     let mut parts = Vec::with_capacity(outputs.len() + 1);
@@ -96,6 +98,52 @@ fn assemble(
         },
         replica: None,
     }
+}
+
+fn adjustment_choices(
+    owner: &Runtime,
+    designs: &[Assembly],
+    preferences: &MechanicalDesignPreferences,
+) -> Vec<Assembly> {
+    let Some((design, index, span)) = designs
+        .iter()
+        .filter(|design| design.replica.is_none())
+        .find_map(|design| {
+            let index = design
+                .apparatus
+                .parts
+                .iter()
+                .position(|part| part.parent.is_none())?;
+            let span = owner
+                .world
+                .adjustment_span(design.apparatus.parts[index].component)?;
+            (span.get() > 1).then_some((design, index, span))
+        })
+    else {
+        return Vec::new();
+    };
+    let unit = NonZeroU16::MIN;
+    let alternatives = [
+        (span, unit, preferences.force_geometry_value),
+        (unit, span, preferences.travel_geometry_value),
+    ];
+    alternatives
+        .into_iter()
+        .filter_map(|(drive, driven, value)| {
+            value?;
+            let mut design = design.clone();
+            let part = &mut std::sync::Arc::make_mut(&mut design.apparatus.parts)[index];
+            part.adjustment = Some(Adjustment { drive, driven });
+            let id = game_genetics::random(
+                design.apparatus.id ^ 0x6164_6a75_7374_6d74,
+                u64::from(drive.get()),
+                u64::from(driven.get()),
+            )
+            .max(1);
+            design.apparatus.id = id;
+            owner.world.design_by_id(id).is_none().then_some(design)
+        })
+        .collect()
 }
 
 impl CoreHost {
@@ -238,6 +286,16 @@ impl CoreHost {
                         owner.world.accepts_connections(&design.apparatus)
                             && owner.world.design_by_id(design.apparatus.id).is_none()
                     });
+                    if let Some(preferences) = indexed(&owner.memories, actor, |row| row.person)
+                        .and_then(|memory| memory.design.as_ref())
+                        .filter(|preferences| {
+                            preferences.force_geometry_value.is_some()
+                                || preferences.travel_geometry_value.is_some()
+                        })
+                    {
+                        let adjusted = adjustment_choices(owner, &designs, preferences);
+                        designs.extend(adjusted);
+                    }
                     Some(designs)
                 })()
                 .unwrap_or_default()
@@ -279,7 +337,20 @@ impl CoreHost {
                     .any(|part| part.parent.is_some_and(|parent| parent != input.id))
             })
             .unwrap_or(0);
+        let adjustment_value = input
+            .adjustment
+            .and_then(|setting| {
+                if setting.drive > setting.driven {
+                    preferences.force_geometry_value
+                } else if setting.drive < setting.driven {
+                    preferences.travel_geometry_value
+                } else {
+                    None
+                }
+            })
+            .unwrap_or(0);
         1i64.saturating_add(input_value)
+            .saturating_add(adjustment_value)
             .saturating_add(preferences.extra_part_value.saturating_mul(extra_parts))
             .saturating_add(chain_value)
             .saturating_add(

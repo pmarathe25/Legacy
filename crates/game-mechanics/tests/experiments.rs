@@ -267,6 +267,7 @@ fn machine(id: u64) -> Apparatus {
                 component: 1,
                 parent: None,
                 share_per_mille: 1000,
+                adjustment: None,
                 broken: false,
             },
             Part {
@@ -274,6 +275,7 @@ fn machine(id: u64) -> Apparatus {
                 component: 2,
                 parent: Some(base + 1),
                 share_per_mille: 600,
+                adjustment: None,
                 broken: false,
             },
             Part {
@@ -281,6 +283,7 @@ fn machine(id: u64) -> Apparatus {
                 component: 3,
                 parent: Some(base + 1),
                 share_per_mille: 400,
+                adjustment: None,
                 broken: false,
             },
         ]),
@@ -619,4 +622,35 @@ fn output_strength_fails_only_the_parts_that_receive_the_overload() {
     assert_eq!(rows[0].broken_parts, [12]);
     let draft = world.prepare(1, 26, &[Experiment { output_part: 13, ..request }]).unwrap();
     assert_eq!(draft.observations()[0].outcome, Outcome::Moved);
+}
+
+#[test]
+fn adjustable_geometry_changes_the_force_and_travel_of_the_same_parts() {
+    use game_mechanics::{Adjustment, Replica};
+    use std::num::NonZeroU16;
+
+    let mut baseline = world(1).snapshot();
+    baseline.catalog.components[0].adjustment_span = NonZeroU16::new(2);
+    baseline.catalog.components[0].load_feedback = true;
+    let request = request(1, 1, 2);
+    let nominal = World::compile(baseline.clone()).unwrap().prepare(1, 2, &[request]).unwrap();
+    let mut stronger = baseline.clone();
+    std::sync::Arc::make_mut(&mut stronger.apparatus[0].parts)[0].adjustment = Some(
+        Adjustment { drive: NonZeroU16::new(2).unwrap(), driven: NonZeroU16::MIN }
+    );
+    let replacement = Replica { source: 1, replacements: vec![21, 22, 23] };
+    let rebuilt = replacement.rebuild(&stronger.apparatus[0], 2).unwrap();
+    assert_eq!(rebuilt.parts[0].adjustment, stronger.apparatus[0].parts[0].adjustment);
+
+    let saved = serde_json::to_vec(&stronger).unwrap();
+    let adjusted = World::compile(serde_json::from_slice(&saved).unwrap()).unwrap();
+    let draft = adjusted.prepare(1, 2, &[request]).unwrap();
+    let before = &nominal.observations()[0];
+    let after = &draft.observations()[0];
+    assert_eq!(after.outcome, Outcome::Moved);
+    assert_eq!(after.travel * 2, before.travel);
+    assert!(after.applied_input_force.unwrap() < before.applied_input_force.unwrap());
+
+    stronger.catalog.components[0].adjustment_span = NonZeroU16::new(1);
+    assert!(World::compile(stronger).is_err());
 }

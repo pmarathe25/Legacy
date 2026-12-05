@@ -21,6 +21,7 @@ fn workshop_machine() -> MechanicalApparatus {
                 component: 1,
                 parent: None,
                 share_per_mille: 1000,
+                adjustment: None,
                 broken: false,
             },
             Part {
@@ -28,6 +29,7 @@ fn workshop_machine() -> MechanicalApparatus {
                 component: 2,
                 parent: Some(1001),
                 share_per_mille: 1000,
+                adjustment: None,
                 broken: false,
             },
         ]),
@@ -357,6 +359,8 @@ fn someone_can_choose_to_recover_workshop_parts_after_witnessing_a_break() {
                     extra_part_value: 0,
                     copy_value: None,
                     chain_value: None,
+                    force_geometry_value: None,
+                    travel_geometry_value: None,
                     witnessed_copy_value: None,
                     disassemble_broken_value: Some(value),
                 });
@@ -444,4 +448,37 @@ fn someone_can_choose_to_recover_workshop_parts_after_witnessing_a_break() {
     };
     run(1, -100);
     assert_eq!(run(1, 100), run(6, 100));
+}
+
+#[test]
+fn individual_design_preferences_choose_different_physical_settings() {
+    let run = |workers, prefer_force: bool| {
+        rayon::ThreadPoolBuilder::new().num_threads(workers).build().unwrap().install(|| {
+            let mut opening = workshop_scene(true, true).snapshot();
+            let owner = opening.mechanics.as_mut().unwrap();
+            owner.world.catalog.components[0].adjustment_span = std::num::NonZeroU16::new(2);
+            let (force, travel) = if prefer_force {(25, -25)} else {(-25, 25)};
+            owner.memories[0].design = Some(serde_json::from_value(serde_json::json!({
+                "inputs":[{"component":1,"value":10}],
+                "force_geometry_value":force,
+                "travel_geometry_value":travel,
+            })).unwrap());
+            let mut host = CoreHost::resume(opening).unwrap();
+            assert_eq!(host.preview_mechanical_designs(&[1], &[]).unwrap().iter()
+                .filter(|design| design.apparatus.parts.iter().any(|part| part.adjustment.is_some())).count(), 2);
+            let run = host.advance_continuous(1, &[]).unwrap();
+            assert_eq!(run.failure, None);
+            let state = host.snapshot();
+            let world = &state.mechanics.as_ref().unwrap().world;
+            let assembly = world.apparatus.iter().find(|machine| machine.id != 8).unwrap();
+            let root = assembly.parts.iter().find(|part| part.parent.is_none()).unwrap();
+            let setting = root.adjustment.unwrap();
+            assert_eq!(setting.drive > setting.driven, prefer_force);
+            CoreHost::resume(state.clone()).unwrap();
+            state
+        })
+    };
+    for prefer_force in [true, false] {
+        assert_eq!(run(1, prefer_force), run(6, prefer_force));
+    }
 }

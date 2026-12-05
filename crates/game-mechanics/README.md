@@ -87,6 +87,14 @@ parent-before-child solve order from actual connections. Separately assembled
 apparatus can be evaluated concurrently, and overloads affect the identified
 physical parts that received the load.
 
+A component with `adjustment_span` accepts separate positive drive and driven
+settings up to that span. The chosen setting changes both force and travel.
+Settings belong to the identified part in an assembly and can be copied with a
+personally known design. The player can add `DRIVE:DRIVEN` to a part's assembly
+specification. Optional `force_geometry_value` and `travel_geometry_value`
+let people weigh a bounded set of alternate settings in their own design
+choices.
+
 Components can describe their input and output motion as `linear` or `rotary`.
 Design previews and the assembly owner require compatible connections. A
 conversion component, such as a crank or winding drum, can connect the two
