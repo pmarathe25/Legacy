@@ -405,8 +405,13 @@ fn remembered_advice_can_independently_motivate_returning_to_a_store() {
                 let mut at_stock = host.snapshot();
                 at_stock.core.people[1].controlled = false;
                 let mut host = CoreHost::resume(at_stock).unwrap();
-                let run = host.advance_continuous(370, &[]).unwrap();
+                let run = host.advance_continuous(620, &[]).unwrap();
                 assert_eq!(run.failure, None);
+                let returned = run.events.iter().any(|event| matches!(event,
+                    CoreRunEvent::LocalWalking { at_millis: 270, events }
+                        if events.iter().any(|row| row.person == 2)
+                ));
+                assert_eq!(returned, weight > 0);
                 let end = host.snapshot();
                 assert_eq!(
                     quantity(&end, Place::Inventory(1)),
