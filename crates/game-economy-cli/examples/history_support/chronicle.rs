@@ -356,6 +356,7 @@ impl Chronicle {
                 | "care"
                 | "care_recognitions"
                 | "care_interruptions"
+                | "personal_choices"
                 | "peer_recognitions"
                 | "expeditions"
                 | "tactical"
@@ -582,6 +583,15 @@ impl Chronicle {
 }
 
 fn classify(kind: &str, row: &Value) -> Option<Receipt> {
+    if kind == "personal_choices" {
+        let label = match (row["key"]["domain"].as_u64()?, row["outcome"].as_str()?) {
+            (39, "accepted") => "voluntary work breaks",
+            (40, "accepted") => "voluntary returns to work",
+            (41, "stopped") => "jobs voluntarily left",
+            _ => return None,
+        };
+        return Some(Receipt { label, actor: row["actor"].as_u64(), other: None });
+    }
     if kind == "elapsed_taking" {
         return Some(Receipt {
             label: match row["outcome"].as_str()? {

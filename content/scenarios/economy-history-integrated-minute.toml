@@ -151,6 +151,7 @@ id = 1
 region = 1
 health = 100
 hunger = 0
+carrying_capacity = 120
 willing_to_work = true
 seek_meals = true
 items = [{ id = 1001, good = "tool" }]
@@ -162,6 +163,7 @@ id = 2
 region = 1
 health = 100
 hunger = 0
+carrying_capacity = 80
 willing_to_work = true
 seek_meals = true
 items = [{ id = 1002, good = "tool" }]
@@ -1788,6 +1790,11 @@ inherit_births = true
 signal_responses = [{ person = 1, meaning = 1, memory_millis = 7200000, value = 12, affinity_weight = 1 }]
 policies = [{ person = 1, willing = true }, { person = 2, willing = true }, { person = 3, willing = true }, { person = 4, willing = true }, { person = 5, willing = true }, { person = 6, willing = true }, { person = 7, willing = true }, { person = 8, willing = true }, { person = 9, willing = true }, { person = 10, willing = true }, { person = 11, willing = true }, { person = 12, willing = true }, { person = 13, willing = true }, { person = 14, willing = true }, { person = 15, willing = true }, { person = 16, willing = true }, { person = 17, willing = true }, { person = 18, willing = true }, { person = 19, willing = true }, { person = 20, willing = true }, { person = 21, willing = true }, { person = 22, willing = true }, { person = 23, willing = true }, { person = 24, willing = true }, { person = 25, willing = true }, { person = 26, willing = true }, { person = 27, willing = true }, { person = 28, willing = true }, { person = 29, willing = true }, { person = 30, willing = true }, { person = 31, willing = true }, { person = 32, willing = true }, { person = 33, willing = true }, { person = 34, willing = true }, { person = 35, willing = true }, { person = 36, willing = true }, { person = 37, willing = true }, { person = 38, willing = true }, { person = 39, willing = true }, { person = 40, willing = true }, { person = 41, willing = true }, { person = 42, willing = true }, { person = 43, willing = true }, { person = 44, willing = true }, { person = 45, willing = true }, { person = 46, willing = true }, { person = 47, willing = true }, { person = 48, willing = true }, { person = 49, willing = true }, { person = 50, willing = true }, { person = 51, willing = true }, { person = 52, willing = true }, { person = 53, willing = true }, { person = 54, willing = true }, { person = 55, willing = true }, { person = 56, willing = true }, { person = 57, willing = true }, { person = 58, willing = true }, { person = 59, willing = true }, { person = 60, willing = true }]
 
+[[care.work_interruptions]]
+person = 1
+keep_work_value = 5
+retain_job = true
+
 [care.elapsed]
 period_millis = 86400000
 
@@ -2554,12 +2561,19 @@ group = 18
 minimum_companions = 1
 wait_millis = 21600000
 
+[[expedition_return_rendezvous]]
+person = 18
+group = 18
+minimum_companions = 1
+wait_millis = 7200000
+
 [[expedition_invitation_preferences]]
 person = 19
 destination = 2
 willing = true
 return_after_visit = true
 rendezvous = { minimum_companions = 0, wait_millis = 0 }
+return_rendezvous = { minimum_companions = 1, wait_millis = 3600000 }
 
 [campaign.lineage]
 started = 0
@@ -2686,7 +2700,7 @@ willing = true
 [[personal_choices]]
 id = 1
 idle = 0
-preferences = [{ domain = 1, enabled = true, bias = 4 }, { domain = 2, enabled = true, bias = 15 }, { domain = 3, enabled = true, bias = 4 }, { domain = 4, enabled = true, bias = 3 }, { domain = 5, enabled = true, bias = 34, weight = 0 }, { domain = 6, enabled = true, bias = 2 }, { domain = 7, enabled = true, bias = -19 }, { domain = 8, enabled = true, bias = 3 }, { domain = 9, enabled = true, bias = -14 }, { domain = 11, enabled = true, bias = 5 }, { domain = 12, enabled = true, bias = 8 }, { domain = 17, enabled = true, bias = 1 }, { domain = 18, enabled = true, bias = 1 }, { domain = 19, enabled = true, bias = 1 }, { domain = 20, enabled = true, bias = 2 }, { domain = 21, enabled = true, bias = -14 }, { domain = 22, enabled = true, bias = -24 }, { domain = 25, enabled = true, bias = 6 }]
+preferences = [{ domain = 1, enabled = true, bias = 4 }, { domain = 2, enabled = true, bias = 15 }, { domain = 3, enabled = true, bias = 4 }, { domain = 4, enabled = true, bias = 3 }, { domain = 5, enabled = true, bias = 34, weight = 0 }, { domain = 6, enabled = true, bias = 2 }, { domain = 7, enabled = true, bias = -19 }, { domain = 8, enabled = true, bias = 3 }, { domain = 9, enabled = true, bias = -14 }, { domain = 11, enabled = true, bias = 5 }, { domain = 12, enabled = true, bias = 8 }, { domain = 17, enabled = true, bias = 1 }, { domain = 18, enabled = true, bias = 1 }, { domain = 19, enabled = true, bias = 1 }, { domain = 20, enabled = true, bias = 2 }, { domain = 21, enabled = true, bias = -14 }, { domain = 22, enabled = true, bias = -24 }, { domain = 25, enabled = true, bias = 6 }, { domain = 39, enabled = true, bias = -28 }, { domain = 40, enabled = true, bias = 35, weight = 0 }]
 
 [[personal_choices]]
 id = 2
