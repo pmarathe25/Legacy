@@ -898,25 +898,39 @@ impl Travel {
         let arrivals: Vec<_> = self
             .journeys
             .par_iter()
+            .filter(|journey| journey.pending_arrival)
             .filter_map(|journey| {
                 let person = people
                     .binary_search_by_key(&journey.person, |p| p.id)
                     .ok()?;
-                (journey.pending_arrival && people[person].health > 0).then_some(journey.person)
+                (people[person].health > 0).then_some(journey.person)
             })
             .collect();
         if arrivals.is_empty() {
             return arrivals;
         }
-        people.par_iter_mut().for_each(|person| {
-            if arrivals.binary_search(&person.id).is_ok() {
-                let index = self
+        if arrivals.len() <= 64 {
+            for &id in &arrivals {
+                let person = people
+                    .binary_search_by_key(&id, |row| row.id)
+                    .expect("arrival has a traveler");
+                let journey = self
                     .journeys
-                    .binary_search_by_key(&person.id, |j| j.person)
-                    .expect("arrival came from journey");
-                person.region = Some(self.journeys[index].destination);
+                    .binary_search_by_key(&id, |row| row.person)
+                    .expect("arrival came from a journey");
+                people[person].region = Some(self.journeys[journey].destination);
             }
-        });
+        } else {
+            people.par_iter_mut().for_each(|person| {
+                if arrivals.binary_search(&person.id).is_ok() {
+                    let journey = self
+                        .journeys
+                        .binary_search_by_key(&person.id, |row| row.person)
+                        .expect("arrival came from a journey");
+                    person.region = Some(self.journeys[journey].destination);
+                }
+            });
+        }
         self.journeys = std::mem::take(&mut self.journeys)
             .into_par_iter()
             .filter(|journey| arrivals.binary_search(&journey.person).is_err())
@@ -925,27 +939,49 @@ impl Travel {
     }
 
     fn settle_journeys(&self, people: &mut [Person], mut journeys: Vec<Journey>) -> Self {
-        journeys.par_sort_unstable_by_key(|j| j.person);
-        people.par_iter_mut().for_each(|person| {
-            if let Ok(index) = journeys.binary_search_by_key(&person.id, |j| j.person) {
-                if person.health == 0 && person.immortal.is_none() {
-                    // Coarse routes have no intermediate location; the source retains the body.
-                    person.region = Some(journeys[index].source);
-                } else if journeys[index].remaining == 0 {
-                    person.region = Some(journeys[index].destination);
-                }
+        if journeys
+            .par_windows(2)
+            .any(|rows| rows[0].person > rows[1].person)
+        {
+            journeys.par_sort_unstable_by_key(|journey| journey.person);
+        }
+        let place = |journey: &Journey, person: &mut Person| {
+            if person.health == 0 && person.immortal.is_none() {
+                // Coarse routes have no intermediate location. The source retains the body.
+                person.region = Some(journey.source);
+            } else if journey.remaining == 0 {
+                person.region = Some(journey.destination);
             }
-        });
-        let journeys = journeys
-            .into_par_iter()
-            .filter(|j| {
-                j.remaining > 0
-                    && people
-                        .binary_search_by_key(&j.person, |p| p.id)
-                        .ok()
-                        .is_some_and(|i| people[i].health > 0 || people[i].immortal.is_some())
-            })
-            .collect();
+        };
+        if journeys.len() <= 64 {
+            journeys.retain(|journey| {
+                let Ok(index) = people.binary_search_by_key(&journey.person, |person| person.id)
+                else {
+                    return false;
+                };
+                let person = &mut people[index];
+                place(journey, person);
+                journey.remaining > 0 && (person.health > 0 || person.immortal.is_some())
+            });
+        } else {
+            people.par_iter_mut().for_each(|person| {
+                if let Ok(index) =
+                    journeys.binary_search_by_key(&person.id, |journey| journey.person)
+                {
+                    place(&journeys[index], person);
+                }
+            });
+            journeys = journeys
+                .into_par_iter()
+                .filter(|journey| {
+                    journey.remaining > 0
+                        && people
+                            .binary_search_by_key(&journey.person, |person| person.id)
+                            .ok()
+                            .is_some_and(|i| people[i].health > 0 || people[i].immortal.is_some())
+                })
+                .collect();
+        }
         Self {
             travel_unit_millis: self.travel_unit_millis,
             routes: self.routes.clone(),

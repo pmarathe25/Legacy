@@ -14,6 +14,14 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- Physical settlement reads ordered nutrient reserves directly and publishes
+  separate person and nutrient rows in a single pass. In a 150,000-person
+  fixture with full reserves, average preparation went from 74.2 to 44.7 ms
+  on one worker and from 18.8 to 10.6 ms on six. The benchmark also exercised
+  sparse and unsorted reserve input.
+- Regional settlement looks up travelers directly when few people are on
+  the road. Settling 16 journeys in a 150,000-person fixture took 5.06 ms
+  before and 0.006 ms afterward on one worker.
 - History groups JSON writes before passing them to the compressor and
   avoids rebuilding unchanged wildlife observations. A replay of 240 actual
   archive records produced byte-identical decompressed data. Compression and
@@ -75,6 +83,14 @@ to track rates, deadlines, and behavior under different advance sizes. The
   Autonomous travelers can reconsider at their personal review, using their
   own valuations of hunger and fatigue. Tests cover continuing and returning,
   a save between the decision and the next arrival, and multiple worker counts.
+- Expedition participants can choose individual ration reserves and replenish
+  from local stocks or a known store. The tests cover a scarce stock, an
+  unprovisioned companion, a physical store journey, eating on the road,
+  save/load, and matching expedition receipts on one and six workers.
+  Starting with 20,000 travelers, packing ran 3.59× faster on six workers
+  across regional stocks and 3.38× faster with one contested stockpile.
+  Each workload produced identical events and snapshots on one, two,
+  four, and six workers.
 - People can express support or opposition to stocking a local store. A
   listener can remember how they understood the words and use distinct,
   recent statements as a reason to carry real goods. The tests cover private

@@ -402,103 +402,125 @@ fn prepare_inner(
         .copied()
         .collect();
     due.par_sort_unstable_by_key(|row| (row.person, row.at, row.health, row.nutrients));
-    let reserves = nutrition.map(|owner| {
-        let mut rows: Vec<_> = owner.people.par_iter().collect();
-        rows.par_sort_unstable_by_key(|row| row.person);
-        rows
-    });
-    let food = &effects.hunger_relief;
-    let rows: Vec<_> = people
-        .par_iter()
-        .map(|person| {
-            let mut person = person.clone();
-            if let Some(immortal) = &person.immortal
-                && (add_boundary_hunger || immortal.recovery_rate.is_none())
-            {
-                person.health = person
-                    .health
-                    .saturating_add(immortal.recovery_per_tick)
-                    .min(rules.max_health);
-            }
-            let nutrition_rules = nutrition.map(|owner| &owner.rules);
-            let mut values = nutrition_rules.map(|rules| {
-                reserves
-                    .as_ref()
-                    .and_then(|rows| {
-                        rows.binary_search_by_key(&person.id, |row| row.person)
-                            .ok()
-                            .map(|index| rows[index].clone())
-                    })
-                    .unwrap_or_else(|| NutritionPerson {
-                        person: person.id,
-                        reserves: rules.initial,
-                        named: Vec::new(),
-                    })
-            });
-            if person.health > 0 {
-                if add_boundary_hunger && person.immortal.is_none() {
-                    person.hunger = person.hunger.saturating_add(rules.hunger_per_tick);
-                    if person.hunger == u32::MAX {
-                        person.hunger_remainder = 0;
-                    }
-                }
-                if let Ok(index) = food.binary_search_by_key(&person.id, |row| row.0) {
-                    if food[index].1 > person.hunger {
-                        person.hunger_remainder = 0;
-                    }
-                    person.hunger = person.hunger.saturating_sub(food[index].1);
-                }
-                let first = due.partition_point(|row| row.person < person.id);
-                let last = due.partition_point(|row| row.person <= person.id);
-                for effect in &due[first..last] {
-                    if person.health == 0 {
-                        break;
-                    }
-                    apply_food_health(&mut person, effect.health, rules.max_health);
-                    if let (Some(values), Some(nutrition_rules)) = (&mut values, nutrition_rules) {
-                        for (index, value) in values.reserves.iter_mut().enumerate() {
-                            *value = value
-                                .saturating_add(effect.nutrients[index])
-                                .min(nutrition_rules.capacity[index]);
-                        }
-                    }
-                }
-                if person.immortal.is_none()
-                    && person.hunger >= rules.starvation_threshold
-                    && (add_boundary_hunger || rules.starvation_rate.is_none())
-                {
-                    person.health = person.health.saturating_sub(rules.starvation_damage);
-                }
-                if let (Some(values), Some(nutrition_rules)) = (&mut values, nutrition_rules)
-                    && person.immortal.is_none()
-                    && nutrition_rules.interval_millis.is_none()
-                    && tick.is_multiple_of(nutrition_rules.interval)
-                {
-                    for (index, value) in values.reserves.iter_mut().enumerate() {
-                        *value = value.saturating_sub(nutrition_rules.metabolism[index]);
-                    }
-                    if values.reserves
-                        .iter()
-                        .zip(nutrition_rules.minimum)
-                        .any(|(&value, minimum)| value < minimum)
-                    {
-                        person.health = person
-                            .health
-                            .saturating_sub(nutrition_rules.deficiency_damage);
-                    }
-                }
-            }
-            (person, values)
+    let unsorted_reserves = nutrition
+        .filter(|owner| {
+            owner
+                .people
+                .par_windows(2)
+                .any(|pair| pair[0].person >= pair[1].person)
         })
-        .collect();
-    let people = rows.par_iter().map(|row| row.0.clone()).collect();
-    let nutrition = nutrition.map(|owner| Nutrition {
-        rules: owner.rules.clone(),
-        people: rows
-            .into_par_iter()
-            .map(|(_, values)| values.expect("enabled nutrition"))
-            .collect(),
-    });
+        .map(|owner| {
+            let mut rows: Vec<_> = owner.people.par_iter().collect();
+            rows.par_sort_unstable_by_key(|row| row.person);
+            rows
+        });
+    let food = &effects.hunger_relief;
+    let settle = |(index, person): (usize, &Person)| {
+        let mut person = person.clone();
+        if let Some(immortal) = &person.immortal
+            && (add_boundary_hunger || immortal.recovery_rate.is_none())
+        {
+            person.health = person
+                .health
+                .saturating_add(immortal.recovery_per_tick)
+                .min(rules.max_health);
+        }
+        let nutrition_rules = nutrition.map(|owner| &owner.rules);
+        let mut values = nutrition.map(|owner| {
+            let reserve = if let Some(rows) = &unsorted_reserves {
+                rows.binary_search_by_key(&person.id, |row| row.person)
+                    .ok()
+                    .map(|slot| rows[slot])
+            } else {
+                owner
+                    .people
+                    .get(index)
+                    .filter(|row| row.person == person.id)
+                    .or_else(|| {
+                        owner
+                            .people
+                            .binary_search_by_key(&person.id, |row| row.person)
+                            .ok()
+                            .map(|slot| &owner.people[slot])
+                    })
+            };
+            reserve.cloned().unwrap_or_else(|| NutritionPerson {
+                person: person.id,
+                reserves: owner.rules.initial,
+                named: Vec::new(),
+            })
+        });
+        if person.health > 0 {
+            if add_boundary_hunger && person.immortal.is_none() {
+                person.hunger = person.hunger.saturating_add(rules.hunger_per_tick);
+                if person.hunger == u32::MAX {
+                    person.hunger_remainder = 0;
+                }
+            }
+            if let Ok(index) = food.binary_search_by_key(&person.id, |row| row.0) {
+                if food[index].1 > person.hunger {
+                    person.hunger_remainder = 0;
+                }
+                person.hunger = person.hunger.saturating_sub(food[index].1);
+            }
+            let first = due.partition_point(|row| row.person < person.id);
+            let last = due.partition_point(|row| row.person <= person.id);
+            for effect in &due[first..last] {
+                if person.health == 0 {
+                    break;
+                }
+                apply_food_health(&mut person, effect.health, rules.max_health);
+                if let (Some(values), Some(nutrition_rules)) = (&mut values, nutrition_rules) {
+                    for (index, value) in values.reserves.iter_mut().enumerate() {
+                        *value = value
+                            .saturating_add(effect.nutrients[index])
+                            .min(nutrition_rules.capacity[index]);
+                    }
+                }
+            }
+            if person.immortal.is_none()
+                && person.hunger >= rules.starvation_threshold
+                && (add_boundary_hunger || rules.starvation_rate.is_none())
+            {
+                person.health = person.health.saturating_sub(rules.starvation_damage);
+            }
+            if let (Some(values), Some(nutrition_rules)) = (&mut values, nutrition_rules)
+                && person.immortal.is_none()
+                && nutrition_rules.interval_millis.is_none()
+                && tick.is_multiple_of(nutrition_rules.interval)
+            {
+                for (index, value) in values.reserves.iter_mut().enumerate() {
+                    *value = value.saturating_sub(nutrition_rules.metabolism[index]);
+                }
+                if values
+                    .reserves
+                    .iter()
+                    .zip(nutrition_rules.minimum)
+                    .any(|(&value, minimum)| value < minimum)
+                {
+                    person.health = person
+                        .health
+                        .saturating_sub(nutrition_rules.deficiency_damage);
+                }
+            }
+        }
+        (person, values)
+    };
+    let rows = people.par_iter().enumerate().map(settle);
+    let (people, nutrition) = if let Some(owner) = nutrition {
+        let (people, reserves) = rows
+            .map(|(person, values)| (person, values.expect("enabled nutrition")))
+            .unzip();
+        (
+            people,
+            Some(Nutrition {
+                rules: owner.rules.clone(),
+                people: reserves,
+            }),
+        )
+    } else {
+        (rows.map(|(person, _)| person).collect(), None)
+    };
     let mut pending: Vec<_> = pending
         .par_iter()
         .filter(|row| row.at_millis.is_some() || row.at > tick)
