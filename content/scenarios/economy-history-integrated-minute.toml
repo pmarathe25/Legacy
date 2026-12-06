@@ -173,8 +173,8 @@ hunger = 0
 carrying_capacity = 120
 willing_to_work = true
 seek_meals = true
-items = [{ id = 1001, good = "tool" }]
-goods = { bark = 4, paper = 4, ink = 4, timber = 2, quilted-coat = 1 }
+items = [{ id = 1001, good = "tool" }, { id = 1041, good = "quilted-coat" }]
+goods = { bark = 4, paper = 4, ink = 4, timber = 2 }
 recipe = "fixture-tool"
 
 [[people]]
@@ -185,8 +185,8 @@ hunger = 0
 carrying_capacity = 80
 willing_to_work = true
 seek_meals = true
-items = [{ id = 1002, good = "tool" }]
-goods = { paper = 4, ink = 4, quilted-coat = 1 }
+items = [{ id = 1002, good = "tool" }, { id = 1042, good = "quilted-coat" }]
+goods = { paper = 4, ink = 4 }
 recipe = "fixture-tool"
 
 [[people]]
@@ -558,6 +558,8 @@ health = 100
 hunger = 0
 willing_to_work = false
 seek_meals = true
+goods = { timber = 1, cotton-cloth = 1 }
+items = [{ id = 1047, good = "quilted-coat" }]
 
 [[people]]
 id = 48
@@ -2358,10 +2360,11 @@ count_step = 10
 [environment]
 season_unit_millis = 3600000
 exposure_period_millis = 3600000
-clothing = [{ good = "quilted-coat", insulation = 1 }]
+clothing = [{ good = "quilted-coat", insulation = 1, rain_protection_per_thousand = 850, wear_period_millis = 43200000 }]
 clothing_choices = [
     { person = 1, good = "quilted-coat", protection_weight = 1 },
     { person = 2, good = "quilted-coat", protection_weight = -1 },
+    { person = 47, good = "quilted-coat", protection_weight = 1 },
 ]
 [environment.thermal]
 neutral_celsius = 20
@@ -2369,7 +2372,7 @@ coupling_millicelsius_per_degree = 24
 approach_millicelsius = 120
 tolerance_millicelsius = 500
 injury_step_millicelsius = 100
-clothing_millicelsius_per_unit = 90
+clothing_millicelsius_per_unit = 36
 wet_cooling_millicelsius = 150
 drying_per_sample = 120
 hardiness = { locus = 34, maximum_additional_tolerance_millicelsius = 200 }
@@ -2384,6 +2387,18 @@ shelter_choices = [
     { person = 7, protection_weight = -1 },
     { person = 49, protection_weight = 1 },
 ]
+[[environment.hearths.fixtures]]
+store = 1
+fuel = "timber"
+quantity = 1
+burn_millis = 10800000
+warmth_millicelsius = 36
+
+[[environment.hearths.choices]]
+person = 47
+store = 1
+cold_at_or_below_celsius = 19
+
 [[environment.regions]]
 region = 1
 damage = 1
@@ -2791,6 +2806,24 @@ durability = 5
 wear = 1
 repair_good = "timber"
 repair_quantity = 1
+[[tool_wear.rules]]
+good = "quilted-coat"
+durability = 6
+wear = 1
+repair_good = "cotton-cloth"
+repair_quantity = 1
+[[tool_wear.conditions]]
+item = 1041
+good = "quilted-coat"
+damage = 0
+[[tool_wear.conditions]]
+item = 1042
+good = "quilted-coat"
+damage = 0
+[[tool_wear.conditions]]
+item = 1047
+good = "quilted-coat"
+damage = 0
 [[tool_wear.conditions]]
 item = 1001
 good = "tool"
@@ -2818,6 +2851,10 @@ willing = true
 [[tool_wear.repairs]]
 person = 3
 item = 1003
+willing = true
+[[tool_wear.repairs]]
+person = 47
+item = 1047
 willing = true
 
 # Exploratory personal inclinations; no action is guaranteed.
