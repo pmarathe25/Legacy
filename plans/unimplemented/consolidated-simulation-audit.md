@@ -14,6 +14,13 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- A person can ask a conversational partner about food in a region. The
+  partner can answer later, decline aloud, or stay silent. They can also
+  misreport what they remember. Accepted answers retain their observation's
+  original witness and time. The composed test checks all three choices,
+  a false answer, and the effect of incompatible words. Its events and
+  saved state agreed across uneven advances on one and six workers.
+
 - In the combined minute scenario, person 57 first traded timber to
   person 58 and later chose to buy timber from person 59. The archive
   recorded three sessions with spoken quotations. One-minute advances on

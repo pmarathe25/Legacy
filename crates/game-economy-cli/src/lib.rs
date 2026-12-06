@@ -205,6 +205,8 @@ struct Scenario {
     #[serde(default)]
     birth_choices: Option<game_personal_choice::BirthProfile>,
     #[serde(default)]
+    stock_questions: Vec<game_economy::stock_questions::Mind>,
+    #[serde(default)]
     meal_preferences: Vec<MealPreference>,
     #[serde(default)]
     remedies: Vec<game_economy_dynamics::treatment::Remedy>,
@@ -1447,6 +1449,7 @@ pub fn core_scenario_with_options(
     let personal_conflict = authored.personal_conflict.take();
     let mut personal_choices = std::mem::take(&mut authored.personal_choices);
     let birth_choices = authored.birth_choices.take();
+    let stock_questions = std::mem::take(&mut authored.stock_questions);
     let meal_preferences = std::mem::take(&mut authored.meal_preferences);
     let scenario = build_scenario(authored, content, seed, population_path)?;
     let mut snapshot = game_economy::core_interval::CoreHostSnapshot::from_scenario_with_expedition_visit_unit(
@@ -2051,6 +2054,9 @@ pub fn core_scenario_with_options(
     }
     if let Some(profile) = birth_choices {
         host.enable_birth_choices(profile)?;
+    }
+    if !stock_questions.is_empty() {
+        host.enable_stock_questions(game_economy::stock_questions::Questions::new(stock_questions))?;
     }
     Ok(host)
 }

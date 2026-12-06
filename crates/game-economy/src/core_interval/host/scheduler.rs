@@ -808,6 +808,7 @@ pub enum CoreRunEvent {
     Meetings(Vec<game_social::Encounter>),
     SocialReactions(Vec<game_social::affect::Reaction>),
     GroundCaches(Vec<GroundCacheEvent>),
+    StockQuestions(Vec<game_economy_knowledge::queries::Event>),
     StockingCitations { at_millis: u128, quotes: Vec<game_language::citation::Event> },
     ElapsedEncounters {
         at_millis: u128,
@@ -1417,6 +1418,9 @@ impl CoreHost {
         }
         if !dynamics.inquiries.is_empty() {
             run.events.push(CoreRunEvent::InquiryOpened(dynamics.inquiries));
+        }
+        if !dynamics.stock_questions.is_empty() {
+            run.events.push(CoreRunEvent::StockQuestions(dynamics.stock_questions));
         }
         let units = self.share_trade_units(&dynamics.meetings);
         if !units.is_empty() {

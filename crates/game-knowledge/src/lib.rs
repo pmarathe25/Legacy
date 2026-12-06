@@ -1,6 +1,7 @@
 //! Bounded personal observations and voluntary encounter-based reports.
 pub mod adapter;
 pub mod episodes;
+pub mod queries;
 use game_social::Encounter;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};

@@ -31,6 +31,8 @@ pub struct CoreSocial {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<game_language::Language>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stock_questions: Option<std::sync::Arc<game_economy_knowledge::queries::Questions>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signals: Option<game_signals::Signals>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wellbeing: Option<game_social::affect::Wellbeing>,
@@ -138,6 +140,7 @@ pub struct CoreDynamicsResults {
     pub written_explanations: Vec<game_language::writing::Explanation>,
     pub language_events: Vec<game_language::Event>,
     pub stocking_citations: Vec<game_language::citation::Event>,
+    pub stock_questions: Vec<game_economy_knowledge::queries::Event>,
     pub signal_events: Vec<game_signals::Event>,
     pub recipe_learning: Vec<game_economy_skills::recipe_knowledge::Learned>,
     pub peer_recognitions: Vec<game_economy_family::familiarity::PeerRecognition>,
@@ -879,7 +882,7 @@ impl CoreHost {
                 }
             }
         }
-        let knowledge = if let (Some(owner), Some(_)) = (&self.knowledge, &next.social) {
+        let mut knowledge = if let (Some(owner), Some(_)) = (&self.knowledge, &next.social) {
             let view = self.core.physical.stock_view(tick)?;
             game_economy_knowledge::advance(
                 Some(owner),
@@ -899,6 +902,7 @@ impl CoreHost {
         } else {
             None
         };
+        let stock_question_draft = self.stage_stock_questions(&meetings, knowledge.as_mut())?;
         let (taking, restitution, inquiries) = self
             .taking
             .as_ref()
@@ -1159,6 +1163,7 @@ impl CoreHost {
         if let Some(knowledge) = knowledge {
             self.knowledge = Some(knowledge);
         }
+        let stock_questions = self.publish_stock_questions(stock_question_draft);
         if let Some(writing) = writing {
             self.writing = Some(writing);
         }
@@ -1182,6 +1187,7 @@ impl CoreHost {
             written_explanations,
             language_events,
             stocking_citations,
+            stock_questions,
             signal_events,
             recipe_learning: learned_recipes,
             peer_recognitions,

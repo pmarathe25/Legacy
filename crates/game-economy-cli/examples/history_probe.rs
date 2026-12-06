@@ -405,6 +405,10 @@ fn run_steps(
                     CoreRunEvent::Restitution(rows) => ("restitution", rows.len()),
                     CoreRunEvent::Loans(rows) => ("personal_loans", rows.len()),
                     CoreRunEvent::GroundCaches(rows) => ("ground_caches", rows.len()),
+                    CoreRunEvent::StockQuestions(rows) => {
+                        write_line(&mut writer, &json!({"kind":"stock_questions","step":step,"events":rows}))?;
+                        ("stock_questions", rows.len())
+                    }
                     CoreRunEvent::TradeUnits(rows) => ("trade_units", rows.len()),
                     CoreRunEvent::StoreMeals(rows) => ("store_meals", rows.len()),
                     CoreRunEvent::Endorsements(rows) => ("endorsements", rows.len()),

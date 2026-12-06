@@ -56,6 +56,7 @@ mod endorsement;
 mod ground_caches;
 mod unit_conventions;
 mod stocking_citations;
+mod supply_questions;
 mod store_meals;
 mod scenario;
 mod scheduler;
@@ -900,6 +901,15 @@ impl CoreHost {
             let last_round = social.elapsed.map_or(social.last_tick, |clock| {
                 (clock.completed > 0).then_some(clock.completed)
             });
+            if let Some(questions) = &social.stock_questions {
+                let Some(observations) = knowledge.as_mut().filter(|_| social.elapsed.is_some()) else {
+                    return Err("stock questions require personal knowledge and elapsed meetings".into());
+                };
+                observations.minds.par_sort_unstable_by_key(|row| row.person);
+                let stocks = core.physical.stock_view(tick)?;
+                let regions = stocks.regions().iter().copied().collect();
+                questions.validate(&people, &regions, now).map_err(str::to_owned)?;
+            }
             let communication_time = social.communication_time(tick, now)?;
             let last_communication = social.elapsed.map_or(social.last_tick, |clock| {
                 u64::try_from(clock.last_at()).ok().filter(|&at| at > 0)
