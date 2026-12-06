@@ -14,6 +14,15 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- Repayment publication updates the touched contracts and live deadlines
+  after custody approves the physical transfer. One repayment in a ledger
+  of 150,000 contracts took 0.059 ms on one worker, compared with 21.36 ms
+  to copy the ledger and rebuild its index. The outcomes and the next
+  deadline agreed across one, two, four, and six workers.
+- In a fixture with 32,768 completed swaps, publishing personal trade
+  conventions took 156, 93, 64, and 52 ms on one, two, four, and six
+  workers. All workers produced the same 65,536 personal records.
+
 - People can choose to eat portions physically present at a store they
   can reach. A shared portion is consumed once, even when several people
   choose it. A person can decline or eat from their own pack. The history

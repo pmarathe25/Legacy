@@ -1,4 +1,5 @@
 //! Agreements for future delivery; custody changes are owned by the host.
+pub mod deliveries;
 pub mod endorsement;
 pub mod lending;
 pub mod runtime;
@@ -301,6 +302,27 @@ pub struct DeliveryDraft {
     pub transfers: Vec<Transfer>,
 }
 type DeliveryRow = (u64, u64, Transfer, Event);
+
+fn validate_delivery(
+    contract: &Contract,
+    request: &Delivery,
+    instant: Instant,
+) -> Result<DeliveryRow, &'static str> {
+    let remaining = contract.quantity.checked_sub(contract.delivered)
+        .ok_or("invalid agreement state")?;
+    if contract.status != Status::Active || request.actor != contract.debtor
+        || instant.now > contract.due || request.quantity == 0 || request.quantity > remaining
+    {
+        return Err("invalid agreement delivery");
+    }
+    let delivered = contract.delivered + request.quantity;
+    let kind = if delivered == contract.quantity { EventKind::Fulfilled } else { EventKind::Delivered };
+    Ok((contract.id, delivered, Transfer {
+        debtor: contract.debtor, creditor: contract.creditor, good: contract.good, quantity: request.quantity,
+    }, Event {
+        tick: instant.evidence_tick, contract: contract.id, actor: contract.debtor, kind, quantity: request.quantity,
+    }))
+}
 
 #[derive(Clone, Copy)]
 pub struct Instant {
@@ -737,40 +759,7 @@ impl Agreements {
                         .binary_search_by_key(&request.contract, |row| row.0)
                         .map_err(|_| "unknown agreement")?
                 };
-                let c = index[i].1;
-                let remaining = c
-                    .quantity
-                    .checked_sub(c.delivered)
-                    .ok_or("invalid agreement state")?;
-                if c.status != Status::Active
-                    || request.actor != c.debtor
-                    || instant.now > c.due
-                    || request.quantity == 0
-                    || request.quantity > remaining
-                {
-                    return Err("invalid agreement delivery");
-                }
-                Ok((
-                    c.id,
-                    c.delivered + request.quantity,
-                    Transfer {
-                        debtor: c.debtor,
-                        creditor: c.creditor,
-                        good: c.good,
-                        quantity: request.quantity,
-                    },
-                    Event {
-                        tick: instant.evidence_tick,
-                        contract: c.id,
-                        actor: c.debtor,
-                        kind: if c.delivered + request.quantity == c.quantity {
-                            EventKind::Fulfilled
-                        } else {
-                            EventKind::Delivered
-                        },
-                        quantity: request.quantity,
-                    },
-                ))
+                validate_delivery(index[i].1, request, instant)
             })
             .collect()
     }

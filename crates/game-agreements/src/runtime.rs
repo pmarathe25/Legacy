@@ -110,6 +110,13 @@ impl Runtime {
         self.last_due_by_party.extend(latest);
     }
 
+    pub fn skip_resolved_prefix(&mut self, state: &Agreements) {
+        let pending = &self.pending[self.cursor..];
+        self.cursor += pending.par_iter().position_first(|&(_, slot)| {
+            matches!(state.contracts[slot].status, Status::Active | Status::Proposed)
+        }).unwrap_or(pending.len());
+    }
+
     pub fn has_open_contracts(&self) -> bool {
         self.cursor < self.pending.len()
     }
@@ -147,7 +154,7 @@ impl Runtime {
 
     /// Publish only the contracts that have become due. Historical rows are not scanned.
     pub fn advance_at(&mut self, state: &mut Agreements, instant: crate::Instant) {
-        let end = self.pending.partition_point(|entry| entry.0 < instant.now);
+        let end = self.cursor + self.pending[self.cursor..].partition_point(|entry| entry.0 < instant.now);
         if end <= self.cursor {
             state.events.clear();
             return;

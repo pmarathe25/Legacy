@@ -322,9 +322,9 @@ impl CoreHost {
             .map_err(str::to_owned)?;
         let mut ordered = deliveries.to_vec();
         ordered.par_sort_unstable_by_key(|delivery| delivery.contract);
-        let transfers = owner
-            .preview_deliveries(&ordered, instant.now)
+        let planned = game_agreements::deliveries::PreparedDeliveries::prepare(owner, &ordered, instant)
             .map_err(str::to_owned)?;
+        let transfers: Vec<_> = planned.transfers().collect();
         if transfers.par_iter().any(|transfer| {
             self.core
                 .people
@@ -374,19 +374,22 @@ impl CoreHost {
             return Ok(CoreDeliveryResults { outcomes, ..Default::default() });
         }
         accepted.par_sort_unstable();
-        let successful: Vec<_> = ordered
-            .par_iter()
-            .copied()
-            .filter(|delivery| accepted.binary_search(&delivery.contract).is_ok())
-            .collect();
-        let next = owner
-            .deliver_at(&successful, instant)
-            .map_err(str::to_owned)?
-            .state;
-        self.core
-            .physical
-            .validate_interval_consumption(&physical)?;
+        let published = planned.accept(&accepted);
+        let tools = self.stage_tools(&[], None, physical.item_updates())?;
+        let writing = self.stage_written_page_removals(physical.item_updates());
         self.core.physical.commit_interval_consumption(physical)?;
+        if let Some(tools) = tools {
+            self.tool_wear = Some(tools);
+        }
+        if let Some(writing) = writing {
+            self.writing = Some(writing);
+        }
+        let owner = self.agreements.as_mut().expect("staged agreement deliveries");
+        let settled = published.commit(owner);
+        if let Some(deadlines) = self.agreement_deadlines.as_mut().filter(|_| !settled.is_empty()) {
+            deadlines.refresh_parties(owner, &settled);
+            deadlines.skip_resolved_prefix(owner);
+        }
         let receipts: Vec<_> = ordered.par_iter().zip(&transfers)
             .filter_map(|(delivery, transfer)| {
                 accepted.binary_search(&delivery.contract).ok()?;
@@ -441,8 +444,10 @@ impl CoreHost {
             self.observe_elapsed_work(&[], &[], &[], &gifts);
             self.record_aid_gifts(gifts);
         }
-        Self::learn_agreement_outcomes(&self.core.people, self.opinions.as_mut(), &next);
-        self.publish_agreements(next);
+        Self::learn_agreement_outcomes(
+            &self.core.people, self.opinions.as_mut(),
+            self.agreements.as_ref().expect("published agreement deliveries"),
+        );
         Ok(CoreDeliveryResults { outcomes, transfers: receipts, ..Default::default() })
     }
 
