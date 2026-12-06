@@ -365,6 +365,7 @@ impl Chronicle {
                 | "mechanical_preparation"
                 | "construction_projects"
                 | "hearth_fuel"
+                | "social_reactions"
                 | "restitution"
                 | "inquiries_opened"
                 | "mechanical_conclusions"
@@ -946,6 +947,10 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
             _ => return None,
         },
         ("hearth_fuel", _) => "hearths fueled with carried goods",
+        ("social_reactions", _) => match row["appraisal"].as_i64()? {
+            appraisal if appraisal > 0 => "satisfying encounters",
+            _ => "stressful encounters",
+        },
         ("construction_projects", _) => match row["outcome"].as_str()? {
             "proposed" => "construction projects proposed",
             "contributed" => "personal contributions of construction materials",

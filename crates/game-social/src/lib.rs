@@ -1,5 +1,6 @@
 //! Personal encounters and persistent, undirected familiarity.
 pub mod adapter;
+pub mod affect;
 mod history;
 pub mod wellbeing;
 use game_social_pressure::priority;

@@ -79,6 +79,7 @@ pub struct CorePlayerView {
     pub offset_millis: u64,
     pub person: Person,
     pub stomach_fullness_per_mille: Option<u64>,
+    pub mood: Option<game_social::affect::Mood>,
     pub journey: Option<travel::Journey>,
     pub local_location: Option<crate::LocalLocation>,
     pub held_at: Option<u64>,
@@ -591,6 +592,8 @@ impl CoreHost {
             }).collect()
         });
         Ok(CorePlayerView {
+            mood: self.social.as_ref().and_then(|owner| owner.wellbeing.as_ref())
+                .and_then(|owner| owner.mood(id, self.core.simulated_millis())),
             tick: self.core.physical.tick(),
             offset_millis: self.core.elapsed_millis().ok_or("no physical interval")?,
             person: person.clone(),

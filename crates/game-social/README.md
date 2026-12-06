@@ -8,6 +8,15 @@ Participation is explicit per person. With `inherit_births = true` and family bi
 
 Optional `social.needs` rules model isolation per participant. Isolation rises while a person is alive and falls after a consenting local encounter; when contact is limited, the most isolated willing participants are considered first. Missing personal rows start at zero, and existing scenarios without this owner retain their prior matching behavior.
 
+In the elapsed host, `[social_wellbeing]` sets `capacity` and
+`recovery_millis_per_point`. Each entry in `[[social_wellbeing.people]]`
+can weigh its person's directed trust, affinity, fear, felt obligation, and
+pressure when they actually meet someone. Either participant can find the
+same conversation satisfying or stressful. Changes recover over elapsed
+time, and an optional `choice_weight` lets a character weigh their expected
+reaction when comparing a meeting against other activities. The character's
+`look` view can show their current stress and satisfaction.
+
 `social.rules.relationship_retention` optionally limits how many ticks a relationship may go without an encounter before it is forgotten. Forgetting is evaluated every tick, including ticks with no social matching. A later meeting creates a fresh relationship. The default is unlimited for previously authored content. With a finite window and at most one encounter per participant per social generation, retained new relationships are bounded by the number of participants times the window.
 
 In the fused host, `talk PERSON TARGET` attempts a player-directed conversation and advances one tick. The target can decline, but their own optional fear or obligation preference can lead them to participate despite their normal willingness or personality. Physical availability is still required. A pressured encounter identifies the affected person; it does not automatically improve their trust or relieve their isolation. Preferences can be changed using `social-pressure PERSON enable|disable`. `social PERSON` shows the current ruler's own relationships in player mode. See `content/scenarios/conversation.toml` and `content/scenarios/social_pressure.toml`.

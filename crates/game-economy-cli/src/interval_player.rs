@@ -107,6 +107,9 @@ fn command(host: &mut CoreHost, person: u64, words: &[&str]) -> Result<bool, Str
             if let Some(fullness) = view.stomach_fullness_per_mille {
                 println!("stomach_fullness_per_mille={fullness}");
             }
+            if let Some(mood) = view.mood {
+                println!("stress={} satisfaction={}", mood.stress, mood.satisfaction);
+            }
             if let Some(trial) = player.pending_trial()? {
                 println!("apparatus={} trial due at {} ms", trial.request.apparatus, trial.finishes_at_millis);
             }

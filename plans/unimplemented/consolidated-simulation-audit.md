@@ -327,6 +327,12 @@ to track rates, deadlines, and behavior under different advance sizes. The
   uses the person's carried material and is a personal choice. Tests cover
   rain, selective use, ownership changes, material exhaustion, reload, and
   matching results on one and six workers.
+- People can react differently to the same encounter. Their own directed
+  affinity, trust, fear, obligation, and response to pressure can contribute to
+  stress or satisfaction. Elapsed recovery has no observation cadence, and
+  an authored personal choice can account for the expected reaction before
+  meeting. Tests cover a refusal, opposite reactions to pressure, and a
+  reload between the meeting and recovery.
 - Local food pickup weighs the meal portions a person can already eat from
   their belongings. A composed scenario gives two hungry people identical
   food and access. One eats and the other chooses to build a reserve. Both

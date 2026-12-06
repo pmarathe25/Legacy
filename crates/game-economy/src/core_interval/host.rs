@@ -669,7 +669,7 @@ impl CoreHost {
             goal_setbacks,
             mut food_search,
             mut claims,
-            social,
+            mut social,
             personality,
             mut knowledge,
             health,
@@ -877,7 +877,7 @@ impl CoreHost {
             let people: HashSet<_> = core.people.par_iter().map(|person| person.id).collect();
             owner.validate(&people).map_err(str::to_owned)?;
         }
-        if let Some(social) = &social {
+        if let Some(social) = &mut social {
             let people: HashSet<_> = core.people.par_iter().map(|person| person.id).collect();
             let tick = core.physical.tick();
             let now = core.simulated_millis();
@@ -900,6 +900,12 @@ impl CoreHost {
                 .owner
                 .validate(&people, round)
                 .map_err(str::to_owned)?;
+            if let Some(wellbeing) = &mut social.wellbeing {
+                if social.elapsed.is_none() {
+                    return Err("wellbeing requires elapsed social encounters".into());
+                }
+                wellbeing.normalize(|person| people.contains(&person), now)?;
+            }
             if let Some(language) = &social.language {
                 language
                     .validate(&people, communication_time)

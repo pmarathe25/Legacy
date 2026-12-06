@@ -789,6 +789,7 @@ pub enum CoreRunEvent {
     Treatments(Vec<game_lots::TransactionOutcome>),
     Provisions(Vec<game_lots::TransactionOutcome>),
     Meetings(Vec<game_social::Encounter>),
+    SocialReactions(Vec<game_social::affect::Reaction>),
     ElapsedEncounters {
         at_millis: u128,
         meetings: Vec<game_social::Encounter>,
@@ -1400,6 +1401,9 @@ impl CoreHost {
                     dynamics.written_explanations,
                 ));
             }
+        }
+        if !dynamics.wellbeing.is_empty() {
+            run.events.push(CoreRunEvent::SocialReactions(dynamics.wellbeing));
         }
         if !dynamics.peer_recognitions.is_empty() {
             run.events.push(CoreRunEvent::PeerRecognitions(dynamics.peer_recognitions));

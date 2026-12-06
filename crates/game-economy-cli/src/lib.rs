@@ -79,6 +79,8 @@ struct Scenario {
     /// Elapsed time between autonomous opportunities to meet.
     #[serde(default)]
     social_period_millis: Option<u64>,
+    #[serde(default)]
+    social_wellbeing: Option<game_social::affect::Wellbeing>,
     /// Elapsed time between tactical rounds.
     #[serde(default)]
     combat_round_millis: Option<u64>,
@@ -1371,6 +1373,7 @@ pub fn core_scenario_with_options(
     let skill_practice_period_millis = authored.skill_practice_period_millis;
     let pastimes = authored.pastimes.take();
     let social_period_millis = authored.social_period_millis;
+    let social_wellbeing = authored.social_wellbeing.take();
     let combat_round_millis = authored.combat_round_millis;
     let invocation_period_millis = authored.invocation_period_millis;
     let mut expedition_invitation_preferences =
@@ -1655,6 +1658,9 @@ pub fn core_scenario_with_options(
             period_millis,
             completed: 0,
         });
+    }
+    if let Some(wellbeing) = social_wellbeing {
+        snapshot.social.as_mut().ok_or("wellbeing requires social encounters")?.wellbeing = Some(wellbeing);
     }
     if let Some(language) = language {
         snapshot

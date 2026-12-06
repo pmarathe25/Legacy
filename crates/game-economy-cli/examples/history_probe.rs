@@ -396,6 +396,7 @@ fn run_steps(
                         ("construction_projects", rows.len())
                     }
                     CoreRunEvent::MechanicalPreparation(rows) => ("mechanical_preparation", rows.len()),
+                    CoreRunEvent::SocialReactions(rows) => ("social_reactions", rows.len()),
                     CoreRunEvent::HearthFuel(rows) => ("hearth_fuel", rows.len()),
                     CoreRunEvent::Restitution(rows) => ("restitution", rows.len()),
                     CoreRunEvent::InquiryOpened(rows) => ("inquiries_opened", rows.len()),

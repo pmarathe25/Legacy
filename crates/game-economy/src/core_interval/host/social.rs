@@ -32,6 +32,8 @@ pub struct CoreSocial {
     pub language: Option<game_language::Language>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signals: Option<game_signals::Signals>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wellbeing: Option<game_social::affect::Wellbeing>,
 }
 
 impl CoreSocial {
@@ -131,6 +133,7 @@ impl Clone for CoreHealth {
 pub struct CoreDynamicsResults {
     pub encounter_at_millis: Option<u128>,
     pub meetings: Vec<game_social::Encounter>,
+    pub wellbeing: Vec<game_social::affect::Reaction>,
     pub disease_events: Vec<game_disease::Event>,
     pub written_explanations: Vec<game_language::writing::Explanation>,
     pub language_events: Vec<game_language::Event>,
@@ -362,8 +365,11 @@ impl CoreHost {
             let Ok(index) = profiles.binary_search_by_key(&actor, |profile| profile.id) else {
                 return true;
             };
-            let (_, affinity, fear, obligation) =
+            let attitudes =
                 opinions.as_ref().map_or((0, 0, 0, 0), |index| index.subjective(actor, partner));
+            let (_, affinity, fear, obligation) = attitudes;
+            let mood = social.and_then(|owner| owner.wellbeing.as_ref())
+                .map_or(0, |owner| owner.meeting_motive(actor, now, attitudes, pressured));
             let incentive = if pressured {
                 fear.saturating_add(obligation).min(i64::MAX as u64) as i64
             } else {
@@ -372,7 +378,7 @@ impl CoreHost {
             rank(
                 profiles[index],
                 meeting_key(partner),
-                i64::from(affinity).saturating_add(incentive),
+                i64::from(affinity).saturating_add(incentive).saturating_add(mood),
                 seed,
                 round,
             ).is_some_and(|rank| best[index].is_none_or(|alternative| rank > alternative))
@@ -1086,14 +1092,22 @@ impl CoreHost {
         {
             std::sync::Arc::make_mut(discussion).remember_all(&heard_proposals);
         }
+        let mut wellbeing = Vec::new();
         if let Some(owner) = next.social {
-            self.social = Some(CoreSocial {
-                owner,
-                last_tick: elapsed.is_none().then_some(tick),
-                elapsed: social_round,
-                language,
-                signals,
-            });
+            let social = self.social.as_mut().expect("prepared social owner");
+            social.owner = owner;
+            social.last_tick = elapsed.is_none().then_some(tick);
+            social.elapsed = social_round;
+            social.language = language;
+            social.signals = signals;
+            if !meetings.is_empty()
+                && let Some(affect) = &mut social.wellbeing
+            {
+                let attitudes = self.opinions.as_ref().map(game_opinions::Opinions::index);
+                wellbeing = affect.observe(&meetings, now, |person, other| {
+                    attitudes.as_ref().map_or((0, 0, 0, 0), |index| index.subjective(person, other))
+                });
+            }
         }
         if let Some(owner) = next.disease {
             let treatment = self
@@ -1153,6 +1167,7 @@ impl CoreHost {
         Ok(CoreDynamicsResults {
             encounter_at_millis: elapsed.map(|_| now),
             meetings,
+            wellbeing,
             disease_events,
             written_explanations,
             language_events,

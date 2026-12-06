@@ -118,6 +118,7 @@ impl CoreHostSnapshot {
                 last_tick: None,
                 language: None,
                 signals: None,
+                wellbeing: None,
             });
             let health = dynamics.disease.map(|owner| CoreHealth {
                 owner,

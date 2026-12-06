@@ -3133,6 +3133,7 @@ fn witnessed_experiments_can_ground_personal_outcome_words() {
                 language.minds[0].mechanical_interest = Some(10);
                 language.minds[1].adoption = 1000;
                 state.social = Some(CoreSocial {
+                    wellbeing: None,
                     elapsed: None,
                     owner: game_social::Social {
                         rules: game_social::Rules {
@@ -3237,6 +3238,7 @@ fn mechanical_testimony_follows_individual_choices_and_can_be_false() {
                 assert_eq!(host.advance_continuous(900_000, &[]).unwrap().failure, None);
                 let mut state = host.snapshot();
                 state.social = Some(CoreSocial {
+                    wellbeing: None,
                     elapsed: None,
                     owner: game_social::Social {
                         rules: game_social::Rules {
@@ -7320,6 +7322,7 @@ fn work_intentions_compete_with_carrying_and_share_scarce_inputs() {
                     invoked_work: None,
                 });
                 lesson_state.social = Some(game_economy::core_interval::CoreSocial {
+                    wellbeing: None,
                     elapsed: None,
                     owner: game_social::Social {
                         rules: game_social::Rules {
@@ -10692,6 +10695,7 @@ fn personal_practice_can_report_false_readiness_without_creating_goods() {
             std::sync::Arc::make_mut(&mut minds[0].reports).clear();
             std::sync::Arc::make_mut(&mut minds[1].sent_reports).clear();
             moved.social = Some(game_economy::core_interval::CoreSocial {
+                wellbeing: None,
                 elapsed: None,
                 language: None, signals: None,
                 owner: game_social::Social {
