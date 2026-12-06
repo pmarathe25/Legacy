@@ -1253,6 +1253,9 @@ impl CoreHost {
                     core.people.binary_search_by_key(&id, |row| row.id).is_ok()
                 })?;
             }
+            if let Some(owner) = &environment {
+                temperature::validate_garments(owner, tool_wear.as_ref(), core.simulated_millis())?;
+            }
             if let Some(owner) = &mut environment
                 && let Some(hearths) = &mut owner.hearths
             {

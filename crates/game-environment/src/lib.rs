@@ -48,6 +48,14 @@ pub struct Season {
 pub struct Clothing {
     pub good: u32,
     pub insulation: u32,
+    #[serde(default, skip_serializing_if = "zero_rain_protection")]
+    pub rain_protection_per_thousand: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wear_period_millis: Option<std::num::NonZeroU64>,
+}
+
+fn zero_rain_protection(value: &u16) -> bool {
+    *value == 0
 }
 
 /// A person evaluates one garment using their own situation and inclinations.
@@ -125,10 +133,14 @@ impl Environment {
             .clothing
             .windows(2)
             .any(|pair| pair[0].good == pair[1].good)
-            || self
-                .clothing
-                .iter()
-                .any(|row| row.insulation == 0 || !goods.contains(&row.good))
+            || self.clothing.iter().any(|row| {
+                (row.insulation == 0 && row.rain_protection_per_thousand == 0)
+                    || row.rain_protection_per_thousand > 1000
+                    || !goods.contains(&row.good)
+                    || (self.thermal.is_none()
+                        && (row.rain_protection_per_thousand > 0
+                            || row.wear_period_millis.is_some()))
+            })
             || self
                 .clothing_choices
                 .windows(2)

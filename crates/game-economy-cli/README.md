@@ -16,7 +16,10 @@ choose a different world and provide `--seed N` or
 
 `stores` lists nearby store identities. After reaching one, use
 `deposit STORE GOOD QUANTITY` or `take-from-store STORE GOOD QUANTITY`
-to move goods by their catalog IDs.
+to move goods by their catalog IDs. At a cold hearth, `fuel-hearth STORE`
+spends carried fuel to heat its room. Use `wear GOOD` to choose a carried
+garment, `unwear` to take it off, and `repair ITEM` to mend a worn garment
+or tool with the material its condition rule requires.
 
 `operations` lists a character's authored mechanical operations. Use
 `operate OPERATION` to attempt one with the specified apparatus. An authored

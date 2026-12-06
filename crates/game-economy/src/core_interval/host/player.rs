@@ -329,13 +329,9 @@ impl CoreHost {
         }
         let environment = self.environment.as_mut().ok_or("weather is disabled")?;
         if let Some(good) = good {
-            if environment
-                .clothing
-                .binary_search_by_key(&good, |row| row.good)
-                .is_err()
-            {
-                return Err("unknown protective garment".into());
-            }
+            let index = environment.clothing.binary_search_by_key(&good, |row| row.good)
+                .map_err(|_| "unknown protective garment")?;
+            let garment = &environment.clothing[index];
             let carried = self
                 .core
                 .physical
@@ -343,6 +339,8 @@ impl CoreHost {
                 .is_some_and(|holder| {
                     holder.lots.iter().any(|lot| {
                         lot.good == good
+                            && (garment.wear_period_millis.is_none()
+                                || lot.item.and_then(|item| self.tool_wear.as_ref()?.condition(item)).is_some())
                             && lot
                                 .expires_at
                                 .is_none_or(|at| at > self.core.physical.tick())

@@ -97,14 +97,10 @@ impl CoreHost {
         let Some(thermal) = &environment.thermal else {
             return Ok(Vec::new());
         };
-        let busy = self.local_walk_exclusions(blocked);
         let mut candidates: Vec<_> = hearths
             .choices
             .par_iter()
             .filter_map(|choice| {
-                if busy.binary_search(&choice.person).is_ok() {
-                    return None;
-                }
                 let person = &self.core.people[self
                     .core
                     .people
@@ -117,6 +113,13 @@ impl CoreHost {
                 self.fuel_draft(choice.person, choice.store, now)
             })
             .collect();
+        if candidates.is_empty() {
+            return Ok(candidates);
+        }
+        let busy = self.local_walk_exclusions(blocked);
+        if !busy.is_empty() {
+            candidates.retain(|row| busy.binary_search(&row.actor).is_err());
+        }
         candidates.par_sort_unstable_by_key(|row| (row.store, row.actor));
         candidates.dedup_by_key(|row| row.store);
         self.burn_hearth_fuel(candidates)
@@ -210,7 +213,7 @@ impl CoreHost {
                     return None;
                 };
                 let fixture = owner.fixture(id)?;
-                (self.hearth_store(id)?.region == region)
+                (self.hearth_store(id)?.region == region && self.held_at(position.person).is_none())
                     .then_some((position.person, fixture.warmth_at(now)))
             })
             .collect()

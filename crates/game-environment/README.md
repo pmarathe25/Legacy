@@ -24,3 +24,11 @@ and burn duration in milliseconds. Characters can choose to spend their own
 fuel while present, and room occupants experience its warmth until the fuel
 runs out. The history records who lit the hearth, what they spent, and when
 the heat expired.
+
+Clothing may block rain through `rain_protection_per_thousand`. To track
+condition, give the good a tool wear rule and set `wear_period_millis` on its
+clothing definition. Elapsed exposure samples account for time in use.
+Damage reduces warmth and rain protection in proportion to remaining
+condition. Damage follows the item through transfers. A wearer can switch
+or remove a garment. Repairs require the configured material in the person's
+own custody.

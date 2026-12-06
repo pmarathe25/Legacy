@@ -301,6 +301,11 @@ to track rates, deadlines, and behavior under different advance sizes. The
   burns a character's carried fuel and changes conditions only for occupants
   of its room until its elapsed expiration. Characters individually decide
   when to pay for fuel. Contested rooms spend just one fuel allocation.
+  An identified garment can lose insulation and rain protection through
+  elapsed wear. Its condition stays with it when traded or gifted. Repair
+  uses the person's carried material and is a personal choice. Tests cover
+  rain, selective use, ownership changes, material exhaustion, reload, and
+  matching results on one and six workers.
 - Local food pickup weighs the meal portions a person can already eat from
   their belongings. A composed scenario gives two hungry people identical
   food and access. One eats and the other chooses to build a reserve. Both

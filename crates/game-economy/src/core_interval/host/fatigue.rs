@@ -498,9 +498,16 @@ impl CoreHost {
             let sample = self.core.simulated_millis() + u128::from(consumed) - 1;
             let vitals = vitals.as_mut().expect("staged exposure");
             let environment = self.environment.as_ref().expect("scheduled exposure");
+            let equipment = self.tool_wear.as_ref()
+                .filter(|_| environment.clothing.iter().any(|row| row.wear_period_millis.is_some()))
+                .map(|owner| (&self.core.physical, owner));
             thermal = crate::environment::apply_thermal(
                 environment, &view, self.core.travel.as_ref(), &mut vitals.people,
-                (tick, sample), &self.thermal_tolerance(), &self.thermal_rooms(sample),
+                (tick, sample), crate::environment::ThermalInputs {
+                    tolerance: &self.thermal_tolerance(),
+                    rooms: &self.thermal_rooms(sample),
+                    equipment,
+                },
             );
             let casualties = if let Some(progress) = &mut thermal {
                 std::mem::take(&mut progress.casualties)

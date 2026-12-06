@@ -408,6 +408,14 @@ impl<'a> Player<'a> {
         self.host.choose_controlled_clothing(self.person, good)
     }
 
+    pub fn item_condition(&self, item: u64) -> Option<(u64, u64)> {
+        self.host.carried_item_condition(self.person, item)
+    }
+
+    pub fn repair_item(&mut self, item: u64) -> Result<game_economy::ToolRepairEvent, String> {
+        self.host.repair_controlled_item(self.person, item)
+    }
+
     pub fn set_rest(&mut self, resting: bool) -> Result<(), String> {
         self.host.set_controlled_rest(self.person, resting)
     }

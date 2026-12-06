@@ -67,8 +67,20 @@ pub struct Body {
     pub wetness: u16,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub garment: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worn: Option<WornItem>,
     #[serde(default)]
     pub sheltered: bool,
+}
+
+/// Elapsed wear sampled for the identified garment currently in use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WornItem {
+    pub good: u32,
+    pub item: u64,
+    pub sample_millis: u128,
+    pub credit_millis: u64,
 }
 
 #[derive(Clone, Copy)]
@@ -113,6 +125,9 @@ impl Thermal {
                 !known_person(row.person)
                     || row.wetness > 1000
                     || row.garment.is_some_and(|good| !known_garment(good))
+                    || row
+                        .worn
+                        .is_some_and(|wear| wear.item == 0 || row.garment != Some(wear.good))
             })
         {
             return Err("invalid personal thermal state".into());
@@ -181,12 +196,38 @@ impl Thermal {
         }
     }
 
-    pub fn with_garment(&self, exposure: Exposure, insulation: u32) -> i32 {
-        let warmth =
-            i64::from(insulation).saturating_mul(i64::from(self.clothing_millicelsius_per_unit));
-        i64::from(exposure.target_millicelsius)
-            .saturating_add(warmth)
-            .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+    pub fn with_garment(
+        &self,
+        exposure: Exposure,
+        prior_wetness: u16,
+        rain: u16,
+        warmth_millicelsius: u64,
+        rain_protection_per_thousand: u16,
+    ) -> Exposure {
+        let (wetness, saved_cooling) = if rain > 0 && rain_protection_per_thousand > 0 {
+            let blocked = u32::from(rain) * u32::from(rain_protection_per_thousand) / 1000;
+            let remaining = rain - blocked as u16;
+            let wetness = if remaining > 0 {
+                prior_wetness.saturating_add(remaining).min(1000)
+            } else {
+                prior_wetness.saturating_sub(self.drying_per_sample)
+            };
+            let cooling =
+                |wetness| u64::from(wetness) * u64::from(self.wet_cooling_millicelsius) / 1000;
+            (
+                wetness,
+                cooling(exposure.wetness).saturating_sub(cooling(wetness)),
+            )
+        } else {
+            (exposure.wetness, 0)
+        };
+        let improvement = warmth_millicelsius.saturating_add(saved_cooling);
+        Exposure {
+            wetness,
+            target_millicelsius: exposure
+                .target_millicelsius
+                .saturating_add_unsigned(improvement.min(u64::from(u32::MAX)) as u32),
+        }
     }
 
     pub fn drift(&self, current: i32, target: i32) -> i32 {

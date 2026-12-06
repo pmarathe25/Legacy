@@ -5,8 +5,9 @@ use game_lots::{Place, View};
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
 
+mod garments;
 mod thermal;
-pub use thermal::{ThermalProgress, apply_thermal};
+pub use thermal::{ThermalInputs, ThermalProgress, apply_thermal};
 
 fn shelter_capacity(hazard: &game_environment::Hazard, view: &View, demand: usize) -> usize {
     let extra = hazard

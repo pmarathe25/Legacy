@@ -811,6 +811,10 @@ struct HearthConfig {
 struct ClothingConfig {
     good: GoodReference,
     insulation: u32,
+    #[serde(default)]
+    rain_protection_per_thousand: u16,
+    #[serde(default)]
+    wear_period_millis: Option<std::num::NonZeroU64>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -879,6 +883,8 @@ fn resolve_environment(
             Ok(game_economy::Clothing {
                 good: row.good.resolve(goods, "clothing")?,
                 insulation: row.insulation,
+                rain_protection_per_thousand: row.rain_protection_per_thousand,
+                wear_period_millis: row.wear_period_millis,
             })
         })
         .collect::<Result<_, String>>()?;

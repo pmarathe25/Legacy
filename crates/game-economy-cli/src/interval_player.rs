@@ -66,7 +66,7 @@ fn command(host: &mut CoreHost, person: u64, words: &[&str]) -> Result<bool, Str
     match words {
         [] => {}
         ["help"] => println!(
-            "look | wait MILLISECONDS | move REGION | pause-travel | resume-travel | walk stock|store ID | stores | fuel-hearth STORE | stock-weight STORE GOOD SPEAKER WEIGHT|default | deposit STORE GOOD QUANTITY | take-from-store STORE GOOD QUANTITY | pause-walk | resume-walk | trip REGION VISIT_MILLISECONDS [food] | trip go|survey|back|cancel | trip leave-in MILLISECONDS | trip meet GROUP MINIMUM WAIT_MILLISECONDS | trip meet off | fight PERSON | join-fight BENEFICIARY OPPONENT | tactic wait|defend|retreat | tactic attack PERSON | tactic attack-site SITE | tactic move X Y | confine PERSON SITE | guard SITE | release PERSON | escape | build BLUEPRINT | project propose BLUEPRINT | project add SITE QUANTITY | project work SITE | project stop | project inspect SITE | project abandon SITE | demolish SITE | salvage SITE GOOD QUANTITY | hunt ANIMAL | gather NODE | cultivate FIELD [CARRIED_SEED_BATCH] | amend FIELD | water FIELD QUANTITY | pastime ACTIVITY | pastime stop | report-food on|off | misreport-food DELTA [PERSON] | survey-food exact|STEP [GOOD...] | food-reports | listen-for ACTIVITY VALUE | present ACTIVITY on|off | performances | attend PERFORMER MINIMUM_MILLISECONDS | attend leave | repertoire | memories [PERSON] | reflect-memory PERSON | reflect-memory activity ACTIVITY | findings | assemble APPARATUS ITEM:COMPONENT:PARENT:SHARE[:DRIVE:DRIVEN] ... | disassemble APPARATUS | mount APPARATUS STORE | unmount APPARATUS STORE | experiment APPARATUS OUTPUT FORCE DISTANCE LOAD | prepare-trial APPARATUS OUTPUT FORCE DISTANCE LOAD | cancel-trial | operations | operate OPERATION | promise PERSON GOOD QUANTITY DUE_IN_MILLISECONDS | respond PROMISE accept|decline|withdraw | deliver PROMISE QUANTITY | inquire INVESTIGATOR WITNESS SUBJECT MILLISECONDS | restitution [ask MILLISECONDS|pay SPEAKER] | eat GOOD | treat GOOD | wear GOOD | unwear | work RECIPE UNITS | pause-work JOB | resume-work JOB | stop JOB | stop-assist | rest on|off | word place|person|object|stance REFERENT SOUNDS | word stocking STORE GOOD support|oppose SOUNDS | form SOUNDS MARKS | writing-surfaces | writing-surface GOOD|default | inscribe SOUNDS | compose SOUNDS SOUNDS ... | read-work PAGE | read PAGE | recall PAGE | save PATH | load PATH | catalog-additions CONTENT_ROOT | quit (SOUNDS and MARKS are comma-separated numbers)"
+            "look | wait MILLISECONDS | move REGION | pause-travel | resume-travel | walk stock|store ID | stores | fuel-hearth STORE | stock-weight STORE GOOD SPEAKER WEIGHT|default | deposit STORE GOOD QUANTITY | take-from-store STORE GOOD QUANTITY | pause-walk | resume-walk | trip REGION VISIT_MILLISECONDS [food] | trip go|survey|back|cancel | trip leave-in MILLISECONDS | trip meet GROUP MINIMUM WAIT_MILLISECONDS | trip meet off | fight PERSON | join-fight BENEFICIARY OPPONENT | tactic wait|defend|retreat | tactic attack PERSON | tactic attack-site SITE | tactic move X Y | confine PERSON SITE | guard SITE | release PERSON | escape | build BLUEPRINT | project propose BLUEPRINT | project add SITE QUANTITY | project work SITE | project stop | project inspect SITE | project abandon SITE | demolish SITE | salvage SITE GOOD QUANTITY | hunt ANIMAL | gather NODE | cultivate FIELD [CARRIED_SEED_BATCH] | amend FIELD | water FIELD QUANTITY | pastime ACTIVITY | pastime stop | report-food on|off | misreport-food DELTA [PERSON] | survey-food exact|STEP [GOOD...] | food-reports | listen-for ACTIVITY VALUE | present ACTIVITY on|off | performances | attend PERFORMER MINIMUM_MILLISECONDS | attend leave | repertoire | memories [PERSON] | reflect-memory PERSON | reflect-memory activity ACTIVITY | findings | assemble APPARATUS ITEM:COMPONENT:PARENT:SHARE[:DRIVE:DRIVEN] ... | disassemble APPARATUS | mount APPARATUS STORE | unmount APPARATUS STORE | experiment APPARATUS OUTPUT FORCE DISTANCE LOAD | prepare-trial APPARATUS OUTPUT FORCE DISTANCE LOAD | cancel-trial | operations | operate OPERATION | promise PERSON GOOD QUANTITY DUE_IN_MILLISECONDS | respond PROMISE accept|decline|withdraw | deliver PROMISE QUANTITY | inquire INVESTIGATOR WITNESS SUBJECT MILLISECONDS | restitution [ask MILLISECONDS|pay SPEAKER] | eat GOOD | treat GOOD | wear GOOD | unwear | repair ITEM | work RECIPE UNITS | pause-work JOB | resume-work JOB | stop JOB | stop-assist | rest on|off | word place|person|object|stance REFERENT SOUNDS | word stocking STORE GOOD support|oppose SOUNDS | form SOUNDS MARKS | writing-surfaces | writing-surface GOOD|default | inscribe SOUNDS | compose SOUNDS SOUNDS ... | read-work PAGE | read PAGE | recall PAGE | save PATH | load PATH | catalog-additions CONTENT_ROOT | quit (SOUNDS and MARKS are comma-separated numbers)"
         ),
         ["quit"] | ["exit"] => return Ok(false),
         ["operations"] => {
@@ -115,7 +115,11 @@ fn command(host: &mut CoreHost, person: u64, words: &[&str]) -> Result<bool, Str
             }
             for lot in &view.possessions {
                 if let Some(item) = lot.item {
-                    println!("carried_item={item} good={}", lot.good);
+                    if let Some((damage, durability)) = player.item_condition(item) {
+                        println!("carried_item={item} good={} damage={damage} durability={durability}", lot.good);
+                    } else {
+                        println!("carried_item={item} good={}", lot.good);
+                    }
                 } else if let Some(batch) = lot.batch {
                     println!(
                         "carried_good={} quantity={} batch={batch}",
@@ -530,6 +534,10 @@ fn command(host: &mut CoreHost, person: u64, words: &[&str]) -> Result<bool, Str
         ["unwear"] => {
             Player::new(host, person)?.choose_clothing(None)?;
             println!("no protective garment selected");
+        }
+        ["repair", item] => {
+            let repaired = Player::new(host, person)?.repair_item(number(item)?)?;
+            println!("repaired={} item={}", repaired.accepted, repaired.item);
         }
         ["treat", good] => {
             let good = good.parse::<u32>().map_err(|_| "invalid good")?;

@@ -16,6 +16,14 @@ pub struct Rule {
     pub repair_good: u32,
     pub repair_quantity: u64,
 }
+impl Rule {
+    pub fn damage_after(&self, damage: u64, periods: u64) -> u64 {
+        damage
+            .saturating_add(self.wear.saturating_mul(periods))
+            .min(self.durability)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Condition {
@@ -207,7 +215,14 @@ impl ToolWear {
         }
         Ok(())
     }
-    fn rule(&self, good: u32) -> Option<&Rule> {
+    pub fn condition(&self, item: u64) -> Option<&Condition> {
+        self.conditions
+            .binary_search_by_key(&item, |row| row.item)
+            .ok()
+            .map(|index| &self.conditions[index])
+    }
+
+    pub fn rule(&self, good: u32) -> Option<&Rule> {
         self.rules
             .binary_search_by_key(&good, |r| r.good)
             .ok()
@@ -346,21 +361,23 @@ impl ToolWear {
             || actor.region.is_none()
             || actor.hunger > max_hunger
         {
-            return Err("person cannot repair a tool now".into());
+            return Err("person cannot repair an item now".into());
         }
         if physical.item_place(item) != Some(Place::Person(person)) {
-            return Err("person does not carry that tool".into());
+            return Err("person does not carry that item".into());
         }
         let condition = self
             .conditions
             .binary_search_by_key(&item, |c| c.item)
             .ok()
             .map(|i| &self.conditions[i])
-            .ok_or("unknown tool condition")?;
+            .ok_or("unknown item condition")?;
         if condition.damage == 0 {
-            return Err("tool does not need repair".into());
+            return Err("item does not need repair".into());
         }
-        let rule = self.rule(condition.good).ok_or("unknown tool rule")?;
+        let rule = self
+            .rule(condition.good)
+            .ok_or("unknown item condition rule")?;
         Ok((
             person,
             item,
@@ -384,22 +401,57 @@ impl ToolWear {
         if selected.is_empty() {
             return;
         }
-        let mut used: Vec<_> = selected.par_iter().map(|row| row.1).collect();
-        if used.par_windows(2).any(|pair| pair[0] > pair[1]) {
-            used.par_sort_unstable();
+        let used = selected.par_iter().map(|row| (row.1, 1)).collect();
+        self.wear_periods(used);
+    }
+
+    /// Apply one wear update per identified item. Production can name the
+    /// same shared item repeatedly, so duplicate entries count only once.
+    pub fn wear_periods(&mut self, mut used: Vec<(u64, u64)>) {
+        if used.is_empty() {
+            return;
         }
-        self.conditions.par_iter_mut().for_each(|condition| {
-            if used.binary_search(&condition.item).is_ok() {
-                let rule = &self.rules[self
-                    .rules
-                    .binary_search_by_key(&condition.good, |r| r.good)
-                    .expect("validated rule")];
-                condition.damage = condition
-                    .damage
-                    .saturating_add(rule.wear)
-                    .min(rule.durability);
+        let rules = &self.rules;
+        let apply = |condition: &mut Condition, periods| {
+            let rule = &rules[rules
+                .binary_search_by_key(&condition.good, |row| row.good)
+                .expect("validated rule")];
+            condition.damage = rule.damage_after(condition.damage, periods);
+        };
+        if used.par_windows(2).any(|rows| rows[0] >= rows[1]) {
+            used.par_sort_unstable();
+            used.dedup_by(|next, previous| {
+                if next.0 == previous.0 {
+                    previous.1 = previous.1.max(next.1);
+                    true
+                } else {
+                    false
+                }
+            });
+        }
+        if used.len() <= 64 {
+            for (item, periods) in used {
+                if let Ok(index) = self.conditions.binary_search_by_key(&item, |row| row.item) {
+                    apply(&mut self.conditions[index], periods);
+                }
             }
-        });
+        } else {
+            self.conditions.par_chunks_mut(256).for_each(|conditions| {
+                let start = used.partition_point(|row| row.0 < conditions[0].item);
+                let mut nearby = used[start..].iter().peekable();
+                for condition in conditions {
+                    while nearby.peek().is_some_and(|row| row.0 < condition.item) {
+                        nearby.next();
+                    }
+                    let Some(&(item, periods)) = nearby.peek().copied() else {
+                        break;
+                    };
+                    if item == condition.item {
+                        apply(condition, periods);
+                    }
+                }
+            });
+        }
     }
     /// Both repairs and wear use opening-boundary custody; transfers take effect
     /// afterwards, so condition stays with the same physical identity.
@@ -433,11 +485,19 @@ impl ToolWear {
         if repaired.par_windows(2).any(|pair| pair[0] > pair[1]) {
             repaired.par_sort_unstable();
         }
-        self.conditions.par_iter_mut().for_each(|condition| {
-            if repaired.binary_search(&condition.item).is_ok() {
-                condition.damage = 0;
+        if repaired.len() <= 64 {
+            for item in repaired {
+                if let Ok(index) = self.conditions.binary_search_by_key(&item, |row| row.item) {
+                    self.conditions[index].damage = 0;
+                }
             }
-        });
+        } else {
+            self.conditions.par_iter_mut().for_each(|condition| {
+                if repaired.binary_search(&condition.item).is_ok() {
+                    condition.damage = 0;
+                }
+            });
+        }
         if item_updates.par_iter().any(|row| row.1.is_none()) {
             self.conditions = self
                 .conditions

@@ -68,7 +68,10 @@ impl CoreHost {
             && self.work_capabilities.is_some()
         {
             attempts.par_extend(
-                owner.sessions.par_iter().map(|row| (row.event.person, row.event.recipe)),
+                owner
+                    .sessions
+                    .par_iter()
+                    .map(|row| (row.event.person, row.event.recipe)),
             );
         }
         let capable = self.work_capability_checks(&attempts);
@@ -139,9 +142,9 @@ impl CoreHost {
                 .filter(|(index, session)| {
                     capable.get(rates.len() + index) == Some(&false)
                         || choices
-                        .binary_search_by_key(&session.event.job, |row| row.0)
-                        .ok()
-                        .is_none_or(|i| choices[i].2)
+                            .binary_search_by_key(&session.event.job, |row| row.0)
+                            .ok()
+                            .is_none_or(|i| choices[i].2)
                         || blocked.binary_search(&session.event.person).is_ok()
                         || resting.binary_search(&session.event.person).is_ok()
                         || view.as_ref().is_some_and(|view| {
@@ -214,9 +217,7 @@ impl CoreHost {
             return Ok(CoreToolRepairResults::default());
         };
         let offset = self.core.elapsed_millis().ok_or("no physical interval")?;
-        if offset >= self.core.physical.tick_millis()
-            || self.core.has_due_event()?
-        {
+        if offset >= self.core.physical.tick_millis() || self.core.has_due_event()? {
             return Err("publish pending interval events before tool repair".into());
         }
         let mut busy = blocked.to_vec();
@@ -241,6 +242,51 @@ impl CoreHost {
         self.commit_tool_repairs(repairs)
     }
 
+    /// Observe a physically carried item's current damage and full durability.
+    pub fn carried_item_condition(&self, person: u64, item: u64) -> Option<(u64, u64)> {
+        self.controlled_person(person).ok()?;
+        if self.core.physical.item_place(item) != Some(game_lots::Place::Person(person)) {
+            return None;
+        }
+        let owner = self.tool_wear.as_ref()?;
+        let condition = owner.condition(item)?;
+        let rule = owner.rule(condition.good)?;
+        Some((condition.damage, rule.durability))
+    }
+
+    /// Repair a carried item using the controlled person's own materials.
+    pub fn repair_controlled_item(
+        &mut self,
+        person: u64,
+        item: u64,
+    ) -> Result<game_economy_work::tool_wear::RepairEvent, String> {
+        self.controlled_person(person)?;
+        if self.core.has_due_event()?
+            || self.held_at(person).is_some()
+            || self.construction_clock.site_of(person).is_some()
+            || self
+                .local_walk_exclusions(&[])
+                .binary_search(&person)
+                .is_ok()
+        {
+            return Err("the controlled person cannot repair an item now".into());
+        }
+        let owner = self.tool_wear.as_ref().ok_or("item wear is disabled")?;
+        let request = owner.prepare_manual_repair(
+            &self.core.physical,
+            &self.core.people,
+            person,
+            item,
+            u32::MAX,
+            1,
+        )?;
+        Ok(self
+            .commit_tool_repairs(vec![request])?
+            .events
+            .pop()
+            .expect("one repair request produces one receipt"))
+    }
+
     /// Commit only requests already selected and revalidated by the caller.
     pub(super) fn commit_tool_repairs(
         &mut self,
@@ -250,10 +296,9 @@ impl CoreHost {
             return Ok(CoreToolRepairResults::default());
         }
         let tick = self.core.physical.tick();
-        let owner = self
-            .tool_wear
-            .as_ref()
-            .ok_or("tool repair requires an owner")?;
+        if self.tool_wear.is_none() {
+            return Err("tool repair requires an owner".into());
+        }
         repairs
             .par_iter_mut()
             .for_each(|(_, _, action)| action.movements[0].id = action.id);
@@ -267,17 +312,18 @@ impl CoreHost {
             .prepare_interval_consumption(&actions, self.core.seed)?;
         let mut outcomes = physical.transactions().to_vec();
         outcomes.par_sort_unstable_by_key(|outcome| outcome.id);
-        let mut next = self
-            .stage_tools(&[], None, physical.item_updates())?
-            .unwrap_or_else(|| owner.clone());
+        let next = self.stage_tools(&[], None, physical.item_updates())?;
         let writing = self.stage_written_page_removals(physical.item_updates());
-        next.advance(&[], &repairs, &outcomes, physical.item_updates(), tick);
-        let events = next.events.clone();
         self.core
             .physical
             .validate_interval_consumption(&physical)?;
         self.core.physical.commit_interval_consumption(physical)?;
-        self.tool_wear = Some(next);
+        if let Some(next) = next {
+            self.tool_wear = Some(next);
+        }
+        let owner = self.tool_wear.as_mut().expect("validated repair owner");
+        owner.advance(&[], &repairs, &outcomes, &[], tick);
+        let events = owner.events.clone();
         if let Some(writing) = writing {
             self.writing = Some(writing);
         }
