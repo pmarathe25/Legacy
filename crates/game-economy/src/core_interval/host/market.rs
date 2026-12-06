@@ -5,6 +5,7 @@ use super::*;
 pub struct CoreMarketResults {
     pub actors: Vec<u64>,
     pub offers: Vec<u64>,
+    pub unit_changes: Vec<game_market::conventions::Change>,
 }
 
 impl CoreHost {
@@ -175,6 +176,7 @@ impl CoreHost {
             return Ok(CoreMarketResults {
                 actors,
                 offers: vec![],
+                ..CoreMarketResults::default()
             });
         }
         let actions = plan.interval_actions()?;
@@ -187,6 +189,7 @@ impl CoreHost {
             return Ok(CoreMarketResults {
                 actors,
                 offers: vec![],
+                ..CoreMarketResults::default()
             });
         };
         let offers: Vec<_> = decisions
@@ -194,6 +197,15 @@ impl CoreHost {
             .par_iter()
             .map(|event| event.offer)
             .collect();
+        let trade_units = owner.conventions.as_ref().map(|conventions| {
+            let accepted: HashSet<_> = decisions.events().par_iter()
+                .filter(|event| event.outcome == game_market::Outcome::Accepted)
+                .map(|event| event.offer).collect();
+            let trades: Vec<_> = owner.offers.par_iter().filter(|row| accepted.contains(&row.id)).collect();
+            conventions.observe_exchanges(&trades, self.core.simulated_millis(), |id| {
+                self.core.person(id).is_some_and(|row| row.controlled)
+            })
+        });
         let mut contacts: Vec<_> = owner
             .offers
             .par_iter()
@@ -216,11 +228,15 @@ impl CoreHost {
             .physical
             .validate_interval_consumption(&physical)?;
         self.core.physical.commit_interval_consumption(physical)?;
-        decisions.commit(
-            self.market
-                .as_mut()
-                .expect("checked personal exchange owner"),
-        );
+        let market = self.market.as_mut().expect("checked personal exchange owner");
+        decisions.commit(market);
+        let unit_changes = trade_units.map_or_else(Vec::new, |draft| {
+            if !draft.edits.is_empty() {
+                std::sync::Arc::make_mut(market.conventions.as_mut().expect("observed trade conventions"))
+                    .publish(draft.edits);
+            }
+            draft.changes
+        });
         if let Some(owner) = opinions {
             self.opinions = Some(owner);
         }
@@ -234,7 +250,7 @@ impl CoreHost {
             self.writing = Some(owner);
         }
         self.work_checked_revision = None;
-        Ok(CoreMarketResults { actors, offers })
+        Ok(CoreMarketResults { actors, offers, unit_changes })
     }
     /// Let each person choose offers from locally visible possessions and personal values.
     pub fn propose_personal_exchanges_autonomously(
@@ -304,6 +320,6 @@ impl CoreHost {
         draft.commit(&mut next);
         let offers = (old..next.next_id).into_par_iter().collect();
         self.market = Some(next);
-        Ok(CoreMarketResults { actors, offers })
+        Ok(CoreMarketResults { actors, offers, ..CoreMarketResults::default() })
     }
 }

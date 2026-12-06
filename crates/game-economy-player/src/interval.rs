@@ -146,6 +146,22 @@ impl<'a> Player<'a> {
             .respond_to_controlled_promise(self.person, contract, reply)
     }
 
+    pub fn trade_units(&self) -> Result<&[game_economy::core_interval::TradeUnit], String> {
+        self.host.controlled_trade_units(self.person)
+    }
+
+    pub fn choose_trade_unit(
+        &mut self, good: u32, quantity: std::num::NonZeroU64,
+    ) -> Result<game_economy::core_interval::TradeUnitChange, String> {
+        self.host.choose_controlled_trade_unit(self.person, good, quantity)
+    }
+
+    pub fn teach_trade_unit(
+        &mut self, listener: u64, good: u32, claimed: Option<std::num::NonZeroU64>,
+    ) -> Result<Option<game_economy::core_interval::TradeUnitChange>, String> {
+        self.host.explain_controlled_trade_unit(self.person, listener, good, claimed)
+    }
+
     pub fn cache_surplus(
         &mut self,
         desired_free_space: std::num::NonZeroU64,

@@ -2110,6 +2110,12 @@ reporting = "truthful"
 work = { invent = false, approve = true, willing = false, ask_willing = false, review_interval = 24, proposal_lifetime = 168, outcome_policy = { wait_ticks = 24, received_trust = 1, missing_trust = -1 } }
 
 [market]
+unit_preferences = [
+    { person = 1, adopt_after = 1, share = true },
+    { person = 2, adopt_after = 1, share = true },
+    { person = 3, min_teacher_trust = 1, adapt_by = 1 },
+]
+
 [[market.policies]]
 person = 2
 enabled = true

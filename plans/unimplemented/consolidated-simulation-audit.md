@@ -14,6 +14,13 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- People can form their own trade units after repeating a real exchange.
+  Another person in the same trade may remember the quantity without using
+  it as a unit. A speaker can explain a quantity, and the listener can
+  adopt, adapt, or disregard the claim according to their own preferences.
+  Exact replays verified the observations after reloads and across worker
+  counts. An unfunded exchange creates no observation.
+
 - The elapsed host puts directed relationship records in order when it loads
   them and reuses that order for subsequent lookups. With sixteen reads in
   150,000 retained relationships, the one-worker median fell from 4.37 ms to

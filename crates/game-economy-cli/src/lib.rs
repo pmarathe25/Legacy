@@ -385,6 +385,8 @@ struct AuthoredGoal {
 #[serde(deny_unknown_fields)]
 struct AuthoredMarket {
     #[serde(default)]
+    unit_preferences: Vec<game_market::conventions::Preference>,
+    #[serde(default)]
     policies: Vec<AuthoredMarketPolicy>,
     #[serde(default)]
     offers: Vec<AuthoredMarketOffer>,
@@ -3427,8 +3429,15 @@ fn build_scenario(
                     })
                 })
                 .collect::<Result<Vec<_>, _>>()?;
+            let mut unit_preferences = authored.unit_preferences;
+            unit_preferences.sort_unstable_by_key(|row| row.person);
+            let conventions = (!unit_preferences.is_empty()).then(|| std::sync::Arc::new(game_market::conventions::Conventions {
+                preferences: unit_preferences,
+                units: Vec::new(),
+            }));
             let owner = game_market::Market {
                 next_id: 1,
+                conventions,
                 policies,
                 offers: vec![],
                 events: vec![],

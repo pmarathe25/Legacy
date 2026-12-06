@@ -1,4 +1,5 @@
 //! Explicit proposals and recipient decisions for physical exchange.
+pub mod conventions;
 mod learning;
 use game_production_model::{Amount, PersonSnapshot, person_index};
 use rayon::prelude::*;
@@ -9,6 +10,8 @@ use std::collections::HashSet;
 #[serde(deny_unknown_fields)]
 pub struct Market {
     pub next_id: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conventions: Option<std::sync::Arc<conventions::Conventions>>,
     #[serde(default)]
     pub policies: Vec<Policy>,
     #[serde(default)]
@@ -20,6 +23,7 @@ impl Clone for Market {
     fn clone(&self) -> Self {
         Self {
             next_id: self.next_id,
+            conventions: self.conventions.clone(),
             policies: self.policies.par_iter().cloned().collect(),
             offers: self.offers.par_iter().cloned().collect(),
             events: self.events.par_iter().cloned().collect(),
@@ -148,6 +152,9 @@ impl Market {
         goods: &HashSet<u32>,
         tick: u64,
     ) -> Result<(), String> {
+        if let Some(conventions) = &self.conventions {
+            conventions.validate(&contains, goods)?;
+        }
         let mut policies: Vec<_> = self
             .policies
             .par_iter()
@@ -231,6 +238,7 @@ impl Market {
         Ok((
             Self {
                 next_id,
+                conventions: self.conventions.clone(),
                 policies: self.policies.par_iter().cloned().collect(),
                 offers,
                 events: self.events.par_iter().cloned().collect(),
@@ -308,6 +316,7 @@ impl Market {
         Ok((
             Self {
                 next_id: self.next_id,
+                conventions: self.conventions.clone(),
                 policies: self.policies.par_iter().cloned().collect(),
                 offers: remaining,
                 events,

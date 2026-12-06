@@ -563,6 +563,7 @@ mod tests {
             }],
         };
         let mut market = Market {
+            conventions: None,
             next_id: 2,
             policies: vec![Policy {
                 person: 2,

@@ -404,6 +404,7 @@ impl Chronicle {
                 | "promise_declines"
                 | "personal_loans"
                 | "ground_caches"
+                | "trade_units"
         ) {
             return;
         }
@@ -764,6 +765,14 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
             label: "delivered promises",
             actor: Some(row["debtor"].as_u64()?),
             other: Some(row["creditor"].as_u64()?),
+        });
+    }
+    if kind == "trade_units" {
+        let source = &row["source"];
+        return Some(Receipt {
+            label: if source["taught"].is_object() { "exchange units learned from others" } else { "personal exchange units chosen" },
+            actor: row["person"].as_u64(),
+            other: source["taught"]["speaker"].as_u64(),
         });
     }
     if kind == "ground_caches" {

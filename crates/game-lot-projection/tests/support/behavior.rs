@@ -185,6 +185,7 @@ fn fear_can_motivate_cooperation_but_only_actual_transfer_resolves_the_offer() {
     };
     let mut runtime = Runtime::compile(snapshot.clone()).unwrap();
     let mut market = Market {
+        conventions: None,
         next_id: 2,
         policies: vec![TradePolicy {
             person: 2,

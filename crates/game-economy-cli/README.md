@@ -117,6 +117,14 @@ must recur in consecutive complete years. It gives each observed membership
 its first and last years and reports whether that group still appears in the
 latest complete year.
 
+## Trade units
+
+In `[market]`, `unit_preferences` can give a character an `adopt_after`
+threshold for repeated quantities from completed trades. Characters can choose
+whether to share a unit, listen to a speaker they trust, or adapt the quantity
+they hear. The player can inspect these memories with `units`, choose a quantity
+with `unit GOOD QUANTITY`, and offer an explanation with `teach-unit PERSON GOOD`.
+
 ## Personal loans
 
 Elapsed scenarios can add `[agreements.lending]` and individual

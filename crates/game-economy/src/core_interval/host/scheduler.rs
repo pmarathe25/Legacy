@@ -850,6 +850,7 @@ pub enum CoreRunEvent {
     Adoptions(Vec<game_lot_runtime::Adoption>),
     SuccessionExpiry { at_millis: u128, jobs: Vec<u64> },
     Exchanges(Vec<u64>),
+    TradeUnits(Vec<game_market::conventions::Change>),
     ExchangeOffers(Vec<u64>),
     ReadPages(Vec<u64>),
     PracticedWriting(Vec<u64>),
@@ -1384,6 +1385,10 @@ impl CoreHost {
         }
         if !dynamics.inquiries.is_empty() {
             run.events.push(CoreRunEvent::InquiryOpened(dynamics.inquiries));
+        }
+        let units = self.share_trade_units(&dynamics.meetings);
+        if !units.is_empty() {
+            run.events.push(CoreRunEvent::TradeUnits(units));
         }
         let expeditions = self.record_expedition_meetings(&dynamics.meetings);
         if !expeditions.is_empty() {
@@ -2325,6 +2330,9 @@ impl CoreHost {
                         meal_people.dedup();
                         if !result.offers.is_empty() {
                             run.events.push(CoreRunEvent::Exchanges(result.offers));
+                        }
+                        if !result.unit_changes.is_empty() {
+                            run.events.push(CoreRunEvent::TradeUnits(result.unit_changes));
                         }
                         self.schedule.as_mut().expect("active schedule").phase =
                             DecisionPhase::ExchangeProposals { meal_people };
