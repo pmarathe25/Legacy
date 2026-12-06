@@ -14,6 +14,19 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- A character can choose to quote someone else's statement about supplying a
+  store. The listener must interpret the name, statement, and report marker
+  from their own vocabulary. A separately heard later statement can settle
+  one remembered quotation. The listener's own relationship preferences
+  determine their response. In the 16,384-listener fixture, remembering and
+  comparing the quotations took 12.84 ms on one worker and 4.30 ms on six
+  workers, with identical discrepancies.
+
+- Social observations read a stock-only physical view. With 150,000
+  personal inventories and 64 regional stocks, the median projection
+  on one worker fell from 23.94 ms to 0.014 ms. The observed stock rows
+  were identical at every tested worker count.
+
 - Characters can value a good for resale based on counterparties who accepted
   it in their own trades. Each remembers up to 64 counterparties per good.
   Portability, expected shelf life, and the age of the evidence affect the

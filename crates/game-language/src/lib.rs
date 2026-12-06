@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 mod names;
 mod assessment;
+pub mod citation;
 pub mod syntax;
 pub mod writing;
 pub use names::{Namesake, NamingPolicy};
@@ -457,6 +458,27 @@ impl Language {
         tick: u64,
         affinity: &F,
     ) -> Result<Self, &'static str> {
+        self.prepare_with_citations(meetings, claims, None, seed, tick, affinity)
+            .map(|(language, _)| language)
+    }
+
+    pub fn prepare_with_citations<F: Fn(u64, u64) -> i32 + Sync>(
+        &self,
+        meetings: &[GroundedMeeting],
+        claims: Option<&[(Option<Meaning>, Option<Meaning>)]>,
+        citations: Option<&[(Option<citation::Offer>, Option<citation::Offer>)]>,
+        seed: u64,
+        tick: u64,
+        affinity: &F,
+    ) -> Result<(Self, Vec<citation::Event>), &'static str> {
+        if citations.is_some_and(|rows| {
+            rows.len() != meetings.len()
+                || rows.par_iter().zip(meetings).any(|((a, b), meeting)| {
+                    [a, b].into_iter().flatten().any(|quote| !quote.valid(meeting.a, meeting.b))
+                })
+        }) {
+            return Err("invalid proposed quotation");
+        }
         if claims.is_some_and(|rows| {
             rows.len() != meetings.len()
                 || rows.par_iter().any(|(a, b)| {
@@ -491,12 +513,17 @@ impl Language {
         }) {
             return Err("invalid grounded meeting topics");
         }
+        enum Speech {
+            Statement { meaning: Meaning, grounded: bool },
+            Quote(citation::Event),
+        }
         let selected: Vec<_> = meetings
             .par_iter()
             .enumerate()
             .map(|(position, meeting)| {
                 let offered = claims.map_or((None, None), |rows| rows[position]);
-                let offer = |person: u64, observed: &[Meaning], claim: Option<Meaning>| {
+                let (a_quote, b_quote) = citations.map_or((None, None), |rows| rows[position]);
+                let offer = |person: u64, other: u64, observed: &[Meaning], claim: Option<Meaning>, quote: Option<citation::Offer>| {
                     let fresh = Mind::fresh(person);
                     let mind = self
                         .minds
@@ -509,14 +536,14 @@ impl Language {
                                 < u64::from(mind.initiative)
                             && self.can_form(mind, meaning, seed, tick, affinity)
                     };
-                    match &mind.topic_policy {
+                    let direct = match &mind.topic_policy {
                         None => observed
                             .iter()
                             .copied()
                             .find(|meaning| {
                                 matches!(meaning, Meaning::Place(_)) && eligible(*meaning)
                             })
-                            .map(|meaning| (meaning, true)),
+                            .map(|meaning| (meaning, true, 0)),
                         Some(policy) => {
                             let explicit = policy
                                 .preferences
@@ -554,24 +581,49 @@ impl Language {
                                         *meaning,
                                     )
                                 })
-                                .map(|(meaning, _)| {
-                                    (meaning, observed.binary_search(&meaning).is_ok())
+                                .map(|(meaning, value)| {
+                                    (meaning, observed.binary_search(&meaning).is_ok(), value)
                                 })
                         }
+                    };
+                    if let Some(quote) = quote {
+                        let idle = mind.topic_policy.as_ref().map_or(0, |policy| policy.idle);
+                        let tie = mind.topic_policy.as_ref().is_some_and(|policy| policy.act_on_tie);
+                        let chance = seed ^ tick.rotate_left(11) ^ person ^ quote.meaning().key() ^ quote.attributed_to.rotate_left(7);
+                        if mind.speak
+                            && (quote.value > idle || (quote.value == idle && tie))
+                            && random(chance) % 1000 < u64::from(mind.initiative)
+                            && direct.is_none_or(|(_, _, value)| {
+                                quote.value > value || (quote.value == value && random(chance.rotate_left(29)) & 1 != 0)
+                            })
+                        {
+                            let fresh = Mind::fresh(other);
+                            let target = self.minds.binary_search_by_key(&other, |mind| mind.person)
+                                .ok().map_or(&fresh, |index| &self.minds[index]);
+                            if let Some(event) = citation::pronounce(mind, target, quote, tick) {
+                                return Some(Speech::Quote(event));
+                            }
+                        }
                     }
+                    direct.map(|(meaning, grounded, _)| Speech::Statement { meaning, grounded })
                 };
-                let a = offer(meeting.a, &meeting.a_topics, offered.0);
-                let b = offer(meeting.b, &meeting.b_topics, offered.1);
+                let a = offer(meeting.a, meeting.b, &meeting.a_topics, offered.0, a_quote);
+                let b = offer(meeting.b, meeting.a, &meeting.b_topics, offered.1, b_quote);
                 let selected = match (a, b) {
                     (None, None) => None,
-                    (Some((meaning, grounded)), None) => Some((meeting.a, meaning, grounded)),
-                    (None, Some((meaning, grounded))) => Some((meeting.b, meaning, grounded)),
-                    (Some(_a), Some(b))
+                    (Some(speech), None) => Some((meeting.a, speech)),
+                    (None, Some(speech)) => Some((meeting.b, speech)),
+                    (Some(_), Some(b))
                         if random(seed ^ tick ^ meeting.a ^ meeting.b.rotate_left(17)) & 1 != 0 =>
                     {
-                        Some((meeting.b, b.0, b.1))
+                        Some((meeting.b, b))
                     }
-                    (Some(a), Some(_)) => Some((meeting.a, a.0, a.1)),
+                    (Some(a), Some(_)) => Some((meeting.a, a)),
+                };
+                let (selected, quote) = match selected {
+                    Some((speaker, Speech::Statement { meaning, grounded })) => (Some((speaker, meaning, grounded)), None),
+                    Some((_, Speech::Quote(event))) => (None, Some(event)),
+                    None => (None, None),
                 };
                 let place = meeting
                     .a_topics
@@ -609,6 +661,7 @@ impl Language {
                     selected.map(|row| row.0),
                     grounded,
                     located,
+                    quote,
                 )
             })
             .collect();
@@ -628,7 +681,8 @@ impl Language {
         syntax::extend_grounded_objects(self, &mut next, seed, |person| {
             places.binary_search_by_key(&person, |row| row.0).ok().map(|index| places[index].1)
         });
-        Ok(next)
+        let spoken = selected.into_par_iter().filter_map(|row| row.4).collect();
+        Ok((next, spoken))
     }
 
     pub fn validate(&self, people: &HashSet<u64>, now: u64) -> Result<(), &'static str> {

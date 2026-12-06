@@ -808,6 +808,7 @@ pub enum CoreRunEvent {
     Meetings(Vec<game_social::Encounter>),
     SocialReactions(Vec<game_social::affect::Reaction>),
     GroundCaches(Vec<GroundCacheEvent>),
+    StockingCitations { at_millis: u128, quotes: Vec<game_language::citation::Event> },
     ElapsedEncounters {
         at_millis: u128,
         meetings: Vec<game_social::Encounter>,
@@ -1430,6 +1431,12 @@ impl CoreHost {
                 run.events.push(CoreRunEvent::StorageReports {
                     at_millis,
                     reports: dynamics.storage_reports,
+                });
+            }
+            if !dynamics.stocking_citations.is_empty() {
+                run.events.push(CoreRunEvent::StockingCitations {
+                    at_millis,
+                    quotes: dynamics.stocking_citations,
                 });
             }
             if !dynamics.meetings.is_empty()

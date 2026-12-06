@@ -137,6 +137,7 @@ pub struct CoreDynamicsResults {
     pub disease_events: Vec<game_disease::Event>,
     pub written_explanations: Vec<game_language::writing::Explanation>,
     pub language_events: Vec<game_language::Event>,
+    pub stocking_citations: Vec<game_language::citation::Event>,
     pub signal_events: Vec<game_signals::Event>,
     pub recipe_learning: Vec<game_economy_skills::recipe_knowledge::Learned>,
     pub peer_recognitions: Vec<game_economy_family::familiarity::PeerRecognition>,
@@ -504,10 +505,12 @@ impl CoreHost {
         let mechanical_claims = social
             .and_then(|owner| owner.language.as_ref())
             .and_then(|_| self.mechanical_claim_offers(&meetings));
-        let mut language = social
+        let proposed_quotes = (elapsed.is_some() && !meetings.is_empty())
+            .then(|| self.stocking_quotes(&meetings, now)).flatten();
+        let (mut language, stocking_citations) = social
             .and_then(|social| social.language.as_ref())
             .map(|language| {
-                if language
+                if proposed_quotes.is_none() && language
                     .minds
                     .par_iter()
                     .all(|mind| mind.topic_policy.is_none())
@@ -522,6 +525,7 @@ impl CoreHost {
                         .collect();
                     return language
                         .prepare(&rows, self.core.seed, communication_time)
+                        .map(|language| (language, Vec::new()))
                         .map_err(str::to_owned);
                 }
                 // Topics use a person's own observations and interpretations. An
@@ -767,16 +771,18 @@ impl CoreHost {
                         .map_or(0, |index| index.affinity(observer, target))
                 };
                 language
-                    .prepare_mixed_with_affinity(
+                    .prepare_with_citations(
                         &rows,
                         mechanical_claims.as_deref(),
+                        proposed_quotes.as_deref(),
                         self.core.seed,
                         communication_time,
                         &affinity,
                     )
                     .map_err(str::to_owned)
             })
-            .transpose()?;
+            .transpose()?
+            .map_or_else(|| (None, Vec::new()), |(language, citations)| (Some(language), citations));
         let assessment_changes = match (
             social.and_then(|owner| owner.language.as_ref()),
             language.as_mut(),
@@ -874,7 +880,7 @@ impl CoreHost {
             }
         }
         let knowledge = if let (Some(owner), Some(_)) = (&self.knowledge, &next.social) {
-            let view = self.core.physical.view(tick)?;
+            let view = self.core.physical.stock_view(tick)?;
             game_economy_knowledge::advance(
                 Some(owner),
                 &self.core.people,
@@ -1087,10 +1093,14 @@ impl CoreHost {
         } else {
             Vec::new()
         };
-        if !heard_proposals.is_empty()
-            && let Some(discussion) = self.local_transport.as_mut().and_then(|owner| owner.discussion.as_mut())
+        let discrepancies = self.remember_stocking_speech(&heard_proposals, &stocking_citations, now);
+        if !discrepancies.is_empty()
+            && self.opinions.as_ref().is_some_and(|owner| owner.tracks_report_discrepancy())
         {
-            std::sync::Arc::make_mut(discussion).remember_all(&heard_proposals);
+            let stage = opinions.get_or_insert_with(|| self.opinions.clone());
+            if let Some(owner) = stage {
+                owner.learn_report_discrepancies(&discrepancies, tick);
+            }
         }
         let mut wellbeing = Vec::new();
         if let Some(owner) = next.social {
@@ -1171,6 +1181,7 @@ impl CoreHost {
             disease_events,
             written_explanations,
             language_events,
+            stocking_citations,
             signal_events,
             recipe_learning: learned_recipes,
             peer_recognitions,

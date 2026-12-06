@@ -55,6 +55,7 @@ mod lending;
 mod endorsement;
 mod ground_caches;
 mod unit_conventions;
+mod stocking_citations;
 mod store_meals;
 mod scenario;
 mod scheduler;

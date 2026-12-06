@@ -42,7 +42,7 @@ pub use game_economy_local_transport::goal::{
 };
 pub use game_economy_local_transport::consultation::Consultation as StockingConsultation;
 pub use game_economy_local_transport::discussion::{
-    Discussion as StockingDiscussion, Interest as StockingInterest,
+    Discussion as StockingDiscussion, Interest as StockingInterest, citations as stocking_citations,
 };
 pub use game_economy_local_transport::preservation::{
     Destination as StorageDestination, OwnCellar as OwnCellarPreference,

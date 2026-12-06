@@ -81,13 +81,22 @@ person = 47
 initiative = 1000
 
 [[language.minds]]
+person = 46
+adoption = 900
+syntax = { report = { frame = { placement = "first", marker = 0 } } }
+
+[[language.minds]]
 person = 48
 adoption = 1000
+syntax = { report = { frame = { placement = "first", marker = 0 } } }
 
 [[language_topic_profiles]]
 person = 47
 idle = 0
-preferences = [{ stocking = { store = 1, good = "barley", support = true }, enabled = true, value = 20 }]
+preferences = [
+    { stocking = { store = 1, good = "barley", support = true }, enabled = true, value = 20 },
+    { person = 47, enabled = true, value = 20 },
+]
 
 [[language_topic_profiles]]
 person = 1
@@ -2217,6 +2226,7 @@ willing = true
 
 [local_transport]
 store_meals = [
+    { person = 46, store = 1, willing = true, min_hunger = 55 },
     { person = 47, store = 1, willing = true, min_hunger = 52 },
     { person = 48, store = 1, willing = true, min_hunger = 46 },
 ]
@@ -2251,6 +2261,10 @@ to = { kind = "stock" }
 ticks = 15
 
 [[local_transport.walking.positions]]
+person = 46
+location = { kind = "at", region = 1, endpoint = { kind = "store", id = 1 } }
+
+[[local_transport.walking.positions]]
 person = 47
 location = { kind = "at", region = 1, endpoint = { kind = "store", id = 1 } }
 
@@ -2259,12 +2273,21 @@ person = 48
 location = { kind = "at", region = 1, endpoint = { kind = "store", id = 1 } }
 
 [[local_transport.stocking_interests]]
+person = 46
+store = 1
+good = "barley"
+retain_millis = 86400000
+support_at_least = 2
+citation = { listen = true }
+
+[[local_transport.stocking_interests]]
 person = 48
 store = 1
 good = "barley"
 retain_millis = 86400000
 support_at_least = 2
 consultation = { default_weight = 0, speakers = [{ speaker = 47, weight = 3 }], affinity_weight = 1 }
+citation = { relay = { value = 12, pressure_value = 3 } }
 
 [[local_transport.policies]]
 person = 48

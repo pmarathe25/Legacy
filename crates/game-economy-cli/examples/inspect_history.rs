@@ -146,6 +146,7 @@ struct ObservationSink<'a> {
     focal_incapacitations: &'a mut Vec<Value>,
     focal_opinions: &'a mut Vec<Value>,
     focal_language: &'a mut Vec<Value>,
+    focal_quotes: &'a mut Vec<Value>,
     focal_signals: &'a mut Vec<Value>,
     focal_signal_learning: &'a mut Vec<Value>,
     focal_recipe_learning: &'a mut Vec<Value>,
@@ -268,6 +269,16 @@ impl ObservationSink<'_> {
                             })
                             .cloned(),
                     );
+                }
+                continue;
+            }
+            if event["kind"] == "stocking_citations" {
+                if let Focus::Person(person) = self.focus
+                    && let Some(rows) = event["events"].as_array()
+                {
+                    self.focal_quotes.extend(rows.iter().filter(|row| {
+                        row["speaker"].as_u64() == Some(person) || row["listener"].as_u64() == Some(person)
+                    }).cloned());
                 }
                 continue;
             }
@@ -440,6 +451,7 @@ fn inspect(path: &Path, focus: Focus, through_year: Option<u64>) -> Result<Value
     let mut focal_incapacitations = Vec::new();
     let mut focal_opinions = Vec::new();
     let mut focal_language = Vec::new();
+    let mut focal_quotes = Vec::new();
     let mut focal_names = Vec::new();
     let mut focal_signals = Vec::new();
     let mut focal_signal_learning = Vec::new();
@@ -463,6 +475,7 @@ fn inspect(path: &Path, focus: Focus, through_year: Option<u64>) -> Result<Value
                 focal_incapacitations: &mut focal_incapacitations,
                 focal_opinions: &mut focal_opinions,
                 focal_language: &mut focal_language,
+                focal_quotes: &mut focal_quotes,
                 focal_signals: &mut focal_signals,
                 focal_signal_learning: &mut focal_signal_learning,
                 focal_recipe_learning: &mut focal_recipe_learning,
@@ -763,7 +776,7 @@ fn inspect(path: &Path, focus: Focus, through_year: Option<u64>) -> Result<Value
                 return Err(format!("person {person} was not found in this history"));
             }
             Ok(
-                json!({"scope":scope,"person":person,"first_observed_year":focal_first,"last_year_alive":focal_last_alive,"last_recorded_person_state":focal_person_state,"last_recorded_family_state":focal_last,"family_events":focal_events,"incapacitations":focal_incapacitations,"opinion_changes":focal_opinions,"language_events":focal_language,"spoken_name_samples":focal_names,"signal_events":focal_signals,"signal_learning":focal_signal_learning,"recipe_learning":focal_recipe_learning,"personal_choices":focal_choices,"mechanical_experiments":focal_mechanics,"personal_strikes":focal_strikes,"recorded_meetings":focal_meetings,"chronicle":chronicle.selected()}),
+                json!({"scope":scope,"person":person,"first_observed_year":focal_first,"last_year_alive":focal_last_alive,"last_recorded_person_state":focal_person_state,"last_recorded_family_state":focal_last,"family_events":focal_events,"incapacitations":focal_incapacitations,"opinion_changes":focal_opinions,"language_events":focal_language,"stocking_citations":focal_quotes,"spoken_name_samples":focal_names,"signal_events":focal_signals,"signal_learning":focal_signal_learning,"recipe_learning":focal_recipe_learning,"personal_choices":focal_choices,"mechanical_experiments":focal_mechanics,"personal_strikes":focal_strikes,"recorded_meetings":focal_meetings,"chronicle":chronicle.selected()}),
             )
         }
         Focus::Animal(animal) => {
@@ -972,6 +985,18 @@ fn narrative(report: &Value, focus: Focus) -> String {
                 if let Some(speaker) = exchange["speaker"].as_u64() {
                     writeln!(text, "After hearing Person {speaker} demonstrate what they carried, they adopted a way of speaking that names the holder {order}.\n").unwrap();
                 }
+            }
+            for quote in report["stocking_citations"].as_array().into_iter().flatten().take(5) {
+                let (Some(reporter), Some(listener), Some(target), Some(store), Some(support)) = (
+                    quote["speaker"].as_u64(),
+                    quote["listener"].as_u64(),
+                    quote["interpreted"]["attributed_to"].as_u64(),
+                    quote["interpreted"]["store"].as_u64(),
+                    quote["interpreted"]["support"].as_bool(),
+                ) else { continue };
+                let reading = if support { "supported" } else { "opposed" };
+                let when = quote["tick"].as_u64().map(simulated_time).unwrap_or_else(|| "an unknown time".into());
+                writeln!(text, "At {when}, Person {listener} understood Person {reporter} to say that Person {target} {reading} supplying store {store}.\n").unwrap();
             }
             for experiment in report["mechanical_experiments"]
                 .as_array()

@@ -525,6 +525,7 @@ struct StockingInterestConfig {
     retain_millis: u64,
     support_at_least: i32,
     consultation: Option<game_economy::StockingConsultation>,
+    citation: Option<game_economy::stocking_citations::Preference>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -3291,14 +3292,21 @@ fn build_scenario(
                     })
                 })
                 .collect::<Result<Vec<_>, String>>()?;
+            let mut citation_interests = Vec::new();
             let mut interests = config.stocking_interests.into_iter().map(|mut row| {
                 if let Some(consultation) = &mut row.consultation {
                     consultation.speakers.sort_unstable_by_key(|voice| voice.speaker);
                 }
+                let good = *goods.get(row.good.as_str()).ok_or("unknown stocking interest good")?;
+                if let Some(preference) = row.citation {
+                    citation_interests.push(game_economy::stocking_citations::Interest {
+                        person: row.person, store: row.store, good, preference, pending: Vec::new(),
+                    });
+                }
                 Ok(game_economy::StockingInterest {
                     person: row.person,
                     store: row.store,
-                    good: *goods.get(row.good.as_str()).ok_or("unknown stocking interest good")?,
+                    good,
                     retain_millis: row.retain_millis,
                     support_at_least: row.support_at_least,
                     consultation: row.consultation,
@@ -3306,7 +3314,10 @@ fn build_scenario(
                 })
             }).collect::<Result<Vec<_>, String>>()?;
             interests.sort_unstable_by_key(|row| (row.person, row.store, row.good));
-            let discussion = (!interests.is_empty()).then(|| std::sync::Arc::new(game_economy::StockingDiscussion { interests }));
+            let discussion = (!interests.is_empty()).then(|| std::sync::Arc::new(game_economy::StockingDiscussion {
+                interests,
+                citations: (!citation_interests.is_empty()).then(|| game_economy::stocking_citations::Book::new(citation_interests)),
+            }));
             let mut preferences = config.cache_preferences;
             preferences.sort_unstable_by_key(|row| row.person);
             let caches = (!preferences.is_empty()).then(|| std::sync::Arc::new(game_economy::GroundCaches {

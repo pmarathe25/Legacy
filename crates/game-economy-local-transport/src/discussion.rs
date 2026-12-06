@@ -1,4 +1,5 @@
 //! Private impressions of conversations about supplying a local store.
+pub mod citations;
 use crate::consultation::Consultation;
 use game_opinions::Index;
 use rayon::prelude::*;
@@ -75,6 +76,8 @@ impl Interest {
 #[serde(deny_unknown_fields)]
 pub struct Discussion {
     pub interests: Vec<Interest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub citations: Option<citations::Book>,
 }
 
 impl Discussion {
@@ -175,7 +178,8 @@ impl Discussion {
         stores: &[super::Store],
         now: u128,
     ) -> bool {
-        self.interests
+        self.citations.as_ref().is_none_or(|book| book.valid(self, people, now))
+            && self.interests
             .windows(2)
             .all(|pair| pair[0].key() < pair[1].key())
             && self.interests.iter().all(|mind| {
@@ -233,6 +237,7 @@ mod tests {
     #[test]
     fn repeated_speech_dissent_and_expiry_change_only_the_listeners_assessment() {
         let mut discussion = Discussion {
+            citations: None,
             interests: vec![Interest {
                 person: 4,
                 store: 2,
@@ -272,6 +277,7 @@ mod tests {
     #[test]
     fn simultaneous_independent_discussions_match_sparse_publication() {
         let opening = Discussion {
+            citations: None,
             interests: (10..=150)
                 .map(|person| Interest {
                     person,

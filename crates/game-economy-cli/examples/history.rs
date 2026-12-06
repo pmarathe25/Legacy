@@ -81,6 +81,8 @@ fn observations(events: &[CoreRunEvent], current_tick: &mut u64) -> Vec<Value> {
                     json!({"kind":"written_explanations","at_millis":at_millis,"events":writing}),
                 );
             }
+        } else if let CoreRunEvent::StockingCitations { at_millis, quotes } = event {
+            recorded.push(json!({"kind":"stocking_citations","at_millis":at_millis,"events":quotes}));
         } else if let Some(row) = observation(event, current_tick) {
             recorded.push(row);
         }
