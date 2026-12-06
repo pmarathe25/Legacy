@@ -1290,11 +1290,6 @@ impl CoreHost {
         }
     }
     fn after_construction(&self, meal_people: Vec<u64>) -> DecisionPhase {
-        if self.local_transport.as_ref().and_then(|owner| owner.caches.as_ref())
-            .is_some_and(|owner| !owner.preferences.is_empty())
-        {
-            return DecisionPhase::GroundCaches { meal_people };
-        }
         if self.local_transport.is_some() {
             DecisionPhase::LocalCarrying { meal_people }
         } else {
@@ -1302,6 +1297,15 @@ impl CoreHost {
         }
     }
     fn after_local_carrying(&self, meal_people: Vec<u64>) -> DecisionPhase {
+        if self.local_transport.as_ref().and_then(|owner| owner.caches.as_ref())
+            .is_some_and(|owner| !owner.preferences.is_empty())
+        {
+            DecisionPhase::GroundCaches { meal_people }
+        } else {
+            self.after_ground_caches(meal_people)
+        }
+    }
+    fn after_ground_caches(&self, meal_people: Vec<u64>) -> DecisionPhase {
         if self.hauling.is_some() {
             DecisionPhase::HaulingRequests { meal_people }
         } else {
@@ -4345,8 +4349,8 @@ impl CoreHost {
                             meal_people.dedup();
                             run.events.push(CoreRunEvent::GroundCaches(events));
                         }
-                        self.schedule.as_mut().expect("active schedule").phase =
-                            DecisionPhase::LocalCarrying { meal_people };
+                        let next = self.after_ground_caches(meal_people);
+                        self.schedule.as_mut().expect("active schedule").phase = next;
                     }
                     DecisionPhase::LocalCarrying { mut meal_people } => {
                         let mut busy = blocked.to_vec();
@@ -4403,7 +4407,14 @@ impl CoreHost {
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
                         busy.dedup();
-                        let departures = attempt!('run, self.seek_food_autonomously(&busy));
+                        let review = attempt!('run, self.review_food_search(&busy));
+                        if !review.scouting.is_empty() {
+                            run.events.push(CoreRunEvent::ChosenFoodDepartures {
+                                at_millis: self.core.simulated_millis(),
+                                events: review.scouting,
+                            });
+                        }
+                        let departures = review.departures;
                         if !departures.is_empty() {
                             meal_people.extend(departures.iter().map(|row| row.person));
                             meal_people.par_sort_unstable();

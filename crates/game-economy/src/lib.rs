@@ -144,8 +144,8 @@ mod medical;
 mod mission_deliveries;
 mod route_sharing;
 pub use food_search::{
-    DestinationValue as FoodDestinationValue, FoodSearch, Preference as FoodSearchPreference,
-    TravelChoice as FoodTravelChoice,
+    DestinationValue as FoodDestinationValue, FoodSearch, FrontierChoice as FoodFrontierChoice,
+    Preference as FoodSearchPreference, TravelChoice as FoodTravelChoice,
 };
 pub use giving::{
     Asking as FoodAsking, Giving, HelperAsking, Policy as GivingPolicy, Request as FoodRequest,

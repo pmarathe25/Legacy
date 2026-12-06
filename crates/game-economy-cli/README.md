@@ -129,6 +129,14 @@ received. Use `loan offer` to propose terms and `loan reply` to accept, decline,
 or withdraw. An accepted transfer reports the promise ID for the existing
 `deliver` command. The borrower chooses whether to deliver the repayment.
 
+## Looking for food
+
+A `frontier` preference in `[[food_search.travel_choices]]` lets a person
+consider scouting when their current food prospects are poor. They compare
+an accessible road, their hunger, and their own willingness to explore.
+The trip has its own history receipt and can include a walk from a store
+back to the regional stock before departure.
+
 ## Ground caches
 
 Each `[[local_transport.cache_preferences]]` entry gives a person a target

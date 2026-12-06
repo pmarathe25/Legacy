@@ -8,6 +8,10 @@ use std::{
 };
 
 fn opening(people: u64, controlled: bool) -> CoreHostSnapshot {
+    scenario_opening(people, controlled, false)
+}
+
+fn scenario_opening(people: u64, controlled: bool, ranked_carry: bool) -> CoreHostSnapshot {
     use std::fmt::Write as _;
     let mut scenario = r#"
 seed = 17
@@ -72,6 +76,31 @@ keep_food_portions = 2
             if id % 3 == 0 { 6 } else { 12 }
         )
         .unwrap();
+    }
+    if ranked_carry {
+        scenario.push_str(
+            r#"
+[[local_transport.stores]]
+id = 1
+region = 1
+name = "Timber store"
+capacity = 30
+
+[[local_transport.policies]]
+person = 2
+region = 1
+source = { kind = "person" }
+destination = { kind = "store", id = 1 }
+good = "timber"
+quantity = 2
+willing = true
+
+[[personal_choices]]
+id = 2
+idle = 0
+preferences = [{ domain = 2, enabled = true, bias = 10 }]
+"#,
+        );
     }
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let path = std::env::temp_dir().join(format!(
@@ -206,4 +235,51 @@ fn a_player_can_use_a_cache_again_only_from_the_right_place() {
             .is_err()
     );
     assert_eq!(goods(&state, Place::Inventory(store)), vec![(timber, 7)]);
+}
+
+#[test]
+fn ranked_carrying_leaves_the_cache_review_reachable() {
+    let mut host = CoreHost::resume(scenario_opening(2, false, true)).unwrap();
+    let events = advance(&mut host, 125);
+    let snapshot = host.snapshot();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].person, 1);
+    assert_eq!(goods(&snapshot, Place::Inventory(1))[0].1, 2);
+    assert_eq!(goods(&snapshot, Place::Inventory(events[0].store))[0].1, 7);
+}
+
+#[test]
+#[ignore = "parallel scaling fixture with thousands of personal packs in one region"]
+fn measure_surplus_and_cache_creation() {
+    use std::{
+        collections::hash_map::DefaultHasher,
+        hash::{Hash, Hasher},
+        time::Instant,
+    };
+
+    let original = opening(6000, false);
+    let mut identical = None;
+    for workers in [1, 2, 4, 6] {
+        let (ms, hash, count) = rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut host = CoreHost::resume(original.clone()).unwrap();
+                let time = Instant::now();
+                let events = advance(&mut host, 125);
+                let elapsed = time.elapsed();
+                let mut hash = DefaultHasher::new();
+                serde_json::to_vec(&host.snapshot())
+                    .unwrap()
+                    .hash(&mut hash);
+                serde_json::to_vec(&events).unwrap().hash(&mut hash);
+                (elapsed.as_secs_f64() * 1000.0, hash.finish(), events.len())
+            });
+        assert_eq!(count, 2000);
+        assert_eq!(hash, *identical.get_or_insert(hash));
+        println!(
+            "workers={workers} time_ms={ms:.2} populated_caches={count} fingerprint={hash:016x}"
+        );
+    }
 }

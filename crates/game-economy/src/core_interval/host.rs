@@ -2203,6 +2203,12 @@ impl CoreHost {
             requests,
             blocked.as_deref().unwrap_or(occupied),
         )?;
+        self.finish_regional_departures(&outcomes);
+        self.work_checked_revision = None;
+        Ok(outcomes)
+    }
+
+    fn finish_regional_departures(&mut self, outcomes: &[travel::DepartureOutcome]) {
         if self.walking().is_some() || self.core.travel.as_ref().is_some_and(|owner| owner.pace.is_some()) {
             let departed: Vec<_> = outcomes
                 .par_iter()
@@ -2213,8 +2219,6 @@ impl CoreHost {
                 self.clear_local_positions(&departed);
             }
         }
-        self.work_checked_revision = None;
-        Ok(outcomes)
     }
 
     fn apply_regional_departure_pace(&mut self, departed: &[u64]) {

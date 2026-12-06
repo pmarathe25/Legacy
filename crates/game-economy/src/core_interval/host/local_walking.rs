@@ -347,6 +347,10 @@ impl CoreHost {
             rows.dedup();
             rows
         };
+        if self.has_frontier_food_choices() {
+            let food = self.frontier_food_walks(walking, view, &occupied(&trips));
+            trips.par_extend(food.into_par_iter().map(|request| make_trip(request, WalkMotive::Ordinary)));
+        }
         if self.has_expedition_supply_walks() {
             let supply = self.expedition_supply_walks(&occupied(&trips));
             trips.par_extend(supply.into_par_iter().map(|row| {

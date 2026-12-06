@@ -14,6 +14,19 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- A hungry person can choose a known road to look for food when their
+  remembered food sources offer too little. The person weighs the duration,
+  hunger, and their own willingness to explore. The choice does not use the
+  destination's actual stock. An empty store can prompt a local walk back to
+  stock before the person takes the road. Scouts use their actual load and
+  injury at departure. The replay matches across workers and advances and
+  confirms that a scout can arrive, acquire food, and eat.
+- In the minute world, a character placed two real timber units in a cache
+  and another paid four barley units to fund a separate promise. The mixed
+  round now retains cache review alongside personally ranked carrying. In
+  a single-region benchmark with 6,000 people and 2,000 successful caches,
+  one-to-six-worker time fell from 59 to 31 ms with identical outcomes.
+
 - A person can leave surplus in a finite ground cache beside the local
   stock. Their preference sets the amount of space they want and the food
   portions to keep. A person may decline, and a cache that cannot free the

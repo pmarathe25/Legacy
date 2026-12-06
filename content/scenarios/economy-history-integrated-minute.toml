@@ -18,6 +18,10 @@ stock_capacity = 100000
 good_footprints = { timber = 3, tool = 2 }
 food_relief_divisor = 1
 
+[travel_pace]
+full_load_additional_per_thousand = 450
+full_injury_additional_per_thousand = 700
+
 [storage_climate]
 ambient_celsius = 18
 aging_rates = [{ from_celsius = -50, per_thousand = 500 }, { from_celsius = 12, per_thousand = 1000 }, { from_celsius = 30, per_thousand = 1800 }]
@@ -627,6 +631,7 @@ health = 100
 hunger = 0
 willing_to_work = false
 seek_meals = true
+goods = { barley = 10 }
 
 [[people]]
 id = 56
@@ -1668,15 +1673,15 @@ willing = true
 
 [[dynamics.social.participants]]
 person = 54
-willing = true
+willing = false
 
 [[dynamics.social.participants]]
 person = 55
-willing = true
+willing = false
 
 [[dynamics.social.participants]]
 person = 56
-willing = true
+willing = false
 
 [[dynamics.social.participants]]
 person = 57
@@ -1731,7 +1736,7 @@ elapsed_renewal = true
 elapsed_actions = true
 inherit_births = true
 max_hunger = 120
-policies = [{ person = 1, node = 1, willing = true }, { person = 2, node = 1, willing = true }, { person = 3, node = 1, willing = false }, { person = 4, node = 1, willing = true }, { person = 5, node = 1, willing = true }, { person = 6, node = 1, willing = true }, { person = 7, node = 1, willing = true }, { person = 8, node = 1, willing = true }, { person = 9, node = 1, willing = true }, { person = 10, node = 1, willing = true }, { person = 11, node = 1, willing = true }, { person = 12, node = 1, willing = true }, { person = 13, node = 1, willing = true }, { person = 14, node = 1, willing = true }, { person = 15, node = 1, willing = true }, { person = 16, node = 1, willing = true }, { person = 17, node = 1, willing = true }, { person = 18, node = 1, willing = true }, { person = 19, node = 1, willing = true }, { person = 20, node = 1, willing = true }, { person = 21, node = 1, willing = true }, { person = 22, node = 1, willing = true }, { person = 23, node = 1, willing = true }, { person = 24, node = 1, willing = true }, { person = 25, node = 1, willing = true }, { person = 26, node = 1, willing = true }, { person = 27, node = 1, willing = true }, { person = 28, node = 1, willing = true }, { person = 29, node = 1, willing = true }, { person = 30, node = 1, willing = true }, { person = 31, node = 1, willing = true }, { person = 32, node = 1, willing = true }, { person = 33, node = 1, willing = false }, { person = 34, node = 1, willing = false }, { person = 35, node = 1, willing = false }, { person = 36, node = 1, willing = true }, { person = 37, node = 1, willing = true }, { person = 38, node = 1, willing = true }, { person = 39, node = 1, willing = true }, { person = 40, node = 1, willing = true }, { person = 41, node = 1, willing = true }, { person = 42, node = 1, willing = true }, { person = 43, node = 1, willing = false }, { person = 44, node = 1, willing = true }, { person = 45, node = 1, willing = true }, { person = 46, node = 1, willing = true }, { person = 47, node = 1, willing = true }, { person = 48, node = 1, willing = true }, { person = 49, node = 2, willing = true }, { person = 50, node = 2, willing = true }, { person = 51, node = 2, willing = true }, { person = 52, node = 2, willing = true }, { person = 53, node = 2, willing = true }, { person = 54, node = 2, willing = true }, { person = 55, node = 2, willing = true }, { person = 56, node = 2, willing = true }, { person = 57, node = 2, willing = true }, { person = 58, node = 2, willing = true }, { person = 59, node = 2, willing = true }, { person = 60, node = 2, willing = true }, { person = 11, node = 5, willing = true }, { person = 12, node = 5, willing = true }, { person = 1, node = 6, willing = true }, { person = 49, node = 7, willing = true }]
+policies = [{ person = 1, node = 1, willing = true }, { person = 2, node = 1, willing = true }, { person = 3, node = 1, willing = false }, { person = 4, node = 1, willing = true }, { person = 5, node = 1, willing = true }, { person = 6, node = 1, willing = true }, { person = 7, node = 1, willing = true }, { person = 8, node = 1, willing = true }, { person = 9, node = 1, willing = true }, { person = 10, node = 1, willing = true }, { person = 11, node = 1, willing = true }, { person = 12, node = 1, willing = true }, { person = 13, node = 1, willing = true }, { person = 14, node = 1, willing = true }, { person = 15, node = 1, willing = true }, { person = 16, node = 1, willing = true }, { person = 17, node = 1, willing = true }, { person = 18, node = 1, willing = true }, { person = 19, node = 1, willing = true }, { person = 20, node = 1, willing = true }, { person = 21, node = 1, willing = true }, { person = 22, node = 1, willing = true }, { person = 23, node = 1, willing = true }, { person = 24, node = 1, willing = true }, { person = 25, node = 1, willing = true }, { person = 26, node = 1, willing = true }, { person = 27, node = 1, willing = true }, { person = 28, node = 1, willing = true }, { person = 29, node = 1, willing = true }, { person = 30, node = 1, willing = true }, { person = 31, node = 1, willing = true }, { person = 32, node = 1, willing = true }, { person = 33, node = 1, willing = false }, { person = 34, node = 1, willing = false }, { person = 35, node = 1, willing = false }, { person = 36, node = 1, willing = true }, { person = 37, node = 1, willing = true }, { person = 38, node = 1, willing = true }, { person = 39, node = 1, willing = true }, { person = 40, node = 1, willing = true }, { person = 41, node = 1, willing = true }, { person = 42, node = 1, willing = true }, { person = 43, node = 1, willing = false }, { person = 44, node = 1, willing = true }, { person = 45, node = 1, willing = true }, { person = 46, node = 1, willing = true }, { person = 47, node = 1, willing = true }, { person = 48, node = 1, willing = true }, { person = 49, node = 2, willing = true }, { person = 50, node = 2, willing = true }, { person = 51, node = 2, willing = true }, { person = 52, node = 2, willing = true }, { person = 53, node = 2, willing = true }, { person = 54, node = 2, willing = false }, { person = 55, node = 2, willing = true }, { person = 56, node = 2, willing = true }, { person = 57, node = 2, willing = true }, { person = 58, node = 2, willing = true }, { person = 59, node = 2, willing = true }, { person = 60, node = 2, willing = true }, { person = 11, node = 5, willing = true }, { person = 12, node = 5, willing = true }, { person = 1, node = 6, willing = true }, { person = 49, node = 7, willing = true }]
 
 [[gathering.nodes]]
 id = 1
@@ -2352,6 +2357,17 @@ minds = [
     { person = 18, reporting = { willing = true } },
     { person = 19, reporting = { willing = false, pressure_threshold = 12 } },
     { person = 20 },
+    { person = 1 },
+    { person = 3 },
+    { person = 4 },
+    { person = 11 },
+    { person = 12 },
+    { person = 33 },
+    { person = 34 },
+    { person = 35 },
+    { person = 43 },
+    { person = 47 },
+    { person = 48 },
 ]
 
 [[knowledge.episodes.minds]]
@@ -2641,11 +2657,11 @@ time_unit_millis = 3600000
 policies = [{ person = 16, accept = true, honor = true, minimum_trust = -1 }]
 
 [agreements.lending]
-borrowing_choices = [{ person = 46, willing = true, max_repayment = 2 }]
+borrowing_choices = [{ person = 56, willing = true, max_repayment = 2 }]
 
 [[loan_offering]]
-lender = 48
-borrower = 46
+lender = 55
+borrower = 56
 principal = "barley"
 principal_quantity = 4
 repayment = "bread"
@@ -2766,7 +2782,20 @@ min_hunger = 10
 min_report_food = 1
 max_report_age_millis = 31536000000
 retry_millis = 86400000
-people = [{ person = 18, enabled = true }]
+people = [
+    { person = 18, enabled = true },
+    { person = 1, enabled = true },
+    { person = 3, enabled = true },
+    { person = 4, enabled = true },
+    { person = 11, enabled = true },
+    { person = 12, enabled = true },
+    { person = 33, enabled = true },
+    { person = 34, enabled = true },
+    { person = 35, enabled = true },
+    { person = 43, enabled = true },
+    { person = 47, enabled = true },
+    { person = 48, enabled = true },
+]
 
 [[food_search.travel_choices]]
 person = 18
@@ -2775,6 +2804,94 @@ food_weight = 1
 duration_cost = 1
 testimony_cost = 2
 continuation_value = 5
+
+[[food_search.travel_choices]]
+person = 1
+time_unit_millis = 3600000
+food_weight = 1
+duration_cost = 1
+stay_value = 0
+frontier = { min_hunger = 58, value = 9, hunger_weight = 0 }
+
+[[food_search.travel_choices]]
+person = 3
+time_unit_millis = 3600000
+food_weight = 1
+duration_cost = 2
+stay_value = 1
+frontier = { min_hunger = 61, value = 10, hunger_weight = 1 }
+
+[[food_search.travel_choices]]
+person = 4
+time_unit_millis = 3600000
+food_weight = 1
+duration_cost = 3
+stay_value = 2
+frontier = { min_hunger = 64, value = 11, hunger_weight = 0 }
+
+[[food_search.travel_choices]]
+person = 11
+time_unit_millis = 3600000
+food_weight = 1
+duration_cost = 1
+stay_value = 0
+frontier = { min_hunger = 67, value = 12, hunger_weight = 1 }
+
+[[food_search.travel_choices]]
+person = 12
+time_unit_millis = 3600000
+food_weight = 1
+duration_cost = 2
+stay_value = 1
+frontier = { min_hunger = 70, value = 13, hunger_weight = 0 }
+
+[[food_search.travel_choices]]
+person = 33
+time_unit_millis = 3600000
+food_weight = 1
+duration_cost = 3
+stay_value = 2
+frontier = { min_hunger = 73, value = 9, hunger_weight = 1 }
+
+[[food_search.travel_choices]]
+person = 34
+time_unit_millis = 3600000
+food_weight = 1
+duration_cost = 1
+stay_value = 0
+frontier = { min_hunger = 76, value = 10, hunger_weight = 0 }
+
+[[food_search.travel_choices]]
+person = 35
+time_unit_millis = 3600000
+food_weight = 1
+duration_cost = 2
+stay_value = 1
+frontier = { min_hunger = 79, value = 11, hunger_weight = 1 }
+
+[[food_search.travel_choices]]
+person = 43
+time_unit_millis = 3600000
+food_weight = 1
+duration_cost = 3
+stay_value = 2
+frontier = { min_hunger = 82, value = 12, hunger_weight = 0 }
+
+[[food_search.travel_choices]]
+person = 47
+time_unit_millis = 3600000
+food_weight = 1
+duration_cost = 1
+stay_value = 0
+frontier = { min_hunger = 85, value = 13, hunger_weight = 1 }
+
+[[food_search.travel_choices]]
+person = 48
+time_unit_millis = 3600000
+food_weight = 1
+duration_cost = 2
+stay_value = 1
+frontier = { min_hunger = 88, value = 9, hunger_weight = 0 }
 
 [[aspirations]]
 person = 3

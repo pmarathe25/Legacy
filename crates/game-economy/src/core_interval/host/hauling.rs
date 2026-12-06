@@ -165,6 +165,7 @@ impl CoreHost {
             self.core.generation = generation;
             self.core.travel = Some(travel);
             self.core.people = people;
+            self.finish_regional_departures(&outcomes);
             outcomes
         } else {
             vec![]

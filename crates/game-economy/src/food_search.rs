@@ -1,6 +1,6 @@
 //! Hungry people travel using bounded personal reports, which may be stale.
 mod choice;
-pub use choice::{DestinationValue, TravelChoice};
+pub use choice::{DestinationValue, FrontierChoice, TravelChoice};
 use game_economy_claims::Index as Claims;
 use game_economy_knowledge::Knowledge;
 use game_economy_person::{
@@ -236,6 +236,7 @@ pub struct Plan {
     pub targets: Vec<(u64, u64)>,
     pub abandoned: Vec<u64>,
     pub evidence: Vec<Evidence>,
+    pub frontiers: Vec<u64>,
 }
 
 pub struct Evidence {
@@ -265,6 +266,15 @@ impl Context<'_> {
             .par_iter()
             .map(|choice| (choice.person, choice))
             .collect();
+        let scouts = choices.values().any(|choice| choice.frontier.is_some());
+        let mut roads: Vec<_> = if scouts && !self.travel.personal_routing {
+            self.travel.routes.par_iter().collect()
+        } else {
+            Vec::new()
+        };
+        if roads.par_windows(2).any(|rows| rows[0].source > rows[1].source) {
+            roads.par_sort_unstable_by_key(|row| row.source);
+        }
         let elapsed_delay = self.owner.retry_millis.or_else(|| {
             self.travel
                 .travel_unit_millis
@@ -281,7 +291,7 @@ impl Context<'_> {
             .iter()
             .filter_map(|g| g.food.as_ref().map(|food| (g.id, food.portion)))
             .collect();
-        let mut local: Vec<_> = if choices.len() == self.owner.people.len() {
+        let mut local: Vec<_> = if !scouts && choices.len() == self.owner.people.len() {
             Vec::new()
         } else {
             self.view
@@ -369,15 +379,16 @@ impl Context<'_> {
                 }) {
                     return preference.target.map(|_| (person.id, None));
                 }
-                if choice.is_none() {
+                let food_at_home = || {
                     let start = local.partition_point(|row| row.0 < region);
                     let end = local.partition_point(|row| row.0 <= region);
-                    if local[start..end].iter().any(|(_, good)| {
+                    local[start..end].iter().any(|(_, good)| {
                         self.claims
                             .is_none_or(|claims| claims.allows(person.id, region, *good))
-                    }) {
-                        return preference.target.map(|_| (person.id, None));
-                    }
+                    })
+                };
+                if choice.is_none() && food_at_home() {
+                    return preference.target.map(|_| (person.id, None));
                 }
                 if preference.target == Some(region) {
                     return Some((person.id, None));
@@ -456,13 +467,45 @@ impl Context<'_> {
                             best = Some(best.map_or(candidate, |previous| candidate.max(previous)));
                         }
                     }
-                    return match best {
-                        Some((score, _, destination, next)) if score > stay => {
-                            Some((person.id, Some((next, destination.0))))
+                    if let Some((score, _, destination, next)) = best
+                        && score > stay
+                    {
+                        return Some((person.id, Some((next, destination.0, false))));
+                    }
+                    if choice.frontier.is_some() && !food_at_home() {
+                        let consider = |destination, ticks| {
+                            let duration = u128::from(ticks) * u128::from(unit);
+                            let experienced = mind.records.iter().any(|record| {
+                                record.region == destination && record.witness == person.id
+                                    && record.learned_from.is_none()
+                                    && recall.remembers(person.id, record, self.stock_time)
+                                    && self.owner.fresh(record, self.stock_time)
+                            });
+                            let score = choice.scout_score(destination, duration, person.hunger)?;
+                            (!experienced && score > stay).then_some((
+                                score, std::cmp::Reverse(duration), std::cmp::Reverse(destination),
+                            ))
+                        };
+                        let frontier = if let Some(reports) = personal_reports {
+                            reports.iter().filter_map(|row| {
+                                if row.source != region || !route_review.permits(row) {
+                                    return None;
+                                }
+                                consider(row.destination, row.estimated_ticks?)
+                            }).max()
+                        } else {
+                            let first = roads.partition_point(|row| row.source < region);
+                            let end = roads.partition_point(|row| row.source <= region);
+                            roads[first..end].iter().filter_map(|row| {
+                                consider(row.destination, row.ticks)
+                            }).max()
+                        };
+                        if let Some((_, _, destination)) = frontier {
+                            return Some((person.id, Some((destination.0, destination.0, true))));
                         }
-                        _ => (preference.target.is_some() || self.travel.personal_routing)
-                            .then_some((person.id, None)),
-                    };
+                    }
+                    return (preference.target.is_some() || self.travel.personal_routing)
+                        .then_some((person.id, None));
                 }
                 let destination = preference.target.or_else(|| {
                     mind.records
@@ -489,13 +532,13 @@ impl Context<'_> {
                 let Some((_, next)) = path(destination) else {
                     return preference.target.map(|_| (person.id, None));
                 };
-                Some((person.id, Some((next, destination))))
+                Some((person.id, Some((next, destination, false))))
             })
             .collect();
         let departures = decisions
             .par_iter()
             .filter_map(|&(person, choice)| {
-                choice.map(|(destination, _)| Departure {
+                choice.map(|(destination, _, _)| Departure {
                     person,
                     destination,
                 })
@@ -503,8 +546,13 @@ impl Context<'_> {
             .collect();
         let targets: Vec<(u64, u64)> = decisions
             .par_iter()
-            .filter_map(|&(person, choice)| choice.map(|(_, target)| (person, target)))
+            .filter_map(|&(person, choice)| choice.map(|(_, target, _)| (person, target)))
             .collect();
+        let mut frontiers: Vec<_> = decisions
+            .par_iter()
+            .filter_map(|&(person, choice)| choice.filter(|row| row.2).map(|_| person))
+            .collect();
+        frontiers.par_sort_unstable();
         let abandoned = decisions
             .par_iter()
             .filter_map(|&(person, choice)| choice.is_none().then_some(person))
@@ -524,7 +572,7 @@ impl Context<'_> {
                 .filter_map(|&(person, region)| {
                     let reinforce = recall.tracks(person)
                         && continuing.binary_search(&(person, region)).is_err();
-                    if !include_evidence && !reinforce {
+                    if frontiers.binary_search(&person).is_ok() || (!include_evidence && !reinforce) {
                         return None;
                     }
                     let mind = minds
@@ -549,6 +597,7 @@ impl Context<'_> {
             targets,
             abandoned,
             evidence,
+            frontiers,
         }
     }
 }

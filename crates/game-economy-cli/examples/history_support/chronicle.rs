@@ -669,10 +669,11 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
         });
     }
     if kind == "chosen_food_departures" {
-        let label = if row["departed"].as_bool()? {
-            "departures to look for food"
-        } else {
-            "blocked departures to look for food"
+        let label = match (row["departed"].as_bool()?, row["trip"]["frontier"].as_bool().unwrap_or(false)) {
+            (true, true) => "departures to explore for food",
+            (true, false) => "departures to look for food",
+            (false, true) => "blocked departures to explore for food",
+            (false, false) => "blocked departures to look for food",
         };
         return Some(Receipt {
             label,

@@ -1,4 +1,5 @@
 //! Personal food-seeking travel based on each person's remembered reports.
+mod scouting;
 use super::*;
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,6 +29,8 @@ pub struct CoreFoodTrip {
     pub target: Option<u64>,
     pub evidence: Option<game_economy_knowledge::Record>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub frontier: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     reinforce: bool,
 }
 
@@ -51,6 +54,12 @@ pub(super) struct ChosenFoodTrips {
 pub struct FoodTripReceipt {
     pub trip: CoreFoodTrip,
     pub departed: bool,
+}
+
+#[derive(Default)]
+pub(super) struct FoodSearchReview {
+    pub departures: Vec<travel::DepartureOutcome>,
+    pub scouting: Vec<FoodTripReceipt>,
 }
 
 impl Clone for CoreFoodSearch {
@@ -318,6 +327,7 @@ impl CoreHost {
                     destination: row.destination,
                     target,
                     evidence: evidence.map(|row| row.record.clone()),
+                    frontier: plan.frontiers.binary_search(&row.person).is_ok(),
                     reinforce: evidence.is_some_and(|row| row.reinforce),
                 })
             })
@@ -329,11 +339,18 @@ impl CoreHost {
         &mut self,
         occupied: &[u64],
     ) -> Result<Vec<travel::DepartureOutcome>, String> {
+        self.review_food_search(occupied).map(|review| review.departures)
+    }
+
+    pub(super) fn review_food_search(
+        &mut self,
+        occupied: &[u64],
+    ) -> Result<FoodSearchReview, String> {
         if occupied.par_windows(2).any(|rows| rows[0] >= rows[1]) {
             return Err("invalid occupied people".into());
         }
         let Some(owner) = &self.food_search else {
-            return Ok(Vec::new());
+            return Ok(FoodSearchReview::default());
         };
         let old_knowledge = self
             .knowledge
@@ -378,7 +395,30 @@ impl CoreHost {
                 .filter(|row| !self.declares_food_trip(row.person))
                 .collect();
         }
-        self.commit_food_search(plan, knowledge, &busy)
+        let planned: Vec<_> = if plan.frontiers.is_empty() {
+            Vec::new()
+        } else {
+            plan.departures.par_iter().filter_map(|row| {
+                if plan.frontiers.binary_search(&row.person).is_err() {
+                    return None;
+                }
+                Some(CoreFoodTrip {
+                    person: row.person,
+                    source: self.core.person(row.person)?.region?,
+                    destination: row.destination,
+                    target: Some(row.destination),
+                    evidence: None,
+                    frontier: true,
+                    reinforce: false,
+                })
+            }).collect()
+        };
+        let departures = self.commit_food_search(plan, knowledge, &busy)?;
+        let scouting = planned.into_par_iter().filter_map(|trip| {
+            let slot = departures.binary_search_by_key(&trip.person, |row| row.person).ok()?;
+            Some(FoodTripReceipt { trip, departed: departures[slot].departed })
+        }).collect();
+        Ok(FoodSearchReview { departures, scouting })
     }
 
     pub(super) fn seek_chosen_food(
@@ -421,6 +461,7 @@ impl CoreHost {
                     .filter_map(|trip| trip.target.map(|target| (trip.person, target)))
                     .collect(),
                 abandoned: Vec::new(),
+                frontiers: Vec::new(),
                 evidence: selected
                     .par_iter()
                     .filter_map(|trip| {
@@ -553,13 +594,7 @@ impl CoreHost {
         self.knowledge = Some(knowledge);
         self.core.travel = Some(next_travel);
         self.core.people = people;
-        if self.walking().is_some() {
-            let departed: Vec<_> = outcomes
-                .par_iter()
-                .filter_map(|outcome| outcome.departed.then_some(outcome.person))
-                .collect();
-            self.clear_local_positions(&departed);
-        }
+        self.finish_regional_departures(&outcomes);
         self.core.generation = generation;
         self.work_checked_revision = None;
         Ok(outcomes)
