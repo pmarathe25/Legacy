@@ -48,6 +48,7 @@ pub struct Person {
     pub immortal: Option<Immortal>,
     /// A personal preference, not an obligation.
     pub willing_to_work: bool,
+    /// Whether this person considers obtaining and eating meals.
     pub seek_meals: bool,
     #[serde(default)]
     pub controlled: bool,

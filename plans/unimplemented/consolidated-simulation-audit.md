@@ -14,6 +14,12 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- Reaching adulthood preserves the person's existing meal inclination.
+  An authored newborn can consider meals or decline the opportunity even
+  when care is available. Both inclinations survive adulthood and reloads
+  across uneven advances on one and six workers. A small batch of deaths
+  updates the affected people directly.
+
 - A character can choose to quote someone else's statement about supplying a
   store. The listener must interpret the name, statement, and report marker
   from their own vocabulary. A separately heard later statement can settle

@@ -421,32 +421,16 @@ pub fn advance_with_clock(
         newborns_seek_meals,
         None,
     )?;
-    let mut grown: Vec<_> = next
-        .families
-        .events
-        .par_iter()
-        .filter(|event| event.kind == "adulthood")
-        .filter_map(|event| {
-            let person = event.people[0];
-            let index = next
-                .families
-                .members
-                .binary_search_by_key(&person, |member| member.id)
-                .ok()?;
-            next.families.members[index]
-                .born
-                .is_some()
-                .then_some(person)
-        })
-        .collect();
-    if !grown.is_empty() || !next.deaths.is_empty() {
-        grown.par_sort_unstable();
+    if next.deaths.len() <= 32 {
+        for id in &next.deaths {
+            if let Ok(slot) = people.binary_search_by_key(id, |person| person.id) {
+                people[slot].health = 0;
+            }
+        }
+    } else {
         people.par_iter_mut().for_each(|person| {
             if next.deaths.contains(&person.id) {
                 person.health = 0;
-            }
-            if !person.controlled && grown.binary_search(&person.id).is_ok() {
-                person.seek_meals = true;
             }
         });
     }

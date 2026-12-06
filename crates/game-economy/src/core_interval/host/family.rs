@@ -82,7 +82,7 @@ impl CoreHost {
                 .find(|row| row.domain == domain)
         };
         (
-            self.dependent_care.is_some() || preference(personal_choice::MEAL).is_some(),
+            preference(personal_choice::MEAL).map_or(self.dependent_care.is_some(), |row| row.enabled),
             preference(personal_choice::WORK).map(|row| row.enabled),
         )
     }
