@@ -1015,12 +1015,14 @@ fn fixture() -> CoreSnapshot {
         },
         travel: Some(Travel {
             travel_unit_millis: None,
+            pace: None,
             routes: vec![Route {
                 source: 1,
                 destination: 2,
                 ticks: 1,
             }],
             journeys: vec![Journey {
+                paced_unit_millis: None,
                 person: 2,
                 source: 1,
                 destination: 2,
@@ -15628,6 +15630,7 @@ fn composed_core_progress_benchmark() {
     initial.travel.as_mut().unwrap().journeys = (1..=count)
         .filter(|id| id % 2 == 0)
         .map(|person| Journey {
+            paced_unit_millis: None,
             person,
             source: 1,
             destination: 2,

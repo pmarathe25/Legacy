@@ -1,4 +1,6 @@
 //! Individuals travel on directed, data-defined routes while retaining their custody.
+mod pace;
+pub use pace::Pace;
 use crate::Person;
 use game_lot_runtime::{Phase, Work};
 use game_lots::View;
@@ -18,6 +20,8 @@ pub struct Route {
 #[serde(deny_unknown_fields)]
 pub struct Journey {
     pub person: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paced_unit_millis: Option<std::num::NonZeroU64>,
     pub source: u64,
     pub destination: u64,
     pub remaining: u64,
@@ -40,6 +44,7 @@ fn is_false(value: &bool) -> bool {
 impl Journey {
     /// Time until arrival; the caller publishes arrival and other world effects.
     pub fn arrival_after(&self, quantum_millis: u64) -> Result<u128, &'static str> {
+        let quantum_millis = self.unit_millis(quantum_millis);
         if quantum_millis == 0
             || self.progress_millis >= quantum_millis
             || (self.remaining == 0) != self.pending_arrival
@@ -58,6 +63,7 @@ impl Journey {
         quantum_millis: u64,
     ) -> Result<u64, &'static str> {
         let remaining = self.arrival_after(quantum_millis)?;
+        let quantum_millis = self.unit_millis(quantum_millis);
         if self.paused {
             return Ok(0);
         }
@@ -67,6 +73,10 @@ impl Journey {
         self.progress_millis = (progress % u128::from(quantum_millis)) as u64;
         self.pending_arrival = self.remaining == 0;
         Ok(consumed)
+    }
+
+    fn unit_millis(&self, base: u64) -> u64 {
+        self.paced_unit_millis.map_or(base, std::num::NonZeroU64::get)
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -159,6 +169,8 @@ pub struct Travel {
     /// physical boundary duration until explicitly migrated.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub travel_unit_millis: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pace: Option<Pace>,
     pub routes: Vec<Route>,
     #[serde(default)]
     pub journeys: Vec<Journey>,
@@ -183,6 +195,7 @@ impl Default for Travel {
     fn default() -> Self {
         Self {
             travel_unit_millis: None,
+            pace: None,
             routes: Vec::new(),
             journeys: Vec::new(),
             closures: Vec::new(),
@@ -348,10 +361,17 @@ pub fn known_paths_at(
 }
 /// Coarse routes place people together when their recorded legs and progress match.
 pub struct Colocation {
-    journeys: HashMap<u64, (u64, u64, u64, u64)>,
+    journeys: HashMap<u64, Position>,
 }
+struct Position {
+    leg: (u64, u64, u64),
+    progress: u64,
+    period: u64,
+}
+
 impl Colocation {
     pub fn new(travel: Option<&Travel>) -> Self {
+        let period = travel.and_then(|owner| owner.travel_unit_millis).unwrap_or(1);
         Self {
             journeys: travel
                 .map_or(&[][..], |t| t.journeys.as_slice())
@@ -359,7 +379,11 @@ impl Colocation {
                 .map(|j| {
                     (
                         j.person,
-                        (j.source, j.destination, j.remaining, j.progress_millis),
+                        Position {
+                            leg: (j.source, j.destination, j.remaining),
+                            progress: j.progress_millis,
+                            period: j.unit_millis(period),
+                        },
                     )
                 })
                 .collect(),
@@ -370,8 +394,11 @@ impl Colocation {
         match (a.1, b.1) {
             (Some(x), Some(y)) if x == y => Some(x),
             (None, None) => {
-                let route = self.journeys.get(&a.0)?;
-                (self.journeys.get(&b.0) == Some(route)).then_some(route.0)
+                let a = self.journeys.get(&a.0)?;
+                let b = self.journeys.get(&b.0)?;
+                let same_progress = u128::from(a.progress) * u128::from(b.period)
+                    == u128::from(b.progress) * u128::from(a.period);
+                (a.leg == b.leg && same_progress).then_some(a.leg.0)
             }
             _ => None,
         }
@@ -381,6 +408,7 @@ impl Clone for Travel {
     fn clone(&self) -> Self {
         Self {
             travel_unit_millis: self.travel_unit_millis,
+            pace: self.pace,
             routes: self.routes.par_iter().cloned().collect(),
             journeys: self.journeys.par_iter().cloned().collect(),
             closures: self.closures.par_iter().cloned().collect(),
@@ -414,6 +442,9 @@ pub fn validate_world(
     if period == 0 {
         return Err("invalid travel unit duration".into());
     }
+    if travel.pace.is_some() && travel.travel_unit_millis.is_none() {
+        return Err("personal travel pace requires an explicit distance unit duration".into());
+    }
     if travel
         .journeys
         .par_iter()
@@ -441,9 +472,21 @@ impl Travel {
         elapsed_millis: u64,
         quantum_millis: u64,
     ) -> Result<(), &'static str> {
+        if people.par_windows(2).any(|pair| pair[0].id >= pair[1].id) {
+            return Err("invalid journey progress batch");
+        }
+        self.progress_elapsed_ordered(people, elapsed_millis, quantum_millis)
+    }
+
+    /// Progress against the already ordered person table of a validated world.
+    pub fn progress_elapsed_ordered(
+        &mut self,
+        people: &[Person],
+        elapsed_millis: u64,
+        quantum_millis: u64,
+    ) -> Result<(), &'static str> {
         let quantum_millis = self.unit_millis(quantum_millis);
         if quantum_millis == 0
-            || people.par_windows(2).any(|pair| pair[0].id >= pair[1].id)
             || self
                 .journeys
                 .par_windows(2)
@@ -469,6 +512,23 @@ impl Travel {
             }
         });
         Ok(())
+    }
+
+    /// Publish paced durations for accepted departures, ordered by traveler.
+    pub fn apply_departure_pace(&mut self, durations: &[(u64, std::num::NonZeroU64)]) {
+        if durations.len() <= 64 {
+            for &(person, duration) in durations {
+                if let Ok(index) = self.journeys.binary_search_by_key(&person, |row| row.person) {
+                    self.journeys[index].paced_unit_millis = Some(duration);
+                }
+            }
+        } else {
+            self.journeys.par_iter_mut().for_each(|journey| {
+                if let Ok(index) = durations.binary_search_by_key(&journey.person, |row| row.0) {
+                    journey.paced_unit_millis = Some(durations[index].1);
+                }
+            });
+        }
     }
 
     /// Build the current physical admission index without updating anyone's beliefs.
@@ -648,6 +708,7 @@ impl Travel {
                     .ok_or("unknown route")?;
                 Ok(Journey {
                     person: person.id,
+                    paced_unit_millis: None,
                     source,
                     destination: route.destination,
                     remaining: route.ticks,
@@ -984,6 +1045,7 @@ impl Travel {
         }
         Self {
             travel_unit_millis: self.travel_unit_millis,
+            pace: self.pace,
             routes: self.routes.clone(),
             journeys,
             closures: self.closures.par_iter().cloned().collect(),
@@ -1027,9 +1089,27 @@ impl Travel {
 mod elapsed_tests {
     use super::*;
 
+    #[test]
+    fn travelers_are_colocated_only_at_the_same_fraction_of_a_leg() {
+        let mut first = journey(1);
+        let mut second = journey(2);
+        second.paced_unit_millis = std::num::NonZeroU64::new(200);
+        first.advance_elapsed(50, 100).unwrap();
+        second.advance_elapsed(100, 100).unwrap();
+        let mut travel = Travel {
+            travel_unit_millis: Some(100),
+            journeys: vec![first, second],
+            ..Travel::default()
+        };
+        assert_eq!(Colocation::new(Some(&travel)).region((1, None), (2, None)), Some(1));
+        travel.journeys[1].advance_elapsed(25, 100).unwrap();
+        assert_eq!(Colocation::new(Some(&travel)).region((1, None), (2, None)), None);
+    }
+
     fn journey(person: u64) -> Journey {
         Journey {
             person,
+            paced_unit_millis: None,
             source: 1,
             destination: 2,
             remaining: 2,
@@ -1049,6 +1129,7 @@ mod elapsed_tests {
                 .install(|| {
                     let mut travel = Travel {
                         travel_unit_millis: Some(1000),
+                        pace: None,
                         journeys: vec![journey(1)],
                         ..Travel::default()
                     };
@@ -1100,6 +1181,7 @@ mod elapsed_tests {
         rows[1].advance_elapsed(2000, 1000).unwrap();
         let mut travel = Travel {
             travel_unit_millis: None,
+            pace: None,
             journeys: rows,
             ..Travel::default()
         };
@@ -1122,6 +1204,7 @@ mod elapsed_tests {
         first.advance_elapsed(333, 1000).unwrap();
         let travel = Travel {
             travel_unit_millis: None,
+            pace: None,
             journeys: vec![first.clone(), second.clone()],
             ..Travel::default()
         };
@@ -1134,6 +1217,7 @@ mod elapsed_tests {
         assert_eq!(first.arrival_after(1000).unwrap(), 1000);
         let travel = Travel {
             travel_unit_millis: None,
+            pace: None,
             journeys: vec![first.clone(), second],
             ..Travel::default()
         };
@@ -1176,6 +1260,7 @@ mod elapsed_tests {
         row.advance_elapsed(250, 1000).unwrap();
         let travel = Travel {
             travel_unit_millis: None,
+            pace: None,
             journeys: vec![row],
             ..Travel::default()
         };
@@ -1215,6 +1300,7 @@ mod elapsed_tests {
         let row: Journey = serde_json::from_str(&saved).unwrap();
         let travel = Travel {
             travel_unit_millis: None,
+            pace: None,
             routes: vec![Route {
                 source: 1,
                 destination: 2,
@@ -1250,6 +1336,7 @@ mod elapsed_tests {
         row.advance_elapsed(500, 1000).unwrap();
         let travel = Travel {
             travel_unit_millis: None,
+            pace: None,
             journeys: vec![row.clone()],
             ..Travel::default()
         };
@@ -1294,6 +1381,7 @@ mod elapsed_tests {
         first.remaining = 1;
         let initial = Travel {
             travel_unit_millis: None,
+            pace: None,
             journeys: vec![first, journey(2), journey(3)],
             ..Travel::default()
         };
@@ -1336,6 +1424,7 @@ mod elapsed_tests {
                         .collect();
                     let mut travel = Travel {
                         travel_unit_millis: None,
+                        pace: None,
                         journeys: (1..=4096).map(journey).collect(),
                         ..Travel::default()
                     };

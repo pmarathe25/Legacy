@@ -24,6 +24,7 @@ fn batched_route_reports_keep_newest_evidence_and_a_bounded_personal_history() {
             .install(|| {
                 let mut travel = Travel {
                     travel_unit_millis: None,
+                    pace: None,
                     observation_limit: 2,
                     ..Travel::default()
                 };
@@ -58,6 +59,7 @@ fn independent_replacements_keep_newer_evidence_and_deterministic_ties() {
             .install(|| {
                 let mut travel = Travel {
                     travel_unit_millis: None,
+                    pace: None,
                     observations: vec![
                         report(1, 1, 2, false),
                         report(2, 1, 1, false),

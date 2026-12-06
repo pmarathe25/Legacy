@@ -24,6 +24,14 @@ Journeys retain exact fractional progress and can report an arrival deadline. `t
 
 `Travel::progress_elapsed` validates a sorted batch before progressing independent journeys in parallel. It leaves incapacitated travelers in place and does not publish arrivals; `publish_arrivals` publishes completed living travelers without settling deaths, and `settle_elapsed` publishes boundary arrivals and deaths without adding another interval of travel. The caller coordinates world time and draft invalidation.
 
+Optional `[travel_pace]` settings use actual carried load and current injury
+to increase travel time. `full_load_additional_per_thousand` and
+`full_injury_additional_per_thousand` define the size of those effects.
+A leg saves the resulting duration per distance unit at departure and
+uses it through pauses, saves, and reloads. Travelers on the same road
+can arrive at different times. They share a position when their remaining
+distance and fractional progress match.
+
 The existing `traveling_social_benchmark` accepts `LEGACY_INTERVAL_PROGRESS=1` to time only the travel and hunger counter batches. For 100,000 people, one run took 5.24 ms with one worker and 1.28 ms with six, with matching state fingerprints. This excludes settlement and all other world systems.
 
 The report owner can merge batches of already validated received reports, resolving each person's bounded history in parallel while retaining observation time and immediate source. The ignored `route_report_batch_benchmark` accepts `LEGACY_PEOPLE`, `LEGACY_WORKERS`, and `LEGACY_HOT=1` for a single recipient.

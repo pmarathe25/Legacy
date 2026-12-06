@@ -2193,16 +2193,43 @@ impl CoreHost {
             requests,
             blocked.as_deref().unwrap_or(occupied),
         )?;
-        if self.walking().is_some() {
+        if self.walking().is_some() || self.core.travel.as_ref().is_some_and(|owner| owner.pace.is_some()) {
             let departed: Vec<_> = outcomes
                 .par_iter()
                 .filter_map(|outcome| outcome.departed.then_some(outcome.person))
                 .collect();
-            self.clear_local_positions(&departed);
+            self.apply_regional_departure_pace(&departed);
+            if self.walking().is_some() {
+                self.clear_local_positions(&departed);
+            }
         }
         self.work_checked_revision = None;
         Ok(outcomes)
     }
+
+    fn apply_regional_departure_pace(&mut self, departed: &[u64]) {
+        let Some(owner) = &mut self.core.travel else {
+            return;
+        };
+        let Some(pace) = owner.pace else {
+            return;
+        };
+        let unit = owner.travel_unit_millis.and_then(std::num::NonZeroU64::new)
+            .expect("validated unit for personal travel pace");
+        let people = &self.core.people;
+        let physical = &self.core.physical;
+        let maximum_health = self.core.rules.max_health;
+        let durations: Vec<_> = departed.par_iter().map(|&person| {
+            let index = people.binary_search_by_key(&person, |row| row.id)
+                .expect("accepted traveler is present");
+            let health = people[index].health;
+            let load = physical.custody(game_lots::Place::Person(person))
+                .map_or((0, 0), |holder| (holder.used, holder.capacity));
+            (person, pace.duration(unit, load, (health, maximum_health)))
+        }).collect();
+        owner.apply_departure_pace(&durations);
+    }
+
     /// Let each eligible person pursue their own configured destination.
     pub fn depart_autonomously(
         &mut self,

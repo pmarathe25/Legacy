@@ -1319,7 +1319,7 @@ impl CoreInterval {
         let mut travel = self.travel.clone();
         if let Some(travel) = &mut travel {
             travel
-                .progress_elapsed(&self.people, consumed, quantum)
+                .progress_elapsed_ordered(&self.people, consumed, quantum)
                 .map_err(str::to_owned)?;
         }
         let dead: Vec<_> = vitals.as_ref().map_or_else(Vec::new, |vitals| {

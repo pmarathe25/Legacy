@@ -59,6 +59,8 @@ struct Scenario {
     /// Elapsed duration of one route-distance unit.
     #[serde(default)]
     travel_unit_millis: Option<u64>,
+    #[serde(default)]
+    travel_pace: Option<game_economy::RegionalTravelPace>,
     /// Duration represented by the authored fatigue rates.
     #[serde(default)]
     fatigue_rate_period_millis: Option<u64>,
@@ -3457,6 +3459,9 @@ fn build_scenario(
         custody.footprints = footprints;
     }
     game_lots::Store::date_authored_custody(&mut custody)?;
+    if scenario.travel_pace.is_some() && scenario.routes.is_empty() {
+        return Err("personal travel pace requires regional routes".into());
+    }
     Ok(State {
         seed: scenario.seed,
         physical: Snapshot {
@@ -3506,6 +3511,7 @@ fn build_scenario(
         pending_food: vec![],
         travel: (!scenario.routes.is_empty()).then_some(Travel {
             travel_unit_millis: scenario.travel_unit_millis,
+            pace: scenario.travel_pace,
             closures: scenario.route_closures,
             observations: scenario.route_observations,
             observation_limit: 8,

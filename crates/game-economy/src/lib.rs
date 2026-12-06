@@ -55,6 +55,7 @@ pub use game_economy_local_transport::{
     Endpoint as LocalEndpoint, Event as LocalTransportEvent, LocalTransport,
     Policy as LocalTransportPolicy, Store as LocalStore, StoreStructure,
 };
+pub use game_economy_person::travel::Pace as RegionalTravelPace;
 pub use game_economy_person::travel::{
     Closure as RouteClosure, Colocation, Departure, Journey, Route, RouteObservation, RouteSharing,
     Travel,
