@@ -2392,6 +2392,7 @@ clothing_millicelsius_per_unit = 36
 wet_cooling_millicelsius = 150
 drying_per_sample = 120
 hardiness = { locus = 34, maximum_additional_tolerance_millicelsius = 200 }
+strain = { comfortable_offset_millicelsius = 180, millicelsius_per_fatigue_unit = 75 }
 climates = [
     { region = 1, ambient_celsius = 19 },
     { region = 2, ambient_celsius = 25, shelter_buffer_celsius = 4 },
