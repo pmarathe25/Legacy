@@ -66,7 +66,7 @@ fn command(host: &mut CoreHost, person: u64, words: &[&str]) -> Result<bool, Str
     match words {
         [] => {}
         ["help"] => println!(
-            "look | wait MILLISECONDS | move REGION | pause-travel | resume-travel | walk stock|store ID | stores | fuel-hearth STORE | stock-weight STORE GOOD SPEAKER WEIGHT|default | deposit STORE GOOD QUANTITY | take-from-store STORE GOOD QUANTITY | pause-walk | resume-walk | trip REGION VISIT_MILLISECONDS [food] | trip go|survey|back|cancel | trip leave-in MILLISECONDS | trip meet GROUP MINIMUM WAIT_MILLISECONDS | trip meet off | fight PERSON | join-fight BENEFICIARY OPPONENT | tactic wait|defend|retreat | tactic attack PERSON | tactic attack-site SITE | tactic move X Y | confine PERSON SITE | guard SITE | release PERSON | escape | build BLUEPRINT | project propose BLUEPRINT | project add SITE QUANTITY | project work SITE | project stop | project inspect SITE | project abandon SITE | demolish SITE | salvage SITE GOOD QUANTITY | hunt ANIMAL | gather NODE | cultivate FIELD [CARRIED_SEED_BATCH] | amend FIELD | water FIELD QUANTITY | pastime ACTIVITY | pastime stop | report-food on|off | misreport-food DELTA [PERSON] | survey-food exact|STEP [GOOD...] | food-reports | listen-for ACTIVITY VALUE | present ACTIVITY on|off | performances | attend PERFORMER MINIMUM_MILLISECONDS | attend leave | repertoire | memories [PERSON] | reflect-memory PERSON | reflect-memory activity ACTIVITY | findings | assemble APPARATUS ITEM:COMPONENT:PARENT:SHARE[:DRIVE:DRIVEN] ... | disassemble APPARATUS | mount APPARATUS STORE | unmount APPARATUS STORE | experiment APPARATUS OUTPUT FORCE DISTANCE LOAD | prepare-trial APPARATUS OUTPUT FORCE DISTANCE LOAD | cancel-trial | operations | operate OPERATION | promise PERSON GOOD QUANTITY DUE_IN_MILLISECONDS | respond PROMISE accept|decline|withdraw | deliver PROMISE QUANTITY | inquire INVESTIGATOR WITNESS SUBJECT MILLISECONDS | restitution [ask MILLISECONDS|pay SPEAKER] | eat GOOD | treat GOOD | wear GOOD | unwear | repair ITEM | work RECIPE UNITS | pause-work JOB | resume-work JOB | stop JOB | stop-assist | rest on|off | word place|person|object|stance REFERENT SOUNDS | word stocking STORE GOOD support|oppose SOUNDS | form SOUNDS MARKS | writing-surfaces | writing-surface GOOD|default | inscribe SOUNDS | compose SOUNDS SOUNDS ... | read-work PAGE | read PAGE | recall PAGE | save PATH | load PATH | catalog-additions CONTENT_ROOT | quit (SOUNDS and MARKS are comma-separated numbers)"
+            "look | wait MILLISECONDS | move REGION | pause-travel | resume-travel | walk stock|store ID | stores | fuel-hearth STORE | stock-weight STORE GOOD SPEAKER WEIGHT|default | deposit STORE GOOD QUANTITY | take-from-store STORE GOOD QUANTITY | pause-walk | resume-walk | trip REGION VISIT_MILLISECONDS [food] | trip go|survey|back|cancel | trip leave-in MILLISECONDS | trip meet GROUP MINIMUM WAIT_MILLISECONDS | trip meet off | fight PERSON | join-fight BENEFICIARY OPPONENT | tactic wait|defend|retreat | tactic attack PERSON | tactic attack-site SITE | tactic move X Y | confine PERSON SITE | guard SITE | release PERSON | escape | build BLUEPRINT | project propose BLUEPRINT | project add SITE QUANTITY | project work SITE | project stop | project inspect SITE | project abandon SITE | demolish SITE | salvage SITE GOOD QUANTITY | hunt ANIMAL | gather NODE | cultivate FIELD [CARRIED_SEED_BATCH] | amend FIELD | water FIELD QUANTITY | pastime ACTIVITY | pastime stop | report-food on|off | misreport-food DELTA [PERSON] | survey-food exact|STEP [GOOD...] | food-reports | listen-for ACTIVITY VALUE | present ACTIVITY on|off | performances | attend PERFORMER MINIMUM_MILLISECONDS | attend leave | repertoire | memories [PERSON] | reflect-memory PERSON | reflect-memory activity ACTIVITY | findings | assemble APPARATUS ITEM:COMPONENT:PARENT:SHARE[:DRIVE:DRIVEN] ... | disassemble APPARATUS | mount APPARATUS STORE | unmount APPARATUS STORE | experiment APPARATUS OUTPUT FORCE DISTANCE LOAD | prepare-trial APPARATUS OUTPUT FORCE DISTANCE LOAD | cancel-trial | operations | operate OPERATION | promise PERSON GOOD QUANTITY DUE_IN_MILLISECONDS | respond PROMISE accept|decline|withdraw | loan | loan offer PERSON PRINCIPAL_GOOD QUANTITY REPAYMENT_GOOD QUANTITY REPAY_AFTER_MS OFFER_DURATION_MS | loan reply OFFER accept|decline|withdraw | deliver PROMISE QUANTITY | inquire INVESTIGATOR WITNESS SUBJECT MILLISECONDS | restitution [ask MILLISECONDS|pay SPEAKER] | eat GOOD | treat GOOD | wear GOOD | unwear | repair ITEM | work RECIPE UNITS | pause-work JOB | resume-work JOB | stop JOB | stop-assist | rest on|off | word place|person|object|stance REFERENT SOUNDS | word stocking STORE GOOD support|oppose SOUNDS | form SOUNDS MARKS | writing-surfaces | writing-surface GOOD|default | inscribe SOUNDS | compose SOUNDS SOUNDS ... | read-work PAGE | read PAGE | recall PAGE | save PATH | load PATH | catalog-additions CONTENT_ROOT | quit (SOUNDS and MARKS are comma-separated numbers)"
         ),
         ["quit"] | ["exit"] => return Ok(false),
         ["operations"] => {
@@ -626,6 +626,39 @@ fn command(host: &mut CoreHost, person: u64, words: &[&str]) -> Result<bool, Str
             };
             Player::new(host, person)?.respond_to_promise(number(pledge)?, reply)?;
             println!("promise response recorded");
+        }
+        ["loan"] => {
+            for offer in Player::new(host, person)?.loan_offers()? {
+                let terms = offer.terms;
+                println!("loan={} lender={} borrower={} principal={}x{} repay={}x{} after {} ms",
+                    offer.id, terms.lender, terms.borrower, terms.principal_quantity, terms.principal_good,
+                    terms.repayment_quantity, terms.repayment_good, terms.repay_after_millis);
+            }
+        }
+        ["loan", "offer", borrower, principal, amount, repayment, repay_amount, after, duration] => {
+            let terms = game_economy::core_interval::LoanTerms {
+                lender: person,
+                borrower: number(borrower)?,
+                principal_good: number(principal)?,
+                principal_quantity: number(amount)?,
+                repayment_good: number(repayment)?,
+                repayment_quantity: number(repay_amount)?,
+                repay_after_millis: number(after)?,
+                offer_duration_millis: number(duration)?,
+            };
+            let event = Player::new(host, person)?.offer_loan(terms)?;
+            println!("loan={} offered", event.offer.id);
+        }
+        ["loan", "reply", offer, choice] => {
+            use game_economy::core_interval::LoanReply;
+            let reply = match *choice {
+                "accept" => LoanReply::Accept,
+                "decline" => LoanReply::Decline,
+                "withdraw" => LoanReply::Withdraw,
+                _ => return Err("expected accept, decline, or withdraw".into()),
+            };
+            let event = Player::new(host, person)?.reply_to_loan(number(offer)?, reply)?;
+            println!("loan={} outcome={:?}", event.offer.id, event.outcome);
         }
         ["deliver", pledge, quantity] => {
             let accepted =

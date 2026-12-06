@@ -1,4 +1,5 @@
 //! Agreements for future delivery; custody changes are owned by the host.
+pub mod lending;
 pub mod runtime;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -21,6 +22,8 @@ pub struct Agreements {
     /// People who can consider multiple deliveries from their own custody in one tick.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bulk_debtors: Vec<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lending: Option<lending::Lending>,
     #[serde(default)]
     pub contracts: Vec<Contract>,
     #[serde(default)]
@@ -35,6 +38,7 @@ impl Clone for Agreements {
             offering: self.offering.par_iter().cloned().collect(),
             work_offering: self.work_offering.par_iter().cloned().collect(),
             bulk_debtors: self.bulk_debtors.par_iter().copied().collect(),
+            lending: self.lending.clone(),
             contracts: self.contracts.par_iter().cloned().collect(),
             events: self.events.par_iter().cloned().collect(),
         }
@@ -349,6 +353,9 @@ impl Agreements {
         self.offering.clear();
         self.work_offering.clear();
         self.bulk_debtors.clear();
+        if let Some(lending) = self.lending.as_mut() {
+            *lending = lending::Lending::default();
+        }
         self.contracts.clear();
         self.events.clear();
     }

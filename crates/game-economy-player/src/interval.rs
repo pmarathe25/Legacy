@@ -4,7 +4,8 @@ use game_economy::core_interval::{
     CoreWorkInscription, CoreWorkObservation, EpisodeCue, MechanicalApparatus, MechanicalComparison,
     MechanicalDisassemblyOutcome, MechanicalExperiment, MechanicalObservation,
     MechanicalPreparation, MechanicalPreparationEvent, NearbyStore,
-    PastimePractice, RecalledEpisode, RestitutionEvent, RestitutionRecommendation, WoundTreatment,
+    LoanEvent, LoanOffer, LoanReply, LoanTerms, PastimePractice, RecalledEpisode, RestitutionEvent,
+    RestitutionRecommendation, WoundTreatment,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -143,6 +144,18 @@ impl<'a> Player<'a> {
     ) -> Result<(), String> {
         self.host
             .respond_to_controlled_promise(self.person, contract, reply)
+    }
+
+    pub fn loan_offers(&self) -> Result<Vec<LoanOffer>, String> {
+        self.host.controlled_loan_offers(self.person)
+    }
+
+    pub fn offer_loan(&mut self, terms: LoanTerms) -> Result<LoanEvent, String> {
+        self.host.offer_controlled_loan(self.person, terms)
+    }
+
+    pub fn reply_to_loan(&mut self, offer: u64, reply: LoanReply) -> Result<LoanEvent, String> {
+        self.host.reply_to_controlled_loan(self.person, offer, reply)
     }
 
     pub fn deliver_promise(&mut self, contract: u64, quantity: u64) -> Result<bool, String> {

@@ -143,6 +143,8 @@ struct Scenario {
     #[serde(default)]
     promise_offering: Vec<PromiseOfferConfig>,
     #[serde(default)]
+    loan_offering: Vec<LoanOfferConfig>,
+    #[serde(default)]
     work_promise_offering: Vec<WorkPromiseOfferConfig>,
     #[serde(default)]
     work_requests: Option<game_autowork::requests::Requests>,
@@ -701,6 +703,27 @@ struct SharedDiscoveryConfig {
     #[serde(default)]
     trust_weight: i64,
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LoanOfferConfig {
+    lender: u64,
+    borrower: u64,
+    principal: String,
+    principal_quantity: std::num::NonZeroU64,
+    repayment: String,
+    repayment_quantity: std::num::NonZeroU64,
+    repay_after_millis: std::num::NonZeroU64,
+    offer_duration_millis: std::num::NonZeroU64,
+    #[serde(default)]
+    willing: bool,
+    #[serde(default)]
+    allow_unbacked_offer: bool,
+    #[serde(default)]
+    min_trust: Option<i32>,
+    #[serde(default)]
+    reserve: u64,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PromiseOfferConfig {
@@ -2673,6 +2696,34 @@ fn build_scenario(
         })
         .transpose()?;
     let mut agreements = scenario.agreements;
+    if !scenario.loan_offering.is_empty() {
+        use game_economy::core_interval::{LendingChoice, LoanTerms};
+
+        let lending = agreements.as_mut().and_then(|owner| owner.lending.as_mut())
+            .ok_or("loan offering requires personal lending")?;
+        let choices = scenario.loan_offering.into_iter().map(|row| {
+            let named_good = |name: &str| goods.get(name).copied()
+                .ok_or_else(|| format!("unknown loan good {name}"));
+            Ok(LendingChoice {
+                terms: LoanTerms {
+                    lender: row.lender,
+                    borrower: row.borrower,
+                    principal_good: named_good(&row.principal)?,
+                    principal_quantity: row.principal_quantity,
+                    repayment_good: named_good(&row.repayment)?,
+                    repayment_quantity: row.repayment_quantity,
+                    repay_after_millis: row.repay_after_millis,
+                    offer_duration_millis: row.offer_duration_millis,
+                },
+                willing: row.willing,
+                min_trust: row.min_trust,
+                reserve: row.reserve,
+                allow_unbacked_offer: row.allow_unbacked_offer,
+            })
+        }).collect::<Result<Vec<_>, String>>()?;
+        lending.lending_choices.extend(choices);
+        lending.lending_choices.sort_unstable_by_key(|row| row.terms.lender);
+    }
     if !scenario.promise_offering.is_empty() {
         let owner = agreements
             .as_mut()

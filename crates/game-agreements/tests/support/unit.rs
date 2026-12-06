@@ -1,6 +1,7 @@
 use super::*;
 fn state() -> Agreements {
     Agreements {
+        lending: None,
         time_unit_millis: None,
         offering: vec![],
         work_offering: vec![],

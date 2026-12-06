@@ -117,6 +117,18 @@ must recur in consecutive complete years. It gives each observed membership
 its first and last years and reports whether that group still appears in the
 latest complete year.
 
+## Personal loans
+
+Elapsed scenarios can add `[agreements.lending]` and individual
+`[[loan_offering]]` entries. Authors name the principal and repayment goods
+and specify elapsed offer and repayment durations. Each borrower may consider
+an offer based on hunger, trust, fear, felt obligation, and repayment size.
+
+The interval player's `loan` command lists offers that the player made or
+received. Use `loan offer` to propose terms and `loan reply` to accept, decline,
+or withdraw. An accepted transfer reports the promise ID for the existing
+`deliver` command. The borrower chooses whether to deliver the repayment.
+
 ## Content and implementation
 
 Scenario TOML files live in `content/scenarios`. Object and recipe content

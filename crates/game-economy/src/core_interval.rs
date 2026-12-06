@@ -74,6 +74,7 @@ pub use host::{CoreCampaignView, CorePastLifeView};
 pub use host::{CoreCareInterruption, CoreCareVisit, CoreExpeditionOffer};
 pub use host::{MechanicalPreparation, MechanicalPreparationEvent, MechanicalPreparationOutcome};
 pub use host::{RestitutionEvent, RestitutionOutcome};
+pub use game_agreements::lending::{Event as LoanEvent, LendingChoice, LoanOffer, LoanTerms, Reply as LoanReply};
 pub use game_economy_taking::restitution::Recommendation as RestitutionRecommendation;
 pub use host::{CoreFaunaTransitions, CoreTacticalResult, EncounterClock};
 pub use host::FarmReview;

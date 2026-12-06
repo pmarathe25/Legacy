@@ -54,6 +54,9 @@ pub enum DecisionPhase {
     Acceptance {
         meal_people: Vec<u64>,
     },
+    Loans {
+        meal_people: Vec<u64>,
+    },
     Asking {
         meal_people: Vec<u64>,
     },
@@ -682,6 +685,7 @@ impl CoreSchedule {
         | DecisionPhase::Delivery { meal_people }
         | DecisionPhase::Offers { meal_people }
         | DecisionPhase::Acceptance { meal_people }
+        | DecisionPhase::Loans { meal_people }
         | DecisionPhase::Asking { meal_people }
         | DecisionPhase::Requests { meal_people }
         | DecisionPhase::Work { meal_people }
@@ -825,6 +829,7 @@ pub enum CoreRunEvent {
     },
     Offers(Vec<u64>),
     Acceptances(Vec<u64>),
+    Loans(Vec<game_agreements::lending::Event>),
     PromiseDeclines {
         at_millis: u128,
         events: Vec<game_agreements::Event>,
@@ -2166,6 +2171,23 @@ impl CoreHost {
                                 at_millis: self.core.simulated_millis(),
                                 events: result.declined,
                             });
+                        }
+                        self.schedule.as_mut().expect("active schedule").phase =
+                            DecisionPhase::Loans { meal_people };
+                    }
+                    DecisionPhase::Loans { mut meal_people } => {
+                        if self.agreements.as_ref().is_some_and(|owner| owner.lending.is_some()) {
+                            let mut busy = blocked.to_vec();
+                            busy.extend(meal_people.iter().copied());
+                            busy.par_sort_unstable();
+                            busy.dedup();
+                            let events = attempt!('run, self.review_personal_loans(&busy));
+                            if !events.is_empty() {
+                                meal_people.extend(events.iter().map(|row| row.actor));
+                                meal_people.par_sort_unstable();
+                                meal_people.dedup();
+                                run.events.push(CoreRunEvent::Loans(events));
+                            }
                         }
                         self.schedule.as_mut().expect("active schedule").phase = if self
                             .autowork

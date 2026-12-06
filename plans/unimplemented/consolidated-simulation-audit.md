@@ -14,6 +14,17 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- A person can offer a real loan in exchange for a future promise. The
+  borrower acts on the heard offer and their own situation. Custody arbitration
+  has to transfer the full principal before the promise opens. People can
+  withdraw, decline, misstate what they can lend, repay, or let the promise
+  default. A blocked transfer leaves both balances unchanged. The focused
+  replay matches outcomes across saved advances and worker counts. In an
+  8,192-offer fixture, one-to-six-worker time went from 125 to 42 ms for
+  independent borrowers and 84 to 27 ms for a single borrower sorting offers.
+  One new deadline was indexed in 0.0044 ms against 150,000 retained contracts,
+  compared with 2.71 ms to rebuild the index on one worker.
+
 - The historian traces recurring cooperation from delivered construction
   materials, completed stages, and departures after invitations, alongside
   crew work, deliveries, and gifts. It excludes empty transfers and people

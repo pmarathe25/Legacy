@@ -55,6 +55,36 @@ impl Runtime {
         }
     }
 
+    /// Index an append of newly agreed deliveries without revisiting settled history.
+    pub fn publish_new_contracts(&mut self, state: &Agreements, first: usize) {
+        if first == state.contracts.len() {
+            return;
+        }
+        let mut new: Vec<_> = state.contracts[first..]
+            .par_iter()
+            .enumerate()
+            .map(|(offset, row)| (row.due, first + offset))
+            .collect();
+        new.par_sort_unstable();
+        for &(due, slot) in &new {
+            let row = &state.contracts[slot];
+            let latest = self
+                .last_due_by_party
+                .entry((row.debtor, row.creditor, row.good))
+                .or_insert(due);
+            *latest = (*latest).max(due);
+        }
+        if self.pending.last().is_none_or(|&last| last <= new[0]) {
+            self.pending.append(&mut new);
+        } else if new.len() == 1 {
+            let offset = self.pending[self.cursor..].partition_point(|entry| *entry <= new[0]);
+            self.pending.insert(self.cursor + offset, new[0]);
+        } else {
+            self.pending.append(&mut new);
+            self.pending[self.cursor..].par_sort_unstable();
+        }
+    }
+
     pub fn has_open_contracts(&self) -> bool {
         self.cursor < self.pending.len()
     }

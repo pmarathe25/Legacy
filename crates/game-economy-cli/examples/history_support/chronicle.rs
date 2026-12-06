@@ -402,6 +402,7 @@ impl Chronicle {
                 | "agreement_expiry"
                 | "promise_transfers"
                 | "promise_declines"
+                | "personal_loans"
         ) {
             return;
         }
@@ -761,6 +762,25 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
             label: "delivered promises",
             actor: Some(row["debtor"].as_u64()?),
             other: Some(row["creditor"].as_u64()?),
+        });
+    }
+    if kind == "personal_loans" {
+        let outcome = &row["outcome"];
+        let (label, counterparty) = if outcome["funded"]["promise"].as_u64().is_some() {
+            ("personal loans funded", "lender")
+        } else {
+            match outcome.as_str()? {
+                "offered" => ("personal loans offered", "borrower"),
+                "unavailable" => ("personal loans with unavailable principal", "lender"),
+                "declined" => ("personal loans declined", "lender"),
+                "withdrawn" => ("personal loans withdrawn", "borrower"),
+                _ => return None,
+            }
+        };
+        return Some(Receipt {
+            label,
+            actor: row["actor"].as_u64(),
+            other: row["offer"]["terms"][counterparty].as_u64(),
         });
     }
     if kind == "promise_declines" {

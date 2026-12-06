@@ -2631,6 +2631,21 @@ next_id = 1
 time_unit_millis = 3600000
 policies = [{ person = 16, accept = true, honor = true, minimum_trust = -1 }]
 
+[agreements.lending]
+borrowing_choices = [{ person = 46, willing = true, max_repayment = 2 }]
+
+[[loan_offering]]
+lender = 48
+borrower = 46
+principal = "barley"
+principal_quantity = 4
+repayment = "bread"
+repayment_quantity = 2
+repay_after_millis = 86400000
+offer_duration_millis = 43200000
+willing = true
+reserve = 4
+
 [[promise_offering]]
 person = 15
 recipient = 16
