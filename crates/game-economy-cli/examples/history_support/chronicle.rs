@@ -96,6 +96,7 @@ pub(super) struct Chronicle {
     repeated_ties: BTreeMap<(u64, u64), (u64, u64, u64)>,
     supply_episodes: BTreeMap<SupplyGroup, Vec<SupplyEpisode>>,
     expedition_participation: BTreeMap<u64, ExpeditionParticipation>,
+    invited_departures: BTreeMap<u64, (u64, u64)>,
     mechanical_findings: std::collections::VecDeque<Value>,
     technologies: technologies::Technologies,
     infrastructure: infrastructure::Infrastructure,
@@ -113,6 +114,7 @@ impl Chronicle {
         self.lexicon.observe(state, year);
         self.inherited_traits.observe(state, year);
         if opening {
+            self.infrastructure.seed_projects(state);
             self.recipes = state
                 .pointer("/core/physical/recipes")
                 .and_then(Value::as_array)
@@ -431,6 +433,9 @@ impl Chronicle {
                 self.record_expedition_participation(row, year);
             }
             if kind == "construction_projects" && focus.is_none() {
+                if let Some((proposer, collaborator)) = self.infrastructure.project_contribution(row) {
+                    self.coordination.observe(proposer, collaborator, year, super::coordination::Evidence::Project);
+                }
                 self.infrastructure.observe(kind, row, year);
             }
             if kind == "recipe_learning"
@@ -461,7 +466,16 @@ impl Chronicle {
     }
 
     fn record_expedition_participation(&mut self, row: &Value, year: u64) {
-        let invitation = &row["kind"]["invitation"];
+        let kind = &row["kind"];
+        if let (Some(action), Some(itinerary)) = (kind.as_str(), row["itinerary"].as_u64())
+            && matches!(action, "outbound_leg" | "died" | "abandoned")
+            && let Some((inviter, recipient)) = self.invited_departures.remove(&itinerary)
+            && action == "outbound_leg"
+            && row["person"].as_u64() == Some(recipient)
+        {
+            self.coordination.observe(inviter, recipient, year, super::coordination::Evidence::Expedition);
+        }
+        let invitation = &kind["invitation"];
         let (Some(inviter), Some(recipient), Some(response)) = (
             row["person"].as_u64(),
             invitation["recipient"].as_u64(),
@@ -471,6 +485,9 @@ impl Chronicle {
         };
         if !matches!(response, "joined" | "joined_under_pressure") {
             return;
+        }
+        if let Some(itinerary) = invitation["joined_itinerary"].as_u64() {
+            self.invited_departures.insert(itinerary, (inviter, recipient));
         }
         let entry = self
             .expedition_participation
@@ -1056,12 +1073,12 @@ pub(super) fn write_world(text: &mut String, chronicle: &Value) {
             let names = |field: &str| row[field].as_array().into_iter().flatten()
                 .filter_map(Value::as_u64).map(|id| id.to_string()).collect::<Vec<_>>().join(", ");
             if row["roster_changes"].as_u64().is_some_and(|count| count > 0) {
-                writeln!(text, "- A network of recurring crew work, deliveries, or gifts began with people {} in year {} and was observed through year {}. Membership changed in {} annual observations. The network reached {} people at its largest. Its last observed members were {}, with {} recurring links.",
+                writeln!(text, "- A network of recurring cooperation began with people {} in year {} and was observed through year {}. Membership changed in {} annual observations. The network reached {} people at its largest. Its last observed members were {}, with {} recurring links.",
                     names("founding_people"), row["first_year"], row["last_year"], row["roster_changes"],
                     row["peak_size"], names("people"), row["latest_recurring_links"]).unwrap();
             } else {
                 writeln!(text,
-                    "- People {} were connected by recurring crew work, deliveries, or gifts from year {} through year {}. The final observed year had {} recurring links.",
+                    "- People {} were connected by recurring cooperation from year {} through year {}. The final observed year had {} recurring links.",
                     names("founding_people"), row["first_year"], row["last_year"], row["latest_recurring_links"]).unwrap();
             }
             if row["observed_through_latest_year"] == false {
@@ -1076,6 +1093,8 @@ pub(super) fn write_world(text: &mut String, chronicle: &Value) {
             let crew_choices = row["crew_choices"].as_u64().unwrap_or(0);
             let delivery_ties = row["annual_delivery_ties"].as_u64().unwrap_or(0);
             let gift_ties = row["annual_gift_ties"].as_u64().unwrap_or(0);
+            let projects = row["project_contributions"].as_u64().unwrap_or(0);
+            let departures = row["departures_after_invitations"].as_u64().unwrap_or(0);
             let names = |field: &str| row[field].as_array().into_iter().flatten()
                 .filter_map(Value::as_u64).map(|person| person.to_string()).collect::<Vec<_>>().join(", ");
             write!(text, "- Cooperation involving person {} appears in {} recorded years, between years {} and {}. People {} took part in the peak year, {}.",
@@ -1092,6 +1111,12 @@ pub(super) fn write_world(text: &mut String, chronicle: &Value) {
             }
             if gift_ties > 0 {
                 write!(text, " The archive recorded {gift_ties} giver relationships across those years.").unwrap();
+            }
+            if projects > 0 {
+                write!(text, " The archive recorded {projects} material contributions and completions at sites this person proposed.").unwrap();
+            }
+            if departures > 0 {
+                write!(text, " The archive recorded {departures} departures by people who took up this person's invitation.").unwrap();
             }
             text.push('\n');
         }
@@ -1391,6 +1416,41 @@ mod tests {
     }
 
     #[test]
+    fn actual_project_contributions_and_departures_support_a_recurring_group() {
+        let mut history = Chronicle::default();
+        let opening = json!({"construction":{"projects":{"7":{"site":7,"proposer":1}}}});
+        history.snapshot(&opening, 0, true);
+        for (year, site) in [(1, 7), (2, 8)] {
+            if year == 2 {
+                history.observe(&json!({"kind":"construction_projects","events":[
+                    {"actor":1,"site":site,"outcome":"proposed"}
+                ]}), year, None);
+            }
+            history.observe(&json!({"kind":"construction_projects","events":[
+                {"actor":2,"site":site,"outcome":"contributed","contributed":3},
+                {"actor":6,"site":site,"outcome":"contributed","contributed":0},
+                {"actor":3,"site":site,"outcome":"completed"}
+            ]}), year, None);
+            history.observe(&json!({"kind":"expeditions","events":[
+                {"person":1,"kind":{"invitation":{"recipient":4,"response":"joined","joined_itinerary":year*10}}},
+                {"person":1,"kind":{"invitation":{"recipient":5,"response":"joined","joined_itinerary":year*10+1}}},
+                {"person":4,"itinerary":year*10,"kind":"outbound_leg"},
+                {"person":5,"itinerary":year*10+1,"kind":"abandoned"}
+            ]}), year, None);
+            history.snapshot(&Value::Null, year, false);
+        }
+        let summary = history.summary();
+        let cooperation = &summary["coordination_patterns"][0];
+        assert_eq!(cooperation["person"], 1);
+        assert_eq!(cooperation["project_contributions"], 4);
+        assert_eq!(cooperation["departures_after_invitations"], 2);
+        assert_eq!(summary["cooperation_networks"][0]["people"], json!([1, 2, 3, 4]));
+        let mut narrative = String::new();
+        write_world(&mut narrative, &summary);
+        assert!(narrative.contains("2 departures by people who took up this person's invitation"));
+    }
+
+    #[test]
     fn crew_counts_come_from_attributed_accepted_starts() {
         let mut history = Chronicle::default();
         let join = |person| json!({"kind":"crew_starts","at_millis":120,"events":[{"helper":person,"lead":1,"job":7,"recipe":1}]});
@@ -1475,7 +1535,7 @@ mod tests {
         history.snapshot(&json!({}), 3, false);
         let mut narrative = String::new();
         write_world(&mut narrative, &history.summary());
-        assert!(narrative.contains("People 1, 2, 3 were connected by recurring crew work, deliveries, or gifts from year 1 through year 2."));
+        assert!(narrative.contains("People 1, 2, 3 were connected by recurring cooperation from year 1 through year 2."));
         assert!(narrative.contains("That group no longer appears in the latest complete year."));
     }
 

@@ -6,7 +6,10 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 
 #[derive(Default)]
-pub(super) struct Infrastructure(BTreeMap<u64, Site>);
+pub(super) struct Infrastructure {
+    sites: BTreeMap<u64, Site>,
+    open_proposers: BTreeMap<u64, u64>,
+}
 
 #[derive(Default, Serialize)]
 struct Site {
@@ -33,6 +36,33 @@ struct SiteEnd {
 }
 
 impl Infrastructure {
+    pub(super) fn seed_projects(&mut self, state: &Value) {
+        self.open_proposers.extend(
+            state
+                .pointer("/construction/projects")
+                .and_then(Value::as_object)
+                .into_iter()
+                .flat_map(|projects| projects.values())
+                .filter_map(|project| {
+                    Some((project["site"].as_u64()?, project["proposer"].as_u64()?))
+                }),
+        );
+    }
+
+    pub(super) fn project_contribution(&self, row: &Value) -> Option<(u64, u64)> {
+        let meaningful = match row["outcome"].as_str()? {
+            "contributed" => row["contributed"].as_u64()? > 0,
+            "completed" => true,
+            _ => false,
+        };
+        if meaningful {
+            let proposer = self.open_proposers.get(&row["site"].as_u64()?)?;
+            Some((*proposer, row["actor"].as_u64()?))
+        } else {
+            None
+        }
+    }
+
     pub(super) fn observe(&mut self, kind: &str, row: &Value, year: u64) {
         let actor = if matches!(kind, "collapse" | "construction_projects") {
             "actor"
@@ -60,7 +90,7 @@ impl Infrastructure {
         if !accepted {
             return;
         }
-        let site = self.0.entry(id).or_default();
+        let site = self.sites.entry(id).or_default();
         match kind {
             "construction" => {
                 site.built.get_or_insert(ActorYear { person, year });
@@ -68,6 +98,7 @@ impl Infrastructure {
             "construction_projects" => match row["outcome"].as_str() {
                 Some("proposed") => {
                     site.proposed.get_or_insert(ActorYear { person, year });
+                    self.open_proposers.entry(id).or_insert(person);
                 }
                 Some("contributed") => {
                     if let Some(quantity) = row["contributed"].as_u64() {
@@ -77,8 +108,10 @@ impl Infrastructure {
                 }
                 Some("completed") => {
                     site.built.get_or_insert(ActorYear { person, year });
+                    self.open_proposers.remove(&id);
                 }
                 Some("abandoned") => {
+                    self.open_proposers.remove(&id);
                     site.end.get_or_insert(SiteEnd {
                         kind: "abandonment",
                         activity: ActorYear { person, year },
@@ -112,7 +145,7 @@ impl Infrastructure {
     }
 
     pub(super) fn summary(&self) -> Vec<Value> {
-        let mut sites: Vec<_> = self.0.iter().collect();
+        let mut sites: Vec<_> = self.sites.iter().collect();
         sites.sort_unstable_by_key(|&(&id, site)| {
             (
                 Reverse(site.repaired_by.len()),

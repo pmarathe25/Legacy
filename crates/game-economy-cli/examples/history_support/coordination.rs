@@ -13,6 +13,8 @@ pub(super) enum Evidence {
     Crew,
     Delivery,
     Gift,
+    Project,
+    Expedition,
 }
 
 struct Series {
@@ -25,6 +27,8 @@ struct Series {
     crew_choices: u64,
     delivery_ties: u64,
     gift_ties: u64,
+    project_contributions: u64,
+    departures_after_invitations: u64,
 }
 
 impl Series {
@@ -39,6 +43,8 @@ impl Series {
             crew_choices: 0,
             delivery_ties: 0,
             gift_ties: 0,
+            project_contributions: 0,
+            departures_after_invitations: 0,
         }
     }
 
@@ -58,6 +64,8 @@ impl Series {
             Evidence::Crew => self.crew_choices += 1,
             Evidence::Delivery => self.delivery_ties += 1,
             Evidence::Gift => self.gift_ties += u64::from(self.gift_sources.insert(collaborator)),
+            Evidence::Project => self.project_contributions += 1,
+            Evidence::Expedition => self.departures_after_invitations += 1,
         }
     }
 
@@ -118,6 +126,8 @@ impl History {
                     "peak_collaborators": peak_people.len(), "peak_people": peak_people,
                     "latest_people": row.collaborators, "crew_choices": row.crew_choices,
                     "annual_delivery_ties": row.delivery_ties, "annual_gift_ties": row.gift_ties,
+                    "project_contributions": row.project_contributions,
+                    "departures_after_invitations": row.departures_after_invitations,
                 })
             })
             .collect()
@@ -144,6 +154,7 @@ mod tests {
                 "latest_year": 4, "active_years": 2, "peak_year": 2, "peak_collaborators": 2,
                 "peak_people": [2, 3], "latest_people": [4],
                 "crew_choices": 2, "annual_delivery_ties": 2, "annual_gift_ties": 0,
+                "project_contributions": 0, "departures_after_invitations": 0,
             })]
         );
     }

@@ -14,6 +14,15 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- The historian traces recurring cooperation from delivered construction
+  materials, completed stages, and departures after invitations, alongside
+  crew work, deliveries, and gifts. It excludes empty transfers and people
+  who receive an invitation and stay behind.
+- Road travel can take longer when a character leaves with a heavy load or
+  an injury. The recorded pace survives reloads and caller advance sizes.
+  Advancing 16 journeys among 150,000 people took 3.68 ms before sparse
+  progression and 0.0075 ms afterward on one worker.
+
 - Elapsed thermal strain can increase fatigue before temperature causes
   injury. In the composed scenario, one person chooses shelter and stays
   comfortable. The other accumulates the same fatigue and fraction across
