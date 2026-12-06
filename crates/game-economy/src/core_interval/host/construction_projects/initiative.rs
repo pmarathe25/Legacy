@@ -31,7 +31,7 @@ impl CoreHost {
             .filter(|work| work.phase == Phase::Working)
             .map(|work| work.job.worker)
             .collect();
-        let opinions = self.opinions.as_ref().map(game_opinions::Opinions::index);
+        let opinions = self.opinions.as_ref().map(game_opinions::Opinions::ordered_index);
         let chosen: Vec<_> = owner
             .project_initiatives
             .par_iter()

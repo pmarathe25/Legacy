@@ -213,7 +213,7 @@ impl CoreHost {
             .opinions
             .as_ref()
             .filter(|_| needs_feelings)
-            .map(game_opinions::Opinions::index);
+            .map(game_opinions::Opinions::ordered_index);
         let needs_statements = previous.complaints.par_iter().any(|row| {
             row.elapsed.is_some()
                 && row.decision == game_economy_taking::ComplaintDecision::Accepted

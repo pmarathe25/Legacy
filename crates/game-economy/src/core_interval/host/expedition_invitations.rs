@@ -83,7 +83,7 @@ impl CoreHost {
             Some(self.decide_expedition_invitation(
                 &invite,
                 self.expedition(target).is_some(),
-                self.opinions.as_ref().map(|owner| owner.index()).as_ref(),
+                self.opinions.as_ref().map(game_opinions::Opinions::ordered_index).as_ref(),
             ))
         };
         let now = self.core.simulated_millis();
@@ -134,7 +134,7 @@ impl CoreHost {
             .map(|row| (row.person, row))
             .collect();
         let pending = owner.invitations.pending_pairs();
-        let opinions = self.opinions.as_ref().map(|owner| owner.index());
+        let opinions = self.opinions.as_ref().map(game_opinions::Opinions::ordered_index);
         let affinity = |observer, target| {
             opinions
                 .as_ref()

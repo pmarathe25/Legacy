@@ -201,7 +201,7 @@ impl CoreHost {
                     && self.can_pass_possession(first, second)
             })
         };
-        let opinions = self.opinions.as_ref().map(game_opinions::Opinions::index);
+        let opinions = self.opinions.as_ref().map(game_opinions::Opinions::ordered_index);
         let pressure = |id, other| {
             opinions.as_ref().map_or(0, |index| {
                 let (fear, obligation) = index.feelings(id, other);

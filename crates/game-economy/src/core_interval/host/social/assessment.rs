@@ -40,7 +40,7 @@ impl CoreHost {
                 .ok()
                 .map(|index| policies[index])
         };
-        let index = opinions.index();
+        let index = opinions.ordered_index();
         next.express_assessments(opening, self.core.seed, |speaker, subject| {
             policy(speaker)?
                 .assessment_speech?

@@ -360,7 +360,7 @@ impl CoreHost {
             .collect();
         let opinions = self.opinions.as_ref()
             .filter(|_| !profiles.is_empty())
-            .map(game_opinions::Opinions::index);
+            .map(game_opinions::Opinions::ordered_index);
         let meeting_choice = |actor, partner, pressured| {
             let Ok(index) = profiles.binary_search_by_key(&actor, |profile| profile.id) else {
                 return true;
@@ -759,7 +759,7 @@ impl CoreHost {
                     .minds
                     .par_iter()
                     .any(|mind| mind.naming.is_some())
-                    .then(|| self.opinions.as_ref().map(|owner| owner.index()))
+                    .then(|| self.opinions.as_ref().map(game_opinions::Opinions::ordered_index))
                     .flatten();
                 let affinity = |observer, target| {
                     opinions
@@ -961,7 +961,7 @@ impl CoreHost {
                 .filter(|policy| policy.enabled)
                 .map(|policy| (policy.person, policy))
                 .collect();
-            let opinions = self.opinions.as_ref().map(|owner| owner.index());
+            let opinions = self.opinions.as_ref().map(game_opinions::Opinions::ordered_index);
             let staged = knowledge
                 .meet(&pairs, tick, |teacher, student| {
                     pressured.contains(&(teacher, student))
@@ -1103,7 +1103,7 @@ impl CoreHost {
             if !meetings.is_empty()
                 && let Some(affect) = &mut social.wellbeing
             {
-                let attitudes = self.opinions.as_ref().map(game_opinions::Opinions::index);
+                let attitudes = self.opinions.as_ref().map(game_opinions::Opinions::ordered_index);
                 wellbeing = affect.observe(&meetings, now, |person, other| {
                     attitudes.as_ref().map_or((0, 0, 0, 0), |index| index.subjective(person, other))
                 });

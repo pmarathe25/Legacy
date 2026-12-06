@@ -33,7 +33,7 @@ impl CoreHost {
         let Some(owner) = &self.expeditions else {
             return Vec::new();
         };
-        let opinions = self.opinions.as_ref().map(|owner| owner.index());
+        let opinions = self.opinions.as_ref().map(game_opinions::Opinions::ordered_index);
         let tick = self.core.physical.tick();
         owner
             .itineraries

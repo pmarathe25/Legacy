@@ -938,7 +938,7 @@ impl CoreHost {
             })
         });
         let feelings = pressured
-            .then(|| self.opinions.as_ref().map(game_opinions::Opinions::index))
+            .then(|| self.opinions.as_ref().map(game_opinions::Opinions::ordered_index))
             .flatten();
         let offer = |speaker, recipient| {
             let speaker_person = indexed(&self.core.people, speaker, |row| row.id)?;

@@ -142,7 +142,7 @@ impl CoreHost {
                         || preference.obligation_weight != 0
                 })
             })
-            .map(game_opinions::Opinions::index);
+            .map(game_opinions::Opinions::ordered_index);
         let mut candidates: Vec<_> = owner
             .heard
             .par_iter()

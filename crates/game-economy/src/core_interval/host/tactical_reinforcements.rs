@@ -80,7 +80,7 @@ impl CoreHost {
             return Ok(Vec::new());
         };
         let busy = self.local_walk_exclusions(unavailable);
-        let opinions = self.opinions.as_ref().map(|owner| owner.index());
+        let opinions = self.opinions.as_ref().map(game_opinions::Opinions::ordered_index);
         let requests: Vec<_> = owner
             .interventions
             .par_iter()

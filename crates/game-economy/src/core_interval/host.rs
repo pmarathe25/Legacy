@@ -644,7 +644,7 @@ impl CoreHost {
         mut core: CoreInterval,
         autowork: Option<Autowork>,
         tool_wear: Option<ToolWear>,
-        opinions: Option<game_opinions::Opinions>,
+        mut opinions: Option<game_opinions::Opinions>,
         goals: Option<game_goals::Goals>,
         mut agreements: Option<game_agreements::Agreements>,
         options: CoreRuntimeOptions,
@@ -848,11 +848,12 @@ impl CoreHost {
         } else if !activity.is_empty() {
             return Err("fatigue activity has no owner".into());
         }
-        if let Some(owner) = &opinions {
+        if let Some(owner) = &mut opinions {
             let people: HashSet<_> = core.people.par_iter().map(|person| person.id).collect();
             owner
                 .validate(&people, core.physical.tick())
                 .map_err(str::to_owned)?;
+            owner.normalize_records();
         }
         if let Some(owner) = &knowledge {
             let people: HashSet<_> = core.people.par_iter().map(|person| person.id).collect();

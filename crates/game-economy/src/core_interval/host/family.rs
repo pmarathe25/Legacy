@@ -556,7 +556,7 @@ fn mate_feelings<'a>(
     opinions: Option<&'a game_opinions::Opinions>,
     familiarity: Option<&'a game_economy_family::familiarity::Familiarity>,
 ) -> impl Fn(u64, u64) -> game_economy_family::MateFeelings + Sync + 'a {
-    let opinions = opinions.map(game_opinions::Opinions::index);
+    let opinions = opinions.map(game_opinions::Opinions::ordered_index);
     move |observer, target| {
         let mut feelings = opinions
             .as_ref()

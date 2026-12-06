@@ -100,7 +100,7 @@ impl CoreHost {
         let busy = self.writing_busy(blocked);
         let now = self.core.simulated_millis();
         let turn = self.core.decision_time_key();
-        let opinions = self.opinions.as_ref().map(game_opinions::Opinions::index);
+        let opinions = self.opinions.as_ref().map(game_opinions::Opinions::ordered_index);
         let pages = owner
             .compositions
             .par_iter()

@@ -134,7 +134,7 @@ impl CoreHost {
                 && blocked.binary_search(&person.id).is_err()
                 && !workers.contains(&person.id)
         };
-        let feelings = self.opinions.as_ref().map(game_opinions::Opinions::index);
+        let feelings = self.opinions.as_ref().map(game_opinions::Opinions::ordered_index);
         let trust = |observer, target| {
             feelings
                 .as_ref()

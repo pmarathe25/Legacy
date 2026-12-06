@@ -372,7 +372,7 @@ impl CoreHost {
                 })
             })
             .collect();
-        let opinions = self.opinions.as_ref().map(|owner| owner.index());
+        let opinions = self.opinions.as_ref().map(game_opinions::Opinions::ordered_index);
         let mut draft = owner.prepare_rounds(now, &people, self.core.seed, &|actor, target| {
             opinions
                 .as_ref()

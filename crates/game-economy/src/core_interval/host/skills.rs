@@ -451,7 +451,7 @@ impl CoreHost {
                 .filter(|policy| policy.enabled)
                 .collect();
             policies.par_sort_unstable_by_key(|policy| policy.person);
-            let feelings = opinions.index();
+            let feelings = opinions.ordered_index();
             pressured.par_extend(
                 pairs
                     .par_iter()

@@ -53,7 +53,7 @@ pub(super) fn find(
         CrewScope::Selected(_) => Vec::new(),
     };
     visible.par_sort_unstable_by_key(|job| (category(job), job.job.id));
-    let opinions = host.opinions.as_ref().map(game_opinions::Opinions::index);
+    let opinions = host.opinions.as_ref().map(game_opinions::Opinions::ordered_index);
     let round = host.core.decision_time_key();
     available
         .par_iter()

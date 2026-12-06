@@ -319,7 +319,7 @@ impl CoreHost {
             })
             .map(|row| row.job.worker)
             .collect();
-        let opinions = self.opinions.as_ref().map(|owner| owner.index());
+        let opinions = self.opinions.as_ref().map(game_opinions::Opinions::ordered_index);
         Ok(owner
             .wound_care
             .par_iter()

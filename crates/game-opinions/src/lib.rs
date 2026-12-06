@@ -723,21 +723,36 @@ impl Opinions {
     pub fn witness_theft(&mut self, observer: u64, target: u64, tick: u64) {
         self.witness_thefts(&[(observer, target)], tick);
     }
-    pub fn index(&self) -> Index<'_> {
-        let records = if self
-            .records
-            .par_windows(2)
-            .any(|p| (p[0].observer, p[0].target) > (p[1].observer, p[1].target))
-        {
-            let mut records: Vec<_> = self.records.par_iter().collect();
-            records.par_sort_unstable_by_key(|r| (r.observer, r.target));
-            IndexRecords::Indexed(records)
-        } else {
-            IndexRecords::Ordered(&self.records)
-        };
+    fn records_out_of_order(&self) -> bool {
+        self.records.par_windows(2).any(|rows| {
+            (rows[0].observer, rows[0].target) > (rows[1].observer, rows[1].target)
+        })
+    }
+
+    pub fn normalize_records(&mut self) {
+        if self.records_out_of_order() {
+            self.records.par_sort_unstable_by_key(|row| (row.observer, row.target));
+        }
+    }
+
+    /// Construct a lookup for records kept in order by a validated owner.
+    pub fn ordered_index(&self) -> Index<'_> {
         Index {
             rules: &self.rules,
-            records,
+            records: IndexRecords::Ordered(&self.records),
+        }
+    }
+
+    /// Construct a lookup for any incoming record order.
+    pub fn index(&self) -> Index<'_> {
+        if !self.records_out_of_order() {
+            return self.ordered_index();
+        }
+        let mut records: Vec<_> = self.records.par_iter().collect();
+        records.par_sort_unstable_by_key(|row| (row.observer, row.target));
+        Index {
+            rules: &self.rules,
+            records: IndexRecords::Indexed(records),
         }
     }
     /// Build only when some receiver filters reports.

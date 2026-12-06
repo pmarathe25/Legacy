@@ -163,7 +163,7 @@ impl CoreHost {
                     .ok()
                     .is_some_and(|i| owner.cells[i].resistance > 0)
         };
-        let opinions = self.opinions.as_ref().map(|owner| owner.index());
+        let opinions = self.opinions.as_ref().map(game_opinions::Opinions::ordered_index);
         let motivated = |actor, willing, pressured_by: Option<u64>, threshold: Option<u64>| {
             willing
                 || pressured_by
@@ -633,7 +633,7 @@ impl CoreHost {
                 .ok()
                 .and_then(|index| state.owner.capture_responses[index].pressure_threshold)
                 .is_some_and(|threshold| {
-                    let (fear, obligation) = opinions.index().feelings(target, actor);
+                    let (fear, obligation) = opinions.ordered_index().feelings(target, actor);
                     fear.saturating_add(obligation) >= threshold
                 })
         });

@@ -14,6 +14,12 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- The elapsed host puts directed relationship records in order when it loads
+  them and reuses that order for subsequent lookups. With sixteen reads in
+  150,000 retained relationships, the one-worker median fell from 4.37 ms to
+  0.0038 ms. The result matched both the public lookup on reordered data and
+  ordinary lookups across worker counts.
+
 - A hungry person can choose a known road to look for food when their
   remembered food sources offer too little. The person weighs the duration,
   hunger, and their own willingness to explore. The choice does not use the

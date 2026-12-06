@@ -17,7 +17,7 @@ impl CoreHost {
             return Ok(Vec::new());
         }
         let pages = self.writing.as_ref();
-        let opinions = self.opinions.as_ref().map(|owner| owner.index());
+        let opinions = self.opinions.as_ref().map(game_opinions::Opinions::ordered_index);
         let pressured = |observer, target, fear: Option<u64>, obligation: Option<u64>| {
             opinions.as_ref().is_some_and(|opinions| {
                 let (felt_fear, felt_obligation) = opinions.feelings(observer, target);

@@ -143,7 +143,7 @@ impl CoreHost {
             return Ok((Vec::new(), Vec::new()));
         }
         let busy = self.local_walk_exclusions(blocked);
-        let opinions = self.opinions.as_ref().map(|owner| owner.index());
+        let opinions = self.opinions.as_ref().map(game_opinions::Opinions::ordered_index);
         let local = |id, region, controlled| {
             self.core
                 .people

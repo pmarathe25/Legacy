@@ -883,7 +883,7 @@ impl CoreHost {
             self.release_shared_helpers()?;
             return Ok(Vec::new());
         };
-        let opinions = self.opinions.as_ref().map(game_opinions::Opinions::index);
+        let opinions = self.opinions.as_ref().map(game_opinions::Opinions::ordered_index);
         let tick = self.core.physical.tick();
         let offset_millis = self.core.elapsed_millis().ok_or("no physical interval")?;
         let mut choices: Vec<_> = owner
