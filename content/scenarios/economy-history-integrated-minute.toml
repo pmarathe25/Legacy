@@ -1426,6 +1426,22 @@ social_response = { feed_affinity = 2, minimum = -10, maximum = 10, capacity = 8
 handling_response = { willing = true, on_accept = 0, on_refuse = 0 }
 restraint_response = { resistance = 1, escape_willing = true, escape_effort = 1 }
 
+[social_wellbeing]
+capacity = 100
+recovery_millis_per_point = 7200000
+
+[[social_wellbeing.people]]
+person = 3
+conversation_value = 5
+affinity_weight = 1
+fear_weight = -1
+
+[[social_wellbeing.people]]
+person = 4
+conversation_value = -1
+trust_weight = 1
+pressure_value = -2
+
 [dynamics.social]
 inherit_births = true
 
@@ -2643,6 +2659,16 @@ destination = 2
 visit_ticks = 6
 phase = "ready"
 objective = { kind = "observe_food" }
+
+[[expedition_provisions]]
+person = 18
+good = "bread"
+target = 8
+
+[[expedition_provisions]]
+person = 19
+good = "bread"
+target = 4
 
 [[expedition_invitation_initiatives]]
 person = 18
