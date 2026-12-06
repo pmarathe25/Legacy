@@ -3,7 +3,7 @@ use crate::cargo;
 use game_goods_cargo::GoodsCargo;
 use game_lot_runtime::Events;
 use game_lots::{Movement, Place, Transaction, View};
-use game_market::{Decision, DecisionDraft, Event, Market, Offer, Outcome};
+use game_market::{Decision, DecisionDraft, Event, Market, Offer, Outcome, demand::ResaleValue};
 use game_opinions::Opinions;
 use game_production_model::{Good, PersonSnapshot};
 use rayon::prelude::*;
@@ -100,6 +100,16 @@ impl Plan {
         draft.record_influences(&influences);
         Ok(Some(draft))
     }
+    pub fn accepted_offers(&self, decisions: &DecisionDraft) -> Vec<&Offer> {
+        decisions.events().par_iter().filter_map(|event| {
+            if event.outcome != Outcome::Accepted {
+                return None;
+            }
+            let index = self.selected.binary_search_by_key(&event.offer, |row| row.1.offer).ok()?;
+            Some(&self.selected[index].2)
+        }).collect()
+    }
+
     /// Give all movement legs unique identities before interval-wide arbitration.
     pub fn interval_actions(&self) -> Result<Vec<Transaction>, String> {
         let counts: Vec<_> = self
@@ -220,6 +230,15 @@ impl Context<'_> {
 
     /// Reuse the same boundary's already projected personal cargo.
     pub fn plan_with_cargo(&self, action_base: u64, cargo: &GoodsCargo) -> Result<Plan, String> {
+        self.plan_with_preferences(action_base, cargo, None)
+    }
+
+    pub fn plan_with_preferences(
+        &self,
+        action_base: u64,
+        cargo: &GoodsCargo,
+        resale: Option<&ResaleValue<'_>>,
+    ) -> Result<Plan, String> {
         let Self {
             market,
             view,
@@ -233,14 +252,14 @@ impl Context<'_> {
         if action_base == 0 {
             return Err("invalid trade action base".into());
         }
-        let mut selected = game_market_auto::selected_offers_together(
+        let mut selected = game_market_auto::selected_offers_with_preferences(
             market,
             cargo,
             people,
             goods,
             busy,
             view.boundary,
-            (opinions, together),
+            game_market_auto::AcceptanceOptions::selected(opinions, together, resale),
         )?;
         if selected
             .par_windows(2)

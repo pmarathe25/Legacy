@@ -8,6 +8,7 @@ use game_production_model::{Amount, Good, PersonSnapshot};
 use rayon::prelude::*;
 use std::cmp::Reverse;
 pub type Together<'a> = dyn Fn(u64, u64) -> bool + Sync + 'a;
+use game_market::demand::ResaleValue;
 struct Accepted {
     market: DecisionDraft,
     cargo: Option<GoodsCargo>,
@@ -42,18 +43,39 @@ impl Draft {
     }
 }
 
-fn value(items: &[Amount], policy: &Policy) -> Result<Option<u128>, String> {
+fn value(
+    items: &[Amount],
+    policy: &Policy,
+    resale: Option<&ResaleValue<'_>>,
+) -> Result<Option<u128>, String> {
     let mut total = 0u128;
     for item in items {
-        let Some(entry) = policy.values.iter().find(|entry| entry.good == item.good) else {
+        let Some(value) = policy.value_for(item.good, resale) else {
             return Ok(None);
         };
         total = total
-            .checked_add(u128::from(item.quantity) * u128::from(entry.value))
+            .checked_add(u128::from(item.quantity) * u128::from(value))
             .ok_or("trade value overflow")?;
     }
     Ok(Some(total))
 }
+#[derive(Default)]
+pub struct AcceptanceOptions<'a> {
+    pub opinions: Option<&'a game_opinions::Opinions>,
+    pub together: Option<&'a Together<'a>>,
+    pub resale: Option<&'a ResaleValue<'a>>,
+    materialize: bool,
+}
+impl<'a> AcceptanceOptions<'a> {
+    pub fn selected(
+        opinions: Option<&'a game_opinions::Opinions>,
+        together: Option<&'a Together<'a>>,
+        resale: Option<&'a ResaleValue<'a>>,
+    ) -> Self {
+        Self { opinions, together, resale, materialize: false }
+    }
+}
+
 /// Prepare accepted transactions against one immutable tick-start snapshot.
 fn prepare_acceptance(
     market: &Market,
@@ -62,11 +84,7 @@ fn prepare_acceptance(
     goods: &[Good],
     busy: &[u64],
     tick: u64,
-    (opinions, together, materialize): (
-        Option<&game_opinions::Opinions>,
-        Option<&Together<'_>>,
-        bool,
-    ),
+    AcceptanceOptions { opinions, together, resale, materialize }: AcceptanceOptions<'_>,
 ) -> Result<Option<Accepted>, String> {
     if market.policies.is_empty() || market.offers.is_empty() {
         return Ok(None);
@@ -105,7 +123,7 @@ fn prepare_acceptance(
             };
             let policy = policies[index];
             let (Some(received), Some(given)) =
-                (value(&offer.give, policy)?, value(&offer.receive, policy)?)
+                (value(&offer.give, policy, resale)?, value(&offer.receive, policy, resale)?)
             else {
                 return Ok(None);
             };
@@ -337,6 +355,21 @@ pub fn selected_offers_together(
     tick: u64,
     (opinions, together): (Option<&game_opinions::Opinions>, Option<&Together<'_>>),
 ) -> Result<Vec<game_market::Event>, String> {
+    selected_offers_with_preferences(
+        market, cargo, people, goods, busy, tick,
+        AcceptanceOptions::selected(opinions, together, None),
+    )
+}
+
+pub fn selected_offers_with_preferences(
+    market: &Market,
+    cargo: &GoodsCargo,
+    people: &[PersonSnapshot],
+    goods: &[Good],
+    busy: &[u64],
+    tick: u64,
+    options: AcceptanceOptions<'_>,
+) -> Result<Vec<game_market::Event>, String> {
     Ok(prepare_acceptance(
         market,
         cargo,
@@ -344,7 +377,7 @@ pub fn selected_offers_together(
         goods,
         busy,
         tick,
-        (opinions, together, false),
+        options,
     )?
     .map_or_else(Vec::new, |accepted| accepted.market.events().to_vec()))
 }
@@ -375,7 +408,7 @@ pub fn prepare_with_opinions(
         goods,
         busy,
         tick,
-        (opinions, None, true),
+        AcceptanceOptions { opinions, materialize: true, ..AcceptanceOptions::default() },
     )?;
     let mut occupied = busy.to_vec();
     if let Some(accepted) = &accepted {
@@ -564,6 +597,7 @@ mod tests {
         };
         let mut market = Market {
             conventions: None,
+            demand: None,
             next_id: 2,
             policies: vec![Policy {
                 person: 2,

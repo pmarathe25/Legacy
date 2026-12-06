@@ -145,6 +145,7 @@ impl CoreHost {
             return Ok(CoreMarketResults::default());
         };
         let tick = self.exchange_time()?;
+        let now = self.core.simulated_millis();
         let mut busy = self.exchange_busy(blocked);
         let people: Vec<_> = self
             .core
@@ -163,6 +164,7 @@ impl CoreHost {
             cargo: Some(&cargo),
             people: &people,
             goods: self.core.physical.goods(),
+            now,
             opinions: self.opinions.as_ref(),
             endpoint: None,
             together: (self.walking().is_some() || self.confinement().is_some())
@@ -197,19 +199,13 @@ impl CoreHost {
             .par_iter()
             .map(|event| event.offer)
             .collect();
+        let accepted = plan.accepted_offers(&decisions);
         let trade_units = owner.conventions.as_ref().map(|conventions| {
-            let accepted: HashSet<_> = decisions.events().par_iter()
-                .filter(|event| event.outcome == game_market::Outcome::Accepted)
-                .map(|event| event.offer).collect();
-            let trades: Vec<_> = owner.offers.par_iter().filter(|row| accepted.contains(&row.id)).collect();
-            conventions.observe_exchanges(&trades, self.core.simulated_millis(), |id| {
+            conventions.observe_exchanges(&accepted, now, |id| {
                 self.core.person(id).is_some_and(|row| row.controlled)
             })
         });
-        let mut contacts: Vec<_> = owner
-            .offers
-            .par_iter()
-            .filter(|offer| offers.binary_search(&offer.id).is_ok())
+        let mut contacts: Vec<_> = accepted.par_iter()
             .map(|offer| (offer.proposer, offer.recipient))
             .collect();
         contacts.par_sort_unstable();
@@ -230,6 +226,9 @@ impl CoreHost {
         self.core.physical.commit_interval_consumption(physical)?;
         let market = self.market.as_mut().expect("checked personal exchange owner");
         decisions.commit(market);
+        if let Some(demand) = &mut market.demand {
+            std::sync::Arc::make_mut(demand).observe(&accepted, now);
+        }
         let unit_changes = trade_units.map_or_else(Vec::new, |draft| {
             if !draft.edits.is_empty() {
                 std::sync::Arc::make_mut(market.conventions.as_mut().expect("observed trade conventions"))
@@ -269,6 +268,7 @@ impl CoreHost {
             return Ok(CoreMarketResults::default());
         };
         let tick = self.exchange_time()?;
+        let now = self.core.simulated_millis();
         let mut busy = self.exchange_busy(blocked);
         let people: Vec<_> = self
             .core
@@ -306,6 +306,7 @@ impl CoreHost {
             cargo: Some(&cargo),
             people: &people,
             goods: self.core.physical.goods(),
+            now,
             opinions: self.opinions.as_ref(),
             endpoint: (self.walking().is_some() || self.confinement().is_some())
                 .then_some(&endpoint),

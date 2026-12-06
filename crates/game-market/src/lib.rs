@@ -1,5 +1,6 @@
 //! Explicit proposals and recipient decisions for physical exchange.
 pub mod conventions;
+pub mod demand;
 mod learning;
 use game_production_model::{Amount, PersonSnapshot, person_index};
 use rayon::prelude::*;
@@ -12,6 +13,8 @@ pub struct Market {
     pub next_id: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conventions: Option<std::sync::Arc<conventions::Conventions>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub demand: Option<std::sync::Arc<demand::Demand>>,
     #[serde(default)]
     pub policies: Vec<Policy>,
     #[serde(default)]
@@ -24,6 +27,7 @@ impl Clone for Market {
         Self {
             next_id: self.next_id,
             conventions: self.conventions.clone(),
+            demand: self.demand.clone(),
             policies: self.policies.par_iter().cloned().collect(),
             offers: self.offers.par_iter().cloned().collect(),
             events: self.events.par_iter().cloned().collect(),
@@ -80,6 +84,14 @@ pub struct Policy {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub influences: Vec<Influence>,
 }
+impl Policy {
+    pub fn value_for(&self, good: u32, resale: Option<&demand::ResaleValue<'_>>) -> Option<u64> {
+        let own = self.values.iter().find(|row| row.good == good).map(|row| row.value);
+        let resale = resale.map_or(0, |estimate| estimate(self.person, good));
+        own.map(|own| own.saturating_add(resale)).or((resale > 0).then_some(resale))
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct OpinionWeights {
@@ -136,24 +148,39 @@ impl Market {
         goods: &HashSet<u32>,
         tick: u64,
     ) -> Result<(), String> {
-        self.validate_with(|person| people.contains(&person), goods, tick)
+        self.validate_with(|person| people.contains(&person), goods, tick, None)
     }
+
+    pub fn validate_elapsed(
+        &self,
+        people: &HashSet<u64>,
+        goods: &HashSet<u32>,
+        tick: u64,
+        now: u128,
+    ) -> Result<(), String> {
+        self.validate_with(|person| people.contains(&person), goods, tick, Some(now))
+    }
+
     pub fn validate_index(
         &self,
         people: &[PersonSnapshot],
         goods: &HashSet<u32>,
         tick: u64,
     ) -> Result<(), String> {
-        self.validate_with(|person| person_index(people, person).is_some(), goods, tick)
+        self.validate_with(|person| person_index(people, person).is_some(), goods, tick, None)
     }
     fn validate_with(
         &self,
         contains: impl Fn(u64) -> bool + Sync,
         goods: &HashSet<u32>,
         tick: u64,
+        now: Option<u128>,
     ) -> Result<(), String> {
         if let Some(conventions) = &self.conventions {
             conventions.validate(&contains, goods)?;
+        }
+        if let Some(demand) = &self.demand {
+            demand.validate(&contains, goods, now, self.next_id)?;
         }
         let mut policies: Vec<_> = self
             .policies
@@ -239,6 +266,7 @@ impl Market {
             Self {
                 next_id,
                 conventions: self.conventions.clone(),
+                demand: self.demand.clone(),
                 policies: self.policies.par_iter().cloned().collect(),
                 offers,
                 events: self.events.par_iter().cloned().collect(),
@@ -317,6 +345,7 @@ impl Market {
             Self {
                 next_id: self.next_id,
                 conventions: self.conventions.clone(),
+                demand: self.demand.clone(),
                 policies: self.policies.par_iter().cloned().collect(),
                 offers: remaining,
                 events,

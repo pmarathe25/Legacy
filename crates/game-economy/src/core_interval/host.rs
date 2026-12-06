@@ -1608,7 +1608,7 @@ impl CoreHost {
                 .par_iter()
                 .map(|good| good.id)
                 .collect();
-            owner.validate(&people, &goods, core.physical.tick())?;
+            owner.validate_elapsed(&people, &goods, core.physical.tick(), core.simulated_millis())?;
         }
         if let Some(owner) = &shared_work {
             owner.validate(&core, sites.as_ref())?;

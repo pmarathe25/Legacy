@@ -648,6 +648,7 @@ health = 100
 hunger = 0
 willing_to_work = false
 seek_meals = true
+goods = { timber = 1 }
 
 [[people]]
 id = 58
@@ -656,6 +657,7 @@ health = 100
 hunger = 0
 willing_to_work = false
 seek_meals = true
+goods = { barley = 2 }
 
 [[people]]
 id = 59
@@ -664,6 +666,7 @@ health = 100
 hunger = 0
 willing_to_work = false
 seek_meals = true
+goods = { timber = 1 }
 
 [[people]]
 id = 60
@@ -2114,6 +2117,12 @@ unit_preferences = [
     { person = 1, adopt_after = 1, share = true },
     { person = 2, adopt_after = 1, share = true },
     { person = 3, min_teacher_trust = 1, adapt_by = 1 },
+    { person = 57, adopt_after = 1, share = true },
+    { person = 58, adopt_after = 1 },
+]
+demand_preferences = [
+    { person = 57, retain_millis = 604800000, resale_weight = 18 },
+    { person = 58, retain_millis = 172800000, resale_weight = 6 },
 ]
 
 [[market.policies]]
@@ -2121,11 +2130,34 @@ person = 2
 enabled = true
 min_gain = 1
 values = { barley = 10, bread = 1 }
+
+[[market.policies]]
+person = 57
+min_gain = 1
+values = { barley = 1 }
+
+[[market.policies]]
+person = 58
+min_gain = 1
+values = { timber = 8, barley = 1 }
+
 [[market.offers]]
 proposer = 1
 recipient = 2
 give = { barley = 1 }
 receive = { bread = 1 }
+
+[[market.offers]]
+proposer = 57
+recipient = 58
+give = { timber = 1 }
+receive = { barley = 1 }
+
+[[market.offers]]
+proposer = 59
+recipient = 57
+give = { timber = 1 }
+receive = { barley = 1 }
 
 [work_sites]
 sites = [

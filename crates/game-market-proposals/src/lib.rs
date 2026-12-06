@@ -1,6 +1,6 @@
 //! Local people may propose a swap based on their own values and visible possessions.
 use game_goods_cargo::{GoodsCargo, GoodsHolding};
-use game_market::{Market, Offer, Policy};
+use game_market::{Market, Offer, Policy, demand::ResaleValue};
 use game_production_model::{Amount, PersonSnapshot};
 use rayon::prelude::*;
 use std::cmp::Reverse;
@@ -16,7 +16,14 @@ impl Draft {
         market.next_id = self.next_id;
     }
 }
-fn choose(a: u64, b: u64, policy: &Policy, holdings: &[&GoodsHolding], tick: u64) -> Option<Offer> {
+fn choose(
+    a: u64,
+    b: u64,
+    policy: &Policy,
+    holdings: &[&GoodsHolding],
+    tick: u64,
+    resale: Option<&ResaleValue<'_>>,
+) -> Option<Offer> {
     let find = |person| {
         holdings
             .binary_search_by_key(&person, |holding| holding.person)
@@ -25,41 +32,28 @@ fn choose(a: u64, b: u64, policy: &Policy, holdings: &[&GoodsHolding], tick: u64
     };
     let own = find(a)?;
     let other = find(b)?;
-    let mut best: Option<(u64, Reverse<u32>, Reverse<u32>)> = None;
-    for given in &own.items {
-        for wanted in &other.items {
-            if given.good == wanted.good {
-                continue;
-            }
-            let Some(give) = policy
-                .values
-                .iter()
-                .find(|value| value.good == given.good)
-                .map(|value| value.value)
-            else {
-                continue;
-            };
-            let Some(receive) = policy
-                .values
-                .iter()
-                .find(|value| value.good == wanted.good)
-                .map(|value| value.value)
-            else {
-                continue;
-            };
-            let Some(gain) = receive.checked_sub(give) else {
-                continue;
-            };
-            if gain == 0 || gain < policy.min_gain {
-                continue;
-            }
-            let candidate = (gain, Reverse(given.good), Reverse(wanted.good));
-            if best.is_none_or(|old| candidate > old) {
-                best = Some(candidate);
-            }
+    // The best wanted good is usable with every offering except that good itself.
+    let mut first = None;
+    let mut second = None;
+    for item in &other.items {
+        let Some(value) = policy.value_for(item.good, resale) else {
+            continue;
+        };
+        let rank = (value, Reverse(item.good));
+        if first.is_none_or(|best| rank > best) {
+            second = first;
+            first = Some(rank);
+        } else if second.is_none_or(|best| rank > best) {
+            second = Some(rank);
         }
     }
-    let (_, Reverse(give), Reverse(receive)) = best?;
+    let first = first?;
+    let (_, Reverse(give), Reverse(receive)) = own.items.iter().filter_map(|item| {
+        let cost = policy.value_for(item.good, resale)?;
+        let (value, wanted) = if item.good == first.1.0 { second? } else { first };
+        let gain = value.checked_sub(cost)?;
+        (gain > 0 && gain >= policy.min_gain).then_some((gain, Reverse(item.good), wanted))
+    }).max()?;
     Some(Offer {
         id: 0,
         proposer: a,
@@ -124,6 +118,18 @@ pub fn prepare_at_endpoints(
     busy: &[u64],
     tick: u64,
     endpoint: Option<&EndpointLookup<'_>>,
+) -> Result<Option<Draft>, String> {
+    prepare_with_preferences(market, cargo, people, busy, tick, endpoint, None)
+}
+
+pub fn prepare_with_preferences(
+    market: &Market,
+    cargo: &GoodsCargo,
+    people: &[PersonSnapshot],
+    busy: &[u64],
+    tick: u64,
+    endpoint: Option<&EndpointLookup<'_>>,
+    resale: Option<&ResaleValue<'_>>,
 ) -> Result<Option<Draft>, String> {
     if !market
         .policies
@@ -240,7 +246,7 @@ pub fn prepare_at_endpoints(
                 let plan = |a, b, policy: &Policy| {
                     (policy
                         .propose
-                        .then(|| choose(a, b, policy, &holdings, tick))
+                        .then(|| choose(a, b, policy, &holdings, tick, resale))
                         .flatten())
                     .or_else(|| {
                         policy

@@ -14,6 +14,13 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- Characters can value a good for resale based on counterparties who accepted
+  it in their own trades. Each remembers up to 64 counterparties per good.
+  Portability, expected shelf life, and the age of the evidence affect the
+  estimate. In a fixture with 32,768 simultaneous bilateral exchanges,
+  publishing 65,536 private observations took 15.47, 9.34, 6.31, and 4.61 ms
+  on one, two, four, and six workers. The saved evidence agreed exactly.
+
 - Repayment publication updates the touched contracts and live deadlines
   after custody approves the physical transfer. One repayment in a ledger
   of 150,000 contracts took 0.059 ms on one worker, compared with 21.36 ms

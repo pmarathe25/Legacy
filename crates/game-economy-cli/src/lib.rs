@@ -389,6 +389,8 @@ struct AuthoredMarket {
     #[serde(default)]
     unit_preferences: Vec<game_market::conventions::Preference>,
     #[serde(default)]
+    demand_preferences: Vec<game_market::demand::Preference>,
+    #[serde(default)]
     policies: Vec<AuthoredMarketPolicy>,
     #[serde(default)]
     offers: Vec<AuthoredMarketOffer>,
@@ -3469,9 +3471,13 @@ fn build_scenario(
                 preferences: unit_preferences,
                 units: Vec::new(),
             }));
+            let demand = (!authored.demand_preferences.is_empty()).then(|| {
+                std::sync::Arc::new(game_market::demand::Demand::new(authored.demand_preferences))
+            });
             let owner = game_market::Market {
                 next_id: 1,
                 conventions,
+                demand,
                 policies,
                 offers: vec![],
                 events: vec![],
