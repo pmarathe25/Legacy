@@ -4,9 +4,11 @@ use std::fs::File;
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 
+type Compressed = BufWriter<GzEncoder<BufWriter<File>>>;
+
 pub(super) enum Archive {
     Plain(BufWriter<File>),
-    Compressed(Option<GzEncoder<BufWriter<File>>>),
+    Compressed(Option<Compressed>),
 }
 
 impl Archive {
@@ -30,7 +32,11 @@ impl Archive {
         match self {
             Self::Plain(writer) => writer.flush(),
             Self::Compressed(writer) => {
-                let mut output = writer.take().expect("open archive member").finish()?;
+                let compressed = writer.take().expect("open archive member");
+                let mut output = compressed
+                    .into_inner()
+                    .map_err(|error| error.into_error())?
+                    .finish()?;
                 output.flush()?;
                 if more {
                     *writer = Some(compress(output));
@@ -41,8 +47,10 @@ impl Archive {
     }
 }
 
-fn compress(output: BufWriter<File>) -> GzEncoder<BufWriter<File>> {
-    GzEncoder::new(output, Compression::fast())
+fn compress(output: BufWriter<File>) -> Compressed {
+    // JSON serialization writes individual keys and values. Feed larger
+    // buffers to the encoder while retaining flushes at record boundaries.
+    BufWriter::with_capacity(64 * 1024, GzEncoder::new(output, Compression::fast()))
 }
 
 fn is_compressed(path: &Path) -> bool {

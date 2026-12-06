@@ -97,7 +97,9 @@ cargo run -p game-economy-cli --example inspect_history -- person runs/history/w
 
 The final history arguments are simulated years, workers, and milliseconds
 per advance. The example writes a fresh archive, selected observations, and
-annual checkpoints. The integrated scenario settles physical state each
+annual checkpoints. Use a `.ndjson.gz` output path to compress the archive
+while retaining readable completed years and ordinary JSON checkpoints.
+The integrated scenario settles physical state each
 minute and gives decision and social reviews their own hourly cadence.
 Independent deadlines and rates retain elapsed precision within a minute.
 Use `history --resume CHECKPOINT OUTPUT`

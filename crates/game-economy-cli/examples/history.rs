@@ -11,6 +11,8 @@ mod archive_output;
 use archive_output::{Archive, checkpoint_path};
 use std::path::{Path, PathBuf};
 
+#[path = "history_support/population_log.rs"]
+mod population_log;
 #[path = "history_support/practice_log.rs"]
 mod practice_log;
 
@@ -319,7 +321,9 @@ fn run(
         for year in start_year + 1..=end_year {
             // Bound in-memory history even for hourly or finer simulations.
             let mut observation_batch = Vec::new();
-            let mut previous_step_animals = previous_animals.clone();
+            let mut population = population_log::AnimalPopulation::new(
+                previous_animals.iter().copied(),
+            );
             let end_time = u128::from(year) * year_duration;
             let mut since_flush = 0;
             while advancing.simulated_millis() < end_time {
@@ -420,30 +424,13 @@ fn run(
                         observation_batch
                             .push(json!({"kind":"family_events", "events":history.family_events}));
                     }
-                    {
-                        let current: BTreeSet<_> = history
-                            .animals
-                            .iter()
-                            .filter(|animal| animal.health > 0)
-                            .map(|animal| animal.id)
-                            .collect();
-                        let appeared: Vec<_> = current
-                            .difference(&previous_step_animals)
-                            .copied()
-                            .collect();
-                        let inactive: Vec<_> = previous_step_animals
-                            .difference(&current)
-                            .copied()
-                            .collect();
-                        if !appeared.is_empty() || !inactive.is_empty() {
-                            let newborns: Vec<_> = history
-                                .animals
-                                .iter()
-                                .filter(|animal| appeared.binary_search(&animal.id).is_ok())
-                                .collect();
-                            observation_batch.push(json!({"kind":"animal_population","tick":history.tick,"appeared":newborns,"inactive":inactive}));
-                        }
-                        previous_step_animals = current;
+                    if let Some(change) = population.observe(history.animals) {
+                        observation_batch.push(json!({
+                            "kind": "animal_population",
+                            "tick": history.tick,
+                            "appeared": change.appeared,
+                            "inactive": change.inactive
+                        }));
                     }
                 }
                 since_flush += 1;

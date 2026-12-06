@@ -14,6 +14,11 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- History groups JSON writes before passing them to the compressor and
+  avoids rebuilding unchanged wildlife observations. A replay of 240 actual
+  archive records produced byte-identical decompressed data. Compression and
+  serialization together took 81–100 ms with buffering and 398–552 ms
+  before buffering in that replay.
 - Physiology deadline forecasting uses the earliest known physical event to
   bound its work. It skips exact starvation dates when even uninterrupted
   exposure could not be fatal that soon, and keeps events at the cutoff.

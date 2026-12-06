@@ -81,15 +81,20 @@ impl Fact {
 }
 
 #[derive(Default)]
+struct Seen {
+    previous: Option<Fact>,
+    current: Option<Fact>,
+}
+
+#[derive(Default)]
 pub(super) struct PracticeLog {
-    visible: BTreeMap<Key, Fact>,
+    visible: BTreeMap<Key, Seen>,
 }
 
 impl PracticeLog {
     pub(super) fn observe(&mut self, owner: Option<&Practices>) -> Vec<Fact> {
-        let mut visible = BTreeMap::new();
         let mut add = |fact: Fact| {
-            visible.insert(fact.key(), fact);
+            self.visible.entry(fact.key()).or_default().current = Some(fact);
         };
         for mind in owner.into_iter().flat_map(|owner| &owner.minds) {
             for proposal in mind.authored.iter() {
@@ -156,14 +161,17 @@ impl PracticeLog {
                 }
             }
         }
-        let mut changed: Vec<_> = visible
-            .iter()
-            .filter_map(|(key, current)| {
-                (self.visible.get(key) != Some(current)).then_some(*current)
-            })
-            .collect();
-        changed.retain(|row| row.decision != Some(Decision::Pending));
-        self.visible = visible;
+        let mut changed = Vec::new();
+        self.visible.retain(|_, entry| {
+            let Some(fact) = entry.current.take() else {
+                return false;
+            };
+            if entry.previous != Some(fact) && fact.decision != Some(Decision::Pending) {
+                changed.push(fact);
+            }
+            entry.previous = Some(fact);
+            true
+        });
         changed
     }
 }
@@ -225,5 +233,7 @@ mod tests {
         assert_eq!(row["decision"], "adopted");
         assert_eq!(row["approved"], false);
         assert!(history.observe(Some(&after)).is_empty());
+        assert!(history.observe(None).is_empty());
+        assert_eq!(history.observe(Some(&after)).len(), 1);
     }
 }
