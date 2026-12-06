@@ -400,6 +400,7 @@ fn run_steps(
                     CoreRunEvent::HearthFuel(rows) => ("hearth_fuel", rows.len()),
                     CoreRunEvent::Restitution(rows) => ("restitution", rows.len()),
                     CoreRunEvent::Loans(rows) => ("personal_loans", rows.len()),
+                    CoreRunEvent::GroundCaches(rows) => ("ground_caches", rows.len()),
                     CoreRunEvent::InquiryOpened(rows) => ("inquiries_opened", rows.len()),
                     CoreRunEvent::Repairs { events, .. } => ("site_repairs", events.len()),
                     CoreRunEvent::Construction { events, .. } => ("construction", events.len()),

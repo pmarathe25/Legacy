@@ -216,6 +216,9 @@ pub enum DecisionPhase {
     LocalCarrying {
         meal_people: Vec<u64>,
     },
+    GroundCaches {
+        meal_people: Vec<u64>,
+    },
     HaulingRequests {
         meal_people: Vec<u64>,
     },
@@ -720,6 +723,7 @@ impl CoreSchedule {
         | DecisionPhase::ChosenWork { meal_people, .. }
         | DecisionPhase::Construction { meal_people }
         | DecisionPhase::LocalCarrying { meal_people }
+        | DecisionPhase::GroundCaches { meal_people }
         | DecisionPhase::HaulingRequests { meal_people }
         | DecisionPhase::Hauling { meal_people }
         | DecisionPhase::FoodSearch { meal_people }
@@ -794,6 +798,7 @@ pub enum CoreRunEvent {
     Provisions(Vec<game_lots::TransactionOutcome>),
     Meetings(Vec<game_social::Encounter>),
     SocialReactions(Vec<game_social::affect::Reaction>),
+    GroundCaches(Vec<GroundCacheEvent>),
     ElapsedEncounters {
         at_millis: u128,
         meetings: Vec<game_social::Encounter>,
@@ -1285,6 +1290,11 @@ impl CoreHost {
         }
     }
     fn after_construction(&self, meal_people: Vec<u64>) -> DecisionPhase {
+        if self.local_transport.as_ref().and_then(|owner| owner.caches.as_ref())
+            .is_some_and(|owner| !owner.preferences.is_empty())
+        {
+            return DecisionPhase::GroundCaches { meal_people };
+        }
         if self.local_transport.is_some() {
             DecisionPhase::LocalCarrying { meal_people }
         } else {
@@ -4322,6 +4332,21 @@ impl CoreHost {
                         }
                         let next = self.after_construction(meal_people);
                         self.schedule.as_mut().expect("active schedule").phase = next;
+                    }
+                    DecisionPhase::GroundCaches { mut meal_people } => {
+                        let mut busy = blocked.to_vec();
+                        busy.extend(meal_people.iter().copied());
+                        busy.par_sort_unstable();
+                        busy.dedup();
+                        let events = attempt!('run, self.choose_personal_caches(&busy));
+                        if !events.is_empty() {
+                            meal_people.extend(events.iter().map(|row| row.person));
+                            meal_people.par_sort_unstable();
+                            meal_people.dedup();
+                            run.events.push(CoreRunEvent::GroundCaches(events));
+                        }
+                        self.schedule.as_mut().expect("active schedule").phase =
+                            DecisionPhase::LocalCarrying { meal_people };
                     }
                     DecisionPhase::LocalCarrying { mut meal_people } => {
                         let mut busy = blocked.to_vec();

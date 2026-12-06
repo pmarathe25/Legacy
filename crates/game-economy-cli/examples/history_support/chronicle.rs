@@ -403,6 +403,7 @@ impl Chronicle {
                 | "promise_transfers"
                 | "promise_declines"
                 | "personal_loans"
+                | "ground_caches"
         ) {
             return;
         }
@@ -762,6 +763,13 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
             label: "delivered promises",
             actor: Some(row["debtor"].as_u64()?),
             other: Some(row["creditor"].as_u64()?),
+        });
+    }
+    if kind == "ground_caches" {
+        return Some(Receipt {
+            label: if row["created"].as_bool()? { "personal ground caches opened" } else { "ground caches replenished" },
+            actor: row["person"].as_u64(),
+            other: None,
         });
     }
     if kind == "personal_loans" {

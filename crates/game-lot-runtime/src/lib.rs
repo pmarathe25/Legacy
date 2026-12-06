@@ -299,6 +299,15 @@ impl Runtime {
         self.store.footprints()
     }
 
+    pub fn last_inventory_id(&self) -> u64 {
+        let rows = self.store.containers();
+        let end = rows.partition_point(|row| matches!(row.place, Place::Inventory(_)));
+        match rows[..end].last().map(|row| row.place) {
+            Some(Place::Inventory(id)) => id,
+            _ => 0,
+        }
+    }
+
     pub fn custody(&self, place: Place) -> Option<&game_lots::Container> {
         self.store.container(place)
     }

@@ -309,6 +309,7 @@ fn hearth_scaling() {
             region: 1,
             name: format!("Room {id}"),
             structure: None,
+            ground_cache: None,
         });
         scenario
             .core

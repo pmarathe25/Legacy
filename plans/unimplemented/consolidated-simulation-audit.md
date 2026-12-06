@@ -14,6 +14,13 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- A person can leave surplus in a finite ground cache beside the local
+  stock. Their preference sets the amount of space they want and the food
+  portions to keep. A person may decline, and a cache that cannot free the
+  requested space receives nothing. The same cache is accessible on return
+  and retains its actual lots across saves. One- and six-worker replays
+  agree across different elapsed advance sizes.
+
 - A person can offer a real loan in exchange for a future promise. The
   borrower acts on the heard offer and their own situation. Custody arbitration
   has to transfer the full principal before the promise opens. People can

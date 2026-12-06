@@ -92,9 +92,13 @@ impl CoreHost {
             (person.region == Some(store.region)).then(|| NearbyStore {
                 id: store.id,
                 name: store.name.clone(),
-                reachable: owner.walking.as_ref().is_none_or(|walking| {
-                    walking.present(person.id, store.region, Endpoint::Store { id: store.id })
-                }),
+                reachable: if store.ground_cache.is_some() {
+                    self.regional_stock_reachable(person.id, store.region)
+                } else {
+                    owner.walking.as_ref().is_none_or(|walking| {
+                        walking.present(person.id, store.region, Endpoint::Store { id: store.id })
+                    })
+                },
             })
         }).collect())
     }
@@ -133,6 +137,16 @@ impl CoreHost {
             return Err("the controlled person is unavailable for carrying".into());
         }
         let owner = self.local_transport.as_ref().ok_or("local stores are unavailable")?;
+        let at_cache = owner.stores.binary_search_by_key(&store, |row| row.id).ok()
+            .filter(|&slot| owner.stores[slot].ground_cache.is_some());
+        if let Some(slot) = at_cache {
+            let region = owner.stores[slot].region;
+            if self.core.person(person).and_then(|row| row.region) != Some(region)
+                || !self.regional_stock_reachable(person, region)
+            {
+                return Err("the ground cache is outside physical reach".into());
+            }
+        }
         let tick = self.core.physical.tick();
         let view = self.core.physical.view(tick)?;
         let plan = game_economy_local_transport::Context {
@@ -145,7 +159,7 @@ impl CoreHost {
             busy: &[],
             max_hunger: u32::MAX,
             manual: Some(game_economy_local_transport::Manual { person, store, good, quantity, deposit }),
-            walking: owner.walking.as_ref(),
+            walking: if at_cache.is_some() { None } else { owner.walking.as_ref() },
             storage_celsius: &|place| self.core.physical.storage_celsius(place),
         }.prepare(1)?;
         Ok(self.commit_local_carries(plan)?.events.iter().any(|row| row.moved))

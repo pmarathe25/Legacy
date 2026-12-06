@@ -493,7 +493,10 @@ struct StockSurveyConfig {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct LocalTransportConfig {
+    #[serde(default)]
     stores: Vec<LocalStoreConfig>,
+    #[serde(default)]
+    cache_preferences: Vec<game_economy::CachePreference>,
     #[serde(default)]
     policies: Vec<LocalTransportPolicyConfig>,
     #[serde(default)]
@@ -3227,6 +3230,7 @@ fn build_scenario(
                         region: store.region,
                         name: store.name,
                         structure: store.structure,
+                        ground_cache: None,
                     })
                 })
                 .collect::<Result<Vec<_>, String>>()?;
@@ -3266,10 +3270,17 @@ fn build_scenario(
             }).collect::<Result<Vec<_>, String>>()?;
             interests.sort_unstable_by_key(|row| (row.person, row.store, row.good));
             let discussion = (!interests.is_empty()).then(|| std::sync::Arc::new(game_economy::StockingDiscussion { interests }));
+            let mut preferences = config.cache_preferences;
+            preferences.sort_unstable_by_key(|row| row.person);
+            let caches = (!preferences.is_empty()).then(|| std::sync::Arc::new(game_economy::GroundCaches {
+                preferences,
+                places: Vec::new(),
+            }));
             Ok::<_, String>(game_economy::LocalTransport {
                 stores,
                 policies,
                 discussion,
+                caches,
                 preservation: config
                     .preservation
                     .into_iter()

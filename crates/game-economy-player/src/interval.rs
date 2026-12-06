@@ -146,6 +146,17 @@ impl<'a> Player<'a> {
             .respond_to_controlled_promise(self.person, contract, reply)
     }
 
+    pub fn cache_surplus(
+        &mut self,
+        desired_free_space: std::num::NonZeroU64,
+        capacity: std::num::NonZeroU64,
+        keep_food_portions: u64,
+    ) -> Result<Option<game_economy::core_interval::GroundCacheEvent>, String> {
+        self.host.cache_controlled_surplus(self.person, game_economy::CachePreference {
+            person: self.person, willing: true, desired_free_space, capacity, keep_food_portions,
+        })
+    }
+
     pub fn loan_offers(&self) -> Result<Vec<LoanOffer>, String> {
         self.host.controlled_loan_offers(self.person)
     }

@@ -717,6 +717,7 @@ mod tests {
                         region: 1,
                         name: "store".into(),
                         structure: None,
+                        ground_cache: None,
                     }];
                     restored
                         .validate(&people, &stores, &HashSet::from([1]), 2)

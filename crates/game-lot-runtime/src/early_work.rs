@@ -528,6 +528,63 @@ impl Runtime {
         }) {
             return Err("construction custody has no matching movement".into());
         }
+        self.stage_conditional_storage(interval, &actions, containers, &sites, seed)
+    }
+
+    /// Move surplus into finite personal ground storage, creating a holder only for
+    /// a successful deposit. Existing holders can participate in the same batch.
+    pub fn prepare_interval_cache_deposits(
+        &self,
+        actions: &[Transaction],
+        containers: &[(u64, game_lots::Container)],
+        seed: u64,
+    ) -> Result<IntervalConsumptionDraft, String> {
+        let interval = self.work_interval.as_ref().ok_or("no physical work interval")?;
+        if interval.tick != self.tick()
+            || interval.custody_revision != self.store.revision()
+            || interval.elapsed_millis >= self.tick_millis
+        {
+            return Err("ground storage requires a valid partial interval".into());
+        }
+        let mut actions: Vec<_> = actions.par_iter().cloned().collect();
+        actions.par_sort_unstable_by_key(|row| row.id);
+        let mut openings: Vec<_> = containers.par_iter()
+            .map(|(action, holder)| (*action, holder.place)).collect();
+        openings.par_sort_unstable_by_key(|row| row.0);
+        if openings.par_windows(2).any(|rows| rows[0].0 == rows[1].0)
+            || openings.par_iter().any(|&(id, place)| {
+                !matches!(place, Place::Inventory(_))
+                    || actions.binary_search_by_key(&id, |row| row.id).ok().is_none_or(|slot| {
+                        !actions[slot].movements.iter().all(|movement| movement.to == Some(place))
+                    })
+            })
+            || actions.par_iter().any(|action| {
+                action.movements.is_empty() || !action.creations.is_empty()
+                    || action.movements.iter().any(|movement| {
+                        movement.from != Place::Person(action.id)
+                            || !matches!(movement.to, Some(Place::Inventory(_)))
+                    })
+            })
+        {
+            return Err("invalid personal ground storage movement".into());
+        }
+        self.epoch.checked_add(1).ok_or("physical work revision overflow")?;
+        renumber_operations(&mut actions)?;
+        if containers.is_empty() {
+            return self.prepare_interval_transfer(&actions, seed);
+        }
+        game_lot_work::validate_actions(&self.catalog, &actions)?;
+        self.stage_conditional_storage(interval, &actions, containers, &openings, seed)
+    }
+
+    fn stage_conditional_storage(
+        &self,
+        interval: &WorkInterval,
+        actions: &[Transaction],
+        containers: &[(u64, game_lots::Container)],
+        openings: &[(u64, Place)],
+        seed: u64,
+    ) -> Result<IntervalConsumptionDraft, String> {
         let flat: Option<Vec<_>> = if !actions.is_empty() && actions.len() == containers.len() {
             actions
                 .par_iter()
@@ -561,14 +618,14 @@ impl Runtime {
                     .map(|(_, container)| container.clone())
                     .collect();
                 self.store
-                    .prepare_with_empty(seed, &actions, additions, false)?
+                    .prepare_with_empty(seed, actions, additions, false)?
             }
         };
         let mut outcomes: Vec<_> = custody.transactions().par_iter().copied().collect();
         if outcomes.par_windows(2).any(|rows| rows[0].id > rows[1].id) {
             outcomes.par_sort_unstable_by_key(|row| row.id);
         }
-        let retire: Vec<_> = sites
+        let retire: Vec<_> = openings
             .par_iter()
             .filter(|(id, _)| {
                 outcomes
@@ -580,7 +637,7 @@ impl Runtime {
             .collect();
         self.store.retire_in(&mut custody, retire)?;
         if !custody.spoiled().is_empty() {
-            return Err("interval construction cannot publish pending spoilage".into());
+            return Err("interval storage cannot publish pending spoilage".into());
         }
         Ok(IntervalConsumptionDraft {
             epoch: self.epoch,

@@ -129,6 +129,17 @@ received. Use `loan offer` to propose terms and `loan reply` to accept, decline,
 or withdraw. An accepted transfer reports the promise ID for the existing
 `deliver` command. The borrower chooses whether to deliver the repayment.
 
+## Ground caches
+
+Each `[[local_transport.cache_preferences]]` entry gives a person a target
+for free carrying space, a cache capacity, and a number of food portions to
+keep. A person can leave surplus alongside the regional stock and use the
+same cache on a later visit. Each cache has finite capacity.
+
+The interval player can use `cache DESIRED_FREE_SPACE CAPACITY` to leave
+surplus. `stores` shows the resulting cache ID and its current reachability.
+`take-from-store` retrieves goods that are still present and fit in the pack.
+
 ## Content and implementation
 
 Scenario TOML files live in `content/scenarios`. Object and recipe content

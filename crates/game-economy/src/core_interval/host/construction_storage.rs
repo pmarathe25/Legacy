@@ -90,6 +90,7 @@ impl CoreHost {
                     id,
                     region: site.region,
                     name: (*name).to_owned(),
+                    ground_cache: None,
                     structure: Some(StoreStructure {
                         site: site.id,
                         celsius: design.celsius,

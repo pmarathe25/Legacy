@@ -1,4 +1,5 @@
 //! Distinct local stores and personal choices to carry goods between them.
+pub mod cache;
 pub mod consultation;
 pub mod discussion;
 pub mod goal;
@@ -21,6 +22,8 @@ pub struct Store {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub structure: Option<StoreStructure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ground_cache: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,6 +91,8 @@ pub struct LocalTransport {
     pub policies: Vec<Policy>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub discussion: Option<std::sync::Arc<discussion::Discussion>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caches: Option<std::sync::Arc<cache::Caches>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub preservation: Vec<preservation::Preference>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -104,6 +109,7 @@ impl Clone for LocalTransport {
             stores: self.stores.par_iter().cloned().collect(),
             policies: self.policies.par_iter().cloned().collect(),
             discussion: self.discussion.clone(),
+            caches: self.caches.clone(),
             preservation: self.preservation.par_iter().cloned().collect(),
             goal_fetchers: self.goal_fetchers.par_iter().cloned().collect(),
             events: self.events.par_iter().cloned().collect(),
@@ -235,6 +241,7 @@ impl LocalTransport {
             stores: self.stores.par_iter().cloned().collect(),
             policies: self.policies.par_iter().cloned().collect(),
             discussion: self.discussion.clone(),
+            caches: self.caches.clone(),
             preservation: self.preservation.par_iter().cloned().collect(),
             goal_fetchers: self.goal_fetchers.par_iter().cloned().collect(),
             events: self.events.par_iter().cloned().collect(),
@@ -262,6 +269,21 @@ impl LocalTransport {
     ) -> Result<(), String> {
         let regions: HashSet<_> = view
             .regions().iter().copied().collect();
+        if let Some(caches) = &self.caches {
+            caches.validate(|id| people.contains(&id), |id| {
+                let index = self.stores.binary_search_by_key(&id, |row| row.id).ok()?;
+                let row = &self.stores[index];
+                row.ground_cache.map(|owner| (owner, row.region))
+            })?;
+        }
+        if self.stores.par_iter().any(|row| {
+            row.ground_cache.is_some_and(|person| {
+                row.structure.is_some() || self.caches.as_ref().and_then(|caches| caches.get(person, row.region))
+                    .is_none_or(|cache| cache.store != row.id)
+            })
+        }) {
+            return Err("ground storage has no matching physical cache".into());
+        }
         let endpoint = |end: Endpoint, region, good, person| match end {
             Endpoint::Stock => view.container(end.place(region, good, person)).is_some(),
             Endpoint::Person => view.container(Place::Person(person)).is_some(),
