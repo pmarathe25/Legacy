@@ -14,6 +14,18 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- People can choose to eat portions physically present at a store they
+  can reach. A shared portion is consumed once, even when several people
+  choose it. A person can decline or eat from their own pack. The history
+  records the actual source, and the controlled player can choose a store
+  meal without an automatic preference.
+- A creditor can sell an outstanding claim for actual goods. A purchaser
+  can accept the price before the borrower acknowledges a new recipient.
+  The borrower remains free to refuse or fail to repay. In the six-hour
+  minute scenario, person 56's first loan was redirected to person 54.
+  One-minute advances on four workers and ten-minute advances on one worker
+  produced identical saved state.
+
 - People can form their own trade units after repeating a real exchange.
   Another person in the same trade may remember the quantity without using
   it as a unit. A speaker can explain a quantity, and the listener can

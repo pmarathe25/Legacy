@@ -89,6 +89,8 @@ pub struct Lending {
     pub lending_choices: Vec<LendingChoice>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub borrowing_choices: Vec<BorrowingChoice>,
+    #[serde(default, skip_serializing_if = "super::endorsement::Endorsements::is_empty")]
+    pub endorsements: super::endorsement::Endorsements,
 }
 
 fn first_offer() -> u64 {
@@ -102,6 +104,7 @@ impl Default for Lending {
             offers: Vec::new(),
             lending_choices: Vec::new(),
             borrowing_choices: Vec::new(),
+            endorsements: super::endorsement::Endorsements::default(),
         }
     }
 }

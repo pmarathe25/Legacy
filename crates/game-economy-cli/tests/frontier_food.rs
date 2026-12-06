@@ -5,6 +5,15 @@ use std::{
 };
 
 fn opening(food: u64, known_open_road: bool, from_store: bool) -> CoreHostSnapshot {
+    opening_with_store_meal(food, known_open_road, from_store, false)
+}
+
+fn opening_with_store_meal(
+    food: u64,
+    known_open_road: bool,
+    from_store: bool,
+    with_meal: bool,
+) -> CoreHostSnapshot {
     let mut scenario = format!(
         r#"
 seed = 29
@@ -127,6 +136,17 @@ location = { kind = "at", region = 1, endpoint = { kind = "store", id = 1 } }
 "#,
         );
     }
+    if with_meal {
+        scenario = scenario.replace("[local_transport]\n", "[local_transport]\nstore_meals = [{ person = 1, store = 1, willing = true }, { person = 2, store = 1, willing = false }]\n");
+        scenario = scenario.replace("capacity = 50\n", "capacity = 50\ngoods = { grain = 10 }\n");
+        scenario.push_str(
+            r#"
+[[local_transport.walking.positions]]
+person = 2
+location = { kind = "at", region = 1, endpoint = { kind = "store", id = 1 } }
+"#,
+        );
+    }
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let path = std::env::temp_dir().join(format!(
         "legacy-food-frontier-{}-{}.toml",
@@ -223,4 +243,94 @@ fn a_scout_can_walk_to_stock_then_travel_and_eat_across_reloads() {
         }
         previous = Some(current);
     }
+}
+
+#[test]
+fn a_person_can_eat_at_a_store_while_a_neighbor_declines() {
+    let opening = opening_with_store_meal(80, true, true, true);
+    let mut host = CoreHost::resume(opening).unwrap();
+    let run = host.advance_continuous(125, &[]).unwrap();
+    assert_eq!(run.failure, None);
+    assert!(
+        run.events
+            .iter()
+            .any(|event| matches!(event, CoreRunEvent::StoreMeals(rows)
+        if rows.len() == 1 && rows[0].person == 1 && rows[0].store == 1 && rows[0].quantity == 10))
+    );
+    let state = host.snapshot();
+    let inventory = state
+        .core
+        .physical
+        .custody
+        .containers
+        .iter()
+        .find(|row| row.place == game_lots::Place::Inventory(1))
+        .unwrap();
+    assert!(inventory.lots.is_empty());
+    assert!(state.core.people[0].hunger < 12);
+    assert_eq!(state.core.people[1].hunger, 12);
+}
+
+#[test]
+fn a_single_stored_portion_is_consumed_once_across_worker_counts() {
+    let mut opening = opening_with_store_meal(80, true, true, true);
+    opening.local_transport.as_mut().unwrap().store_meals[1].willing = true;
+    let mut previous = None;
+    for workers in [1, 6] {
+        let result = rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut host = CoreHost::resume(opening.clone()).unwrap();
+                let run = host.advance_continuous(125, &[]).unwrap();
+                assert_eq!(run.failure, None);
+                let meals: Vec<_> = run
+                    .events
+                    .into_iter()
+                    .filter_map(|event| match event {
+                        CoreRunEvent::StoreMeals(meals) => Some(meals),
+                        _ => None,
+                    })
+                    .flatten()
+                    .collect();
+                assert_eq!(meals.len(), 1);
+                let state = host.snapshot();
+                assert_eq!(
+                    state
+                        .core
+                        .people
+                        .iter()
+                        .filter(|row| row.hunger < 12)
+                        .count(),
+                    1
+                );
+                (serde_json::to_vec(&state).unwrap(), meals)
+            });
+        if let Some(previous) = &previous {
+            assert_eq!(&result, previous);
+        }
+        previous = Some(result);
+    }
+}
+
+#[test]
+fn a_player_can_choose_a_portion_from_the_store_they_are_visiting() {
+    let mut opening = opening_with_store_meal(80, true, true, true);
+    opening.core.people[0].controlled = true;
+    let grain = opening
+        .core
+        .physical
+        .custody
+        .containers
+        .iter()
+        .find(|row| row.place == game_lots::Place::Inventory(1))
+        .unwrap()
+        .lots[0]
+        .good;
+    let mut host = CoreHost::resume(opening).unwrap();
+    let mut player = game_economy_player::interval::Player::new(&mut host, 1).unwrap();
+    assert!(player.eat_at_store(2, grain).is_err());
+    assert!(player.eat_at_store(1, grain).unwrap());
+    assert!(!player.eat_at_store(1, grain).unwrap());
 }

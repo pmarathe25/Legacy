@@ -375,3 +375,229 @@ fn measure_independent_and_concentrated_loan_choices() {
         }
     }
 }
+
+#[test]
+fn buying_a_claim_moves_goods_before_the_borrower_chooses_a_new_recipient() {
+    use game_economy::core_interval::{
+        ClaimEndorsementOutcome as Status, ClaimEndorsementReply as Reply, ClaimEndorsementRequest,
+    };
+
+    let (opening, good) = opening(true, 2, 2);
+    let mut host = CoreHost::resume(opening).unwrap();
+    advance(&mut host, 100);
+    let offer = Player::new(&mut host, 1)
+        .unwrap()
+        .offer_loan(terms(1, 2, good))
+        .unwrap()
+        .offer;
+    assert_eq!(
+        Player::new(&mut host, 2)
+            .unwrap()
+            .reply_to_loan(offer.id, LoanReply::Accept)
+            .unwrap()
+            .outcome,
+        Outcome::Funded { promise: 1 }
+    );
+    let request = ClaimEndorsementRequest {
+        contract: 1,
+        seller: 1,
+        purchaser: 3,
+        price_good: good,
+        price_quantity: NonZeroU64::new(3).unwrap(),
+        lifetime_millis: NonZeroU64::new(150).unwrap(),
+    };
+    let offered = Player::new(&mut host, 1)
+        .unwrap()
+        .endorse_claim(request)
+        .unwrap();
+    assert_eq!(offered.outcome, Status::Proposed);
+    assert_eq!(
+        Player::new(&mut host, 2)
+            .unwrap()
+            .reply_to_endorsement(offered.endorsement.id, Reply::Decline)
+            .unwrap()
+            .outcome,
+        Status::Declined
+    );
+    let bought = Player::new(&mut host, 3)
+        .unwrap()
+        .reply_to_endorsement(offered.endorsement.id, Reply::Buy)
+        .unwrap();
+    assert_eq!(bought.outcome, Status::Purchased);
+    let state = host.snapshot();
+    assert_eq!(
+        (stock(&state, 1), stock(&state, 2), stock(&state, 3)),
+        (8, 5, 5)
+    );
+    assert_eq!(state.agreements.unwrap().contracts[0].creditor, 1);
+    host = reload(&host);
+    advance(&mut host, 200);
+    let mut debtor = Player::new(&mut host, 2).unwrap();
+    assert_eq!(debtor.endorsements().unwrap(), vec![bought.endorsement]);
+    let acknowledged = debtor
+        .reply_to_endorsement(offered.endorsement.id, Reply::Acknowledge)
+        .unwrap();
+    assert_eq!(acknowledged.outcome, Status::Redirected);
+    assert!(debtor.deliver_promise(1, 4).unwrap());
+    let finished = host.snapshot();
+    assert_eq!(
+        (
+            stock(&finished, 1),
+            stock(&finished, 2),
+            stock(&finished, 3)
+        ),
+        (8, 1, 9)
+    );
+    assert_eq!(finished.agreements.unwrap().contracts[0].creditor, 3);
+}
+
+#[test]
+fn an_acknowledged_endorsement_stays_unfunded_when_the_purchaser_lacks_goods() {
+    use game_economy::core_interval::{
+        ClaimEndorsementOutcome as Status, ClaimEndorsementReply as Reply, ClaimEndorsementRequest,
+    };
+    let (opening, good) = opening(true, 2, 2);
+    let mut host = CoreHost::resume(opening).unwrap();
+    advance(&mut host, 100);
+    let offer = Player::new(&mut host, 1)
+        .unwrap()
+        .offer_loan(terms(1, 2, good))
+        .unwrap()
+        .offer;
+    Player::new(&mut host, 2)
+        .unwrap()
+        .reply_to_loan(offer.id, LoanReply::Accept)
+        .unwrap();
+    let offer = Player::new(&mut host, 1)
+        .unwrap()
+        .endorse_claim(ClaimEndorsementRequest {
+            contract: 1,
+            seller: 1,
+            purchaser: 3,
+            price_good: good,
+            price_quantity: NonZeroU64::new(10).unwrap(),
+            lifetime_millis: NonZeroU64::new(150).unwrap(),
+        })
+        .unwrap()
+        .endorsement;
+    assert_eq!(
+        Player::new(&mut host, 2)
+            .unwrap()
+            .reply_to_endorsement(offer.id, Reply::Acknowledge)
+            .unwrap()
+            .outcome,
+        Status::Acknowledged
+    );
+    assert_eq!(
+        Player::new(&mut host, 3)
+            .unwrap()
+            .reply_to_endorsement(offer.id, Reply::Buy)
+            .unwrap()
+            .outcome,
+        Status::Unavailable
+    );
+    let state = host.snapshot();
+    assert_eq!(
+        (stock(&state, 1), stock(&state, 2), stock(&state, 3)),
+        (5, 5, 8)
+    );
+    assert_eq!(state.agreements.unwrap().contracts[0].creditor, 1);
+    advance(&mut host, 150);
+    assert!(
+        Player::new(&mut host, 3)
+            .unwrap()
+            .endorsements()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn people_can_independently_sell_buy_and_recognize_an_outstanding_claim() {
+    use game_agreements::endorsement::choices::{Choices, Debtor, Purchaser, Seller};
+    use game_economy::core_interval::ClaimEndorsementOutcome as Stage;
+
+    let mut opening = independent_choices(2);
+    let lending = opening
+        .agreements
+        .as_mut()
+        .unwrap()
+        .lending
+        .as_mut()
+        .unwrap();
+    lending.lending_choices.truncate(1);
+    let terms = &mut lending.lending_choices[0].terms;
+    terms.repay_after_millis = NonZeroU64::new(1000).unwrap();
+    lending.endorsements.choices = Some(Choices {
+        sellers: vec![Seller {
+            person: 1,
+            purchaser: 3,
+            willing: true,
+            price_good: terms.principal_good,
+            price_quantity: NonZeroU64::new(3).unwrap(),
+            lifetime_millis: NonZeroU64::new(600).unwrap(),
+            minimum_outstanding: 1,
+        }],
+        purchasers: vec![Purchaser {
+            person: 3,
+            willing: true,
+            maximum_price: NonZeroU64::new(3).unwrap(),
+            min_debtor_trust: None,
+            pressure_threshold: None,
+        }],
+        debtors: vec![Debtor {
+            person: 2,
+            willing: true,
+            min_purchaser_trust: None,
+            pressure_threshold: None,
+        }],
+    });
+    let mut previous = None;
+    for (workers, advances) in [(1, vec![925]), (6, vec![185, 270, 470])] {
+        let current = rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut host = CoreHost::resume(opening.clone()).unwrap();
+                let mut stages = Vec::new();
+                for delta in advances {
+                    let run = host.advance_continuous(delta, &[]).unwrap();
+                    assert_eq!(run.failure, None);
+                    stages.extend(
+                        run.events
+                            .into_iter()
+                            .filter_map(|event| match event {
+                                CoreRunEvent::Endorsements(rows) => Some(rows),
+                                _ => None,
+                            })
+                            .flatten(),
+                    );
+                    host = reload(&host);
+                }
+                let state = host.snapshot();
+                assert_eq!(
+                    (stock(&state, 1), stock(&state, 2), stock(&state, 3)),
+                    (8, 5, 5)
+                );
+                assert_eq!(state.agreements.as_ref().unwrap().contracts[0].creditor, 3);
+                (serde_json::to_vec(&state).unwrap(), stages)
+            });
+        assert_eq!(
+            current
+                .1
+                .iter()
+                .map(|row| (row.actor, row.at_millis, row.outcome))
+                .collect::<Vec<_>>(),
+            [
+                (1, 250, Stage::Proposed),
+                (3, 500, Stage::Purchased),
+                (2, 750, Stage::Redirected)
+            ]
+        );
+        if let Some(previous) = &previous {
+            assert_eq!(&current, previous);
+        }
+        previous = Some(current);
+    }
+}

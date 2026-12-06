@@ -159,7 +159,7 @@ impl Runtime {
         })
     }
 
-    /// Stage food consumed in personal custody or at its regional stock.
+    /// Stage food consumed in personal custody or from nearby stock or storage.
     /// The host validates physical access for each person before planning it.
     pub fn prepare_interval_food_consumption(
         &self,
@@ -167,7 +167,7 @@ impl Runtime {
         seed: u64,
     ) -> Result<IntervalConsumptionDraft, String> {
         self.prepare_interval_consumption_at(actions, seed, |place| {
-            matches!(place, Place::Person(_) | Place::Stock { .. })
+            matches!(place, Place::Person(_) | Place::Stock { .. } | Place::Inventory(_))
         })
     }
 

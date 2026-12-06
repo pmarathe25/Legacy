@@ -405,6 +405,8 @@ impl Chronicle {
                 | "personal_loans"
                 | "ground_caches"
                 | "trade_units"
+                | "store_meals"
+                | "endorsements"
         ) {
             return;
         }
@@ -765,6 +767,26 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
             label: "delivered promises",
             actor: Some(row["debtor"].as_u64()?),
             other: Some(row["creditor"].as_u64()?),
+        });
+    }
+    if kind == "endorsements" {
+        let (label, counterparty) = match row["outcome"].as_str()? {
+            "proposed" => ("outstanding claims offered", "purchaser"),
+            "purchased" => ("outstanding claims purchased", "seller"),
+            "redirected" => ("borrowers recognized a new promise recipient", "purchaser"),
+            "unavailable" => ("claim purchases that failed", "seller"),
+            _ => return None,
+        };
+        return Some(Receipt {
+            label, actor: row["actor"].as_u64(),
+            other: row["endorsement"]["terms"][counterparty].as_u64(),
+        });
+    }
+    if kind == "store_meals" {
+        return Some(Receipt {
+            label: "meals eaten at stores",
+            actor: row["person"].as_u64(),
+            other: None,
         });
     }
     if kind == "trade_units" {

@@ -1,7 +1,7 @@
 //! Elapsed deadline and party indexes rebuilt when agreement statuses change.
 use crate::{Agreements, Contract, Event, EventKind, Status};
 use rayon::prelude::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 type PartiesAndGood = (u64, u64, u32);
 const BLOCK: usize = 4096;
 pub struct Runtime {
@@ -83,6 +83,31 @@ impl Runtime {
             self.pending.append(&mut new);
             self.pending[self.cursor..].par_sort_unstable();
         }
+    }
+
+    /// Only changed pairs may have gained or lost their longest outstanding promise.
+    pub fn refresh_parties(&mut self, state: &Agreements, pairs: &[(u64, u64, u32)]) {
+        let affected: HashSet<_> = pairs.iter().copied().collect();
+        let latest = self.open_contracts(state).filter_map(|row| {
+            let key = (row.debtor, row.creditor, row.good);
+            (affected.contains(&key) && matches!(row.status, Status::Active | Status::Proposed))
+                .then_some((key, row.due))
+        }).fold(HashMap::<PartiesAndGood, u64>::new, |mut recent, (key, due)| {
+            recent.entry(key).and_modify(|old| *old = (*old).max(due)).or_insert(due);
+            recent
+        }).reduce(HashMap::new, |mut left, mut right| {
+            if left.len() < right.len() {
+                std::mem::swap(&mut left, &mut right);
+            }
+            for (key, due) in right {
+                left.entry(key).and_modify(|old| *old = (*old).max(due)).or_insert(due);
+            }
+            left
+        });
+        for key in &affected {
+            self.last_due_by_party.remove(key);
+        }
+        self.last_due_by_party.extend(latest);
     }
 
     pub fn has_open_contracts(&self) -> bool {

@@ -173,6 +173,22 @@ impl<'a> Player<'a> {
         })
     }
 
+    pub fn endorsements(&self) -> Result<Vec<game_economy::core_interval::ClaimEndorsement>, String> {
+        self.host.controlled_endorsements(self.person)
+    }
+
+    pub fn endorse_claim(
+        &mut self, request: game_economy::core_interval::ClaimEndorsementRequest,
+    ) -> Result<game_economy::core_interval::ClaimEndorsementEvent, String> {
+        self.host.propose_controlled_endorsement(self.person, request)
+    }
+
+    pub fn reply_to_endorsement(
+        &mut self, id: u64, reply: game_economy::core_interval::ClaimEndorsementReply,
+    ) -> Result<game_economy::core_interval::ClaimEndorsementEvent, String> {
+        self.host.reply_to_controlled_endorsement(self.person, id, reply)
+    }
+
     pub fn loan_offers(&self) -> Result<Vec<LoanOffer>, String> {
         self.host.controlled_loan_offers(self.person)
     }
@@ -437,6 +453,10 @@ impl<'a> Player<'a> {
     pub fn salvage(&mut self, site: u64, good: u32, quantity: u64) -> Result<bool, String> {
         self.host
             .salvage_controlled_site(self.person, site, good, quantity)
+    }
+
+    pub fn eat_at_store(&mut self, store: u64, good: u32) -> Result<bool, String> {
+        self.host.eat_controlled_at_store(self.person, store, good)
     }
 
     pub fn eat(&mut self, good: u32) -> Result<bool, String> {

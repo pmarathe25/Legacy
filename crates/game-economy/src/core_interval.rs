@@ -77,6 +77,11 @@ pub use host::{RestitutionEvent, RestitutionOutcome};
 pub use host::GroundCacheEvent;
 pub use game_market::conventions::{Change as TradeUnitChange, Unit as TradeUnit};
 pub use game_agreements::lending::{Event as LoanEvent, LendingChoice, LoanOffer, LoanTerms, Reply as LoanReply};
+pub use game_agreements::endorsement::choices::Seller as ClaimSellerPreference;
+pub use game_agreements::endorsement::{
+    Endorsement as ClaimEndorsement, Event as ClaimEndorsementEvent, Outcome as ClaimEndorsementOutcome,
+    Reply as ClaimEndorsementReply, Request as ClaimEndorsementRequest,
+};
 pub use game_economy_taking::restitution::Recommendation as RestitutionRecommendation;
 pub use host::{CoreFaunaTransitions, CoreTacticalResult, EncounterClock};
 pub use host::FarmReview;
@@ -1059,6 +1064,8 @@ impl CoreInterval {
                             game_lots::Place::Stock { region, good } => {
                                 person.region != Some(region) || meal.good != good
                             }
+                            game_lots::Place::Inventory(id) => person.region.is_none()
+                                || self.physical.custody(game_lots::Place::Inventory(id)).is_none(),
                             _ => true,
                         }
                 })

@@ -137,13 +137,23 @@ received. Use `loan offer` to propose terms and `loan reply` to accept, decline,
 or withdraw. An accepted transfer reports the promise ID for the existing
 `deliver` command. The borrower chooses whether to deliver the repayment.
 
+A holder can offer an outstanding claim with `loan endorse`. The purchaser
+pays with carried goods and takes the risk that the borrower may refuse.
+The borrower can acknowledge the new recipient after hearing about the sale.
+Use `loan endorsements` to see offers, their promised repayment, and their
+stated purchase price. Scenarios can give sellers, purchasers, and borrowers
+separate preferences for these choices.
+
 ## Looking for food
 
 A `frontier` preference in `[[food_search.travel_choices]]` lets a person
 consider scouting when their current food prospects are poor. They compare
 an accessible road, their hunger, and their own willingness to explore.
 The trip has its own history receipt and can include a walk from a store
-back to the regional stock before departure.
+back to the regional stock before departure. In `[local_transport]`,
+`store_meals` lets each person choose whether to eat from a named reachable
+store. A meal consumes one physical portion from that store. The interval
+player can use `eat-at STORE GOOD`.
 
 ## Ground caches
 

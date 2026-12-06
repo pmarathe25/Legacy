@@ -145,6 +145,8 @@ struct Scenario {
     #[serde(default)]
     loan_offering: Vec<LoanOfferConfig>,
     #[serde(default)]
+    endorsement_offering: Vec<EndorsementOfferConfig>,
+    #[serde(default)]
     work_promise_offering: Vec<WorkPromiseOfferConfig>,
     #[serde(default)]
     work_requests: Option<game_autowork::requests::Requests>,
@@ -500,6 +502,8 @@ struct LocalTransportConfig {
     #[serde(default)]
     cache_preferences: Vec<game_economy::CachePreference>,
     #[serde(default)]
+    store_meals: Vec<game_economy::StoreMealPreference>,
+    #[serde(default)]
     policies: Vec<LocalTransportPolicyConfig>,
     #[serde(default)]
     stocking_interests: Vec<StockingInterestConfig>,
@@ -708,6 +712,20 @@ struct SharedDiscoveryConfig {
     #[serde(default)]
     trust_weight: i64,
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EndorsementOfferConfig {
+    person: u64,
+    purchaser: u64,
+    price: String,
+    price_quantity: std::num::NonZeroU64,
+    lifetime_millis: std::num::NonZeroU64,
+    #[serde(default)]
+    willing: bool,
+    #[serde(default)]
+    minimum_outstanding: u64,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct LoanOfferConfig {
@@ -2729,6 +2747,21 @@ fn build_scenario(
         lending.lending_choices.extend(choices);
         lending.lending_choices.sort_unstable_by_key(|row| row.terms.lender);
     }
+    if !scenario.endorsement_offering.is_empty() {
+        let lending = agreements.as_mut().and_then(|owner| owner.lending.as_mut())
+            .ok_or("endorsement offering requires personal lending")?;
+        let preferences = lending.endorsements.choices.get_or_insert_with(Default::default);
+        let sellers = scenario.endorsement_offering.into_iter().map(|row| {
+            Ok(game_economy::core_interval::ClaimSellerPreference {
+                person: row.person, purchaser: row.purchaser, willing: row.willing,
+                price_good: *goods.get(row.price.as_str()).ok_or_else(|| format!("unknown endorsement price {}", row.price))?,
+                price_quantity: row.price_quantity, lifetime_millis: row.lifetime_millis,
+                minimum_outstanding: row.minimum_outstanding,
+            })
+        }).collect::<Result<Vec<_>, String>>()?;
+        preferences.sellers.extend(sellers);
+        preferences.sellers.sort_unstable_by_key(|row| row.person);
+    }
     if !scenario.promise_offering.is_empty() {
         let owner = agreements
             .as_mut()
@@ -3283,6 +3316,7 @@ fn build_scenario(
                 policies,
                 discussion,
                 caches,
+                store_meals: config.store_meals,
                 preservation: config
                     .preservation
                     .into_iter()

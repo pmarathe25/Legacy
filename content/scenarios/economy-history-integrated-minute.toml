@@ -2184,6 +2184,11 @@ target_sites = 1
 willing = true
 
 [local_transport]
+store_meals = [
+    { person = 47, store = 1, willing = true, min_hunger = 52 },
+    { person = 48, store = 1, willing = true, min_hunger = 46 },
+]
+
 [[local_transport.cache_preferences]]
 person = 54
 willing = true
@@ -2664,6 +2669,19 @@ policies = [{ person = 16, accept = true, honor = true, minimum_trust = -1 }]
 
 [agreements.lending]
 borrowing_choices = [{ person = 56, willing = true, max_repayment = 2 }]
+
+[agreements.lending.endorsements.choices]
+purchasers = [{ person = 54, willing = true, maximum_price = 2 }]
+debtors = [{ person = 56, willing = true }]
+
+[[endorsement_offering]]
+person = 55
+purchaser = 54
+price = "timber"
+price_quantity = 1
+lifetime_millis = 43200000
+minimum_outstanding = 1
+willing = true
 
 [[loan_offering]]
 lender = 55

@@ -4,6 +4,7 @@ pub mod consultation;
 pub mod discussion;
 pub mod goal;
 pub mod preservation;
+pub mod store_meals;
 pub mod walking;
 use game_economy_claims::{Index as Claims, Use};
 use game_economy_person::Person;
@@ -94,6 +95,8 @@ pub struct LocalTransport {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caches: Option<std::sync::Arc<cache::Caches>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub store_meals: Vec<store_meals::Preference>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub preservation: Vec<preservation::Preference>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub goal_fetchers: Vec<goal::Preference>,
@@ -110,6 +113,7 @@ impl Clone for LocalTransport {
             policies: self.policies.par_iter().cloned().collect(),
             discussion: self.discussion.clone(),
             caches: self.caches.clone(),
+            store_meals: self.store_meals.par_iter().copied().collect(),
             preservation: self.preservation.par_iter().cloned().collect(),
             goal_fetchers: self.goal_fetchers.par_iter().cloned().collect(),
             events: self.events.par_iter().cloned().collect(),
@@ -242,6 +246,7 @@ impl LocalTransport {
             policies: self.policies.par_iter().cloned().collect(),
             discussion: self.discussion.clone(),
             caches: self.caches.clone(),
+            store_meals: self.store_meals.par_iter().copied().collect(),
             preservation: self.preservation.par_iter().cloned().collect(),
             goal_fetchers: self.goal_fetchers.par_iter().cloned().collect(),
             events: self.events.par_iter().cloned().collect(),
@@ -253,6 +258,7 @@ impl LocalTransport {
         self.policies
             .par_sort_unstable_by_key(|policy| policy.person);
         self.preservation.par_sort_unstable_by_key(|policy| policy.person);
+        self.store_meals.par_sort_unstable_by_key(|policy| policy.person);
         self.goal_fetchers
             .par_sort_unstable_by_key(|policy| policy.person);
         if let Some(walking) = &mut self.walking {
@@ -275,6 +281,13 @@ impl LocalTransport {
                 let row = &self.stores[index];
                 row.ground_cache.map(|owner| (owner, row.region))
             })?;
+        }
+        if self.store_meals.par_windows(2).any(|rows| rows[0].person >= rows[1].person)
+            || self.store_meals.par_iter().any(|row| {
+                !people.contains(&row.person) || self.stores.binary_search_by_key(&row.store, |store| store.id).is_err()
+            })
+        {
+            return Err("invalid personal store meal preferences".into());
         }
         if self.stores.par_iter().any(|row| {
             row.ground_cache.is_some_and(|person| {

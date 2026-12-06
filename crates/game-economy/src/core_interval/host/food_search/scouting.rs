@@ -67,7 +67,10 @@ impl CoreHost {
                 else {
                     return None;
                 };
-                if food_present(Place::Person(person.id)) || food_present(Place::Inventory(id)) {
+                if food_present(Place::Person(person.id))
+                    || (self.considers_food_at_store(person.id, id, person.hunger)
+                        && food_present(Place::Inventory(id)))
+                {
                     return None;
                 }
                 let eagerness = i128::from(frontier.value)

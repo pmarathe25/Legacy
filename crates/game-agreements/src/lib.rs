@@ -1,4 +1,5 @@
 //! Agreements for future delivery; custody changes are owned by the host.
+pub mod endorsement;
 pub mod lending;
 pub mod runtime;
 use rayon::prelude::*;

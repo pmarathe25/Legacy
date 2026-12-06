@@ -36,6 +36,9 @@ pub enum DecisionPhase {
     Provision {
         meal_people: Vec<u64>,
     },
+    StoreMeals {
+        meal_people: Vec<u64>,
+    },
     Social {
         meal_people: Vec<u64>,
     },
@@ -55,6 +58,9 @@ pub enum DecisionPhase {
         meal_people: Vec<u64>,
     },
     Loans {
+        meal_people: Vec<u64>,
+    },
+    Endorsements {
         meal_people: Vec<u64>,
     },
     Asking {
@@ -682,6 +688,7 @@ impl CoreSchedule {
         }
         if let DecisionPhase::Treatment { meal_people }
         | DecisionPhase::Provision { meal_people }
+        | DecisionPhase::StoreMeals { meal_people }
         | DecisionPhase::Social { meal_people }
         | DecisionPhase::Maintenance { meal_people }
         | DecisionPhase::ToolMaintenance { meal_people }
@@ -689,6 +696,7 @@ impl CoreSchedule {
         | DecisionPhase::Offers { meal_people }
         | DecisionPhase::Acceptance { meal_people }
         | DecisionPhase::Loans { meal_people }
+        | DecisionPhase::Endorsements { meal_people }
         | DecisionPhase::Asking { meal_people }
         | DecisionPhase::Requests { meal_people }
         | DecisionPhase::Work { meal_people }
@@ -794,6 +802,7 @@ pub enum CoreRunEvent {
         events: Vec<game_lot_runtime::MaturationEvent>,
     },
     Meals(Vec<(u64, u32)>),
+    StoreMeals(Vec<game_economy_local_transport::store_meals::Meal>),
     Treatments(Vec<game_lots::TransactionOutcome>),
     Provisions(Vec<game_lots::TransactionOutcome>),
     Meetings(Vec<game_social::Encounter>),
@@ -835,6 +844,7 @@ pub enum CoreRunEvent {
     Offers(Vec<u64>),
     Acceptances(Vec<u64>),
     Loans(Vec<game_agreements::lending::Event>),
+    Endorsements(Vec<ClaimEndorsementEvent>),
     PromiseDeclines {
         at_millis: u128,
         events: Vec<game_agreements::Event>,
@@ -1126,6 +1136,20 @@ impl CoreHost {
             }
         }
     }
+    fn after_carried_meals(&self, meal_people: Vec<u64>) -> DecisionPhase {
+        if self.local_transport.as_ref().is_some_and(|owner| !owner.store_meals.is_empty()) {
+            DecisionPhase::StoreMeals { meal_people }
+        } else {
+            self.after_store_meals(meal_people)
+        }
+    }
+    fn after_store_meals(&self, meal_people: Vec<u64>) -> DecisionPhase {
+        if self.health.as_ref().is_some_and(|owner| !owner.treatment.is_empty()) {
+            DecisionPhase::Treatment { meal_people }
+        } else {
+            self.after_treatment(meal_people)
+        }
+    }
     fn after_treatment(&self, meal_people: Vec<u64>) -> DecisionPhase {
         if self.food_search.is_some() {
             DecisionPhase::Provision { meal_people }
@@ -1159,6 +1183,13 @@ impl CoreHost {
             .as_ref()
             .is_some_and(|owner| owner.requests.is_some())
         {
+            DecisionPhase::Asking { meal_people }
+        } else {
+            DecisionPhase::Work { meal_people }
+        }
+    }
+    fn after_promises(&self, meal_people: Vec<u64>) -> DecisionPhase {
+        if self.autowork.as_ref().is_some_and(|owner| owner.requests.is_some()) {
             DecisionPhase::Asking { meal_people }
         } else {
             DecisionPhase::Work { meal_people }
@@ -1889,17 +1920,22 @@ impl CoreHost {
                                 meals.iter().map(|meal| (meal.person, meal.good)).collect(),
                             ));
                         }
-                        let next = if self
-                            .health
-                            .as_ref()
-                            .is_some_and(|owner| !owner.treatment.is_empty())
-                        {
-                            DecisionPhase::Treatment {
-                                meal_people: people,
-                            }
-                        } else {
-                            self.after_treatment(people)
-                        };
+                        let next = self.after_carried_meals(people);
+                        self.schedule.as_mut().expect("active schedule").phase = next;
+                    }
+                    DecisionPhase::StoreMeals { mut meal_people } => {
+                        let mut busy = blocked.to_vec();
+                        busy.extend(meal_people.iter().copied());
+                        busy.par_sort_unstable();
+                        busy.dedup();
+                        let meals = attempt!('run, self.eat_at_stores(&busy));
+                        if !meals.is_empty() {
+                            meal_people.extend(meals.iter().map(|row| row.person));
+                            meal_people.par_sort_unstable();
+                            meal_people.dedup();
+                            run.events.push(CoreRunEvent::StoreMeals(meals));
+                        }
+                        let next = self.after_store_meals(meal_people);
                         self.schedule.as_mut().expect("active schedule").phase = next;
                     }
                     DecisionPhase::Treatment { mut meal_people } => {
@@ -2208,15 +2244,27 @@ impl CoreHost {
                                 run.events.push(CoreRunEvent::Loans(events));
                             }
                         }
-                        self.schedule.as_mut().expect("active schedule").phase = if self
-                            .autowork
-                            .as_ref()
-                            .is_some_and(|owner| owner.requests.is_some())
-                        {
-                            DecisionPhase::Asking { meal_people }
+                        let next = if self.has_endorsement_choices() {
+                            DecisionPhase::Endorsements { meal_people }
                         } else {
-                            DecisionPhase::Work { meal_people }
+                            self.after_promises(meal_people)
                         };
+                        self.schedule.as_mut().expect("active schedule").phase = next;
+                    }
+                    DecisionPhase::Endorsements { mut meal_people } => {
+                        let mut busy = blocked.to_vec();
+                        busy.extend(meal_people.iter().copied());
+                        busy.par_sort_unstable();
+                        busy.dedup();
+                        let events = attempt!('run, self.review_endorsements(&busy));
+                        if !events.is_empty() {
+                            meal_people.extend(events.iter().map(|row| row.actor));
+                            meal_people.par_sort_unstable();
+                            meal_people.dedup();
+                            run.events.push(CoreRunEvent::Endorsements(events));
+                        }
+                        let next = self.after_promises(meal_people);
+                        self.schedule.as_mut().expect("active schedule").phase = next;
                     }
                     DecisionPhase::Asking { mut meal_people } => {
                         let mut busy = blocked.to_vec();

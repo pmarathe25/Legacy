@@ -52,8 +52,10 @@ mod purpose;
 mod requests;
 mod restitution;
 mod lending;
+mod endorsement;
 mod ground_caches;
 mod unit_conventions;
+mod store_meals;
 mod scenario;
 mod scheduler;
 mod shared_work;
@@ -1640,15 +1642,16 @@ impl CoreHost {
             owner
                 .validate(&people, &goods, core.physical.tick())
                 .map_err(str::to_owned)?;
+            if owner.contracts.par_windows(2).any(|pair| pair[0].id > pair[1].id) {
+                owner.contracts.par_sort_unstable_by_key(|row| row.id);
+            }
             if let Some(lending) = &owner.lending {
                 if owner.time_unit_millis.is_none() {
                     return Err("personal lending requires elapsed agreements".into());
                 }
                 let now = owner.instant(core.simulated_millis(), core.physical.tick())?.now;
                 lending.validate(&people, &goods, now)?;
-            }
-            if owner.contracts.par_windows(2).any(|pair| pair[0].id > pair[1].id) {
-                owner.contracts.par_sort_unstable_by_key(|row| row.id);
+                lending.endorsements.validate(&people, &goods, &owner.contracts, now)?;
             }
         }
         if let Some(owner) = &pastimes {
