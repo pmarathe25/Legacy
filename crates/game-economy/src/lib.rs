@@ -180,6 +180,7 @@ pub use game_economy_agriculture::{
     Agriculture, Crop, Field, Phase as CropPhase, Policy as FarmPolicy,
 };
 pub use game_environment::{Clothing, ClothingChoice, Environment, Hazard, Season};
+pub use game_environment::hearth::{FuelBurned, FuelChoice as HearthFuelChoice, Hearth, Hearths};
 pub use game_environment::thermal::{Climate, Thermal};
 pub use game_nutrition::Nutrition;
 pub use state::{Agreements, Immortal, Person, Rules, State};

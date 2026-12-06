@@ -1,4 +1,5 @@
 //! Data-defined regional exposure and finite shelter.
+pub mod hearth;
 pub mod thermal;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -21,6 +22,8 @@ pub struct Environment {
     pub clothing_choices: Vec<ClothingChoice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thermal: Option<thermal::Thermal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hearths: Option<hearth::Hearths>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

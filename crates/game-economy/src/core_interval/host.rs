@@ -25,6 +25,7 @@ mod expedition_supply;
 mod expeditions;
 mod family;
 mod fatigue;
+mod hearth;
 mod fauna;
 mod food_reports;
 mod food_search;
@@ -1251,6 +1252,20 @@ impl CoreHost {
                 owner.normalize_clothing(&goods, |id| {
                     core.people.binary_search_by_key(&id, |row| row.id).is_ok()
                 })?;
+            }
+            if let Some(owner) = &mut environment
+                && let Some(hearths) = &mut owner.hearths
+            {
+                let transport = local_transport.as_ref()
+                    .filter(|transport| transport.walking.as_ref().and_then(|walking| walking.elapsed.as_ref()).is_some())
+                    .ok_or("named hearths require elapsed local walking")?;
+                if owner.thermal.is_none() {
+                    return Err("hearths require thermal exposure".into());
+                }
+                let people = core.people.par_iter().map(|person| person.id).collect();
+                let stores: HashSet<_> = transport.stores.par_iter().map(|store| store.id).collect();
+                hearths.normalize();
+                hearths.validate(&people, &goods, |store| stores.contains(&store))?;
             }
             crate::environment::validate(environment.as_ref(), &view, &goods)?;
             if let Some(hardiness) = environment.as_ref()

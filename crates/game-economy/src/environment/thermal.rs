@@ -15,6 +15,7 @@ struct Sample {
     outside: Exposure,
     inside: Exposure,
     seeks_shelter: bool,
+    in_room: bool,
 }
 
 pub fn apply_thermal(
@@ -22,9 +23,9 @@ pub fn apply_thermal(
     view: &View,
     travel: Option<&Travel>,
     people: &mut [Person],
-    tick: u64,
-    sample_millis: u128,
+    (tick, sample_millis): (u64, u128),
     tolerance: &HashMap<u64, u32>,
+    rooms: &[(u64, i32)],
 ) -> Option<ThermalProgress> {
     let thermal = environment.thermal.as_ref()?;
     let period = environment
@@ -56,12 +57,16 @@ pub fn apply_thermal(
             let previous = thermal.body(person.id);
             let wetness = previous.map_or(0, |body| body.wetness);
             let climate = climates.get(&region).copied();
-            if climate.is_none() && previous.is_none() {
+            let room = rooms.binary_search_by_key(&person.id, |row| row.0).ok().map(|index| rooms[index].1);
+            if climate.is_none() && previous.is_none() && room.is_none() {
                 return None;
             }
             let outside = thermal.conditions(climate, wetness, false);
-            let inside = thermal.conditions(climate, wetness, true);
-            let seeks_shelter = person.region.is_some()
+            let mut inside = thermal.conditions(climate, wetness, true);
+            if let Some(heat) = room {
+                inside.target_millicelsius = inside.target_millicelsius.saturating_add(heat);
+            }
+            let seeks_shelter = room.is_none() && person.region.is_some()
                 && climate.is_some()
                 && thermal.wants_shelter(person.id, outside, inside);
             Some(Sample {
@@ -70,6 +75,7 @@ pub fn apply_thermal(
                 outside,
                 inside,
                 seeks_shelter,
+                in_room: room.is_some(),
             })
         })
         .collect();
@@ -99,7 +105,7 @@ pub fn apply_thermal(
         .filter_map(|(person, sample)| {
             let sample = sample?;
             let good_stock = view.container(Place::Person(person.id));
-            let sheltered = sample.seeks_shelter
+            let sheltered = sample.in_room || sample.seeks_shelter
                 && capacity
                     .get(&sample.region)
                     .is_some_and(|&(first, count, capacity)| {

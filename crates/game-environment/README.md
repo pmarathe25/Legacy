@@ -18,3 +18,9 @@ choices weigh the available protection, hunger, and effort at each exposure even
 A person can choose a garment they carry or leave it unworn. The exposure owner
 deducts the selected garment's protection from the physical damage. Named goods
 are resolved through the scenario catalog, including garments made by recipes.
+
+A local store can contain a hearth with an authored fuel good, quantity, heat,
+and burn duration in milliseconds. Characters can choose to spend their own
+fuel while present, and room occupants experience its warmth until the fuel
+runs out. The history records who lit the hearth, what they spent, and when
+the heat expired.

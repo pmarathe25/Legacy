@@ -500,7 +500,7 @@ impl CoreHost {
             let environment = self.environment.as_ref().expect("scheduled exposure");
             thermal = crate::environment::apply_thermal(
                 environment, &view, self.core.travel.as_ref(), &mut vitals.people,
-                tick, sample, &self.thermal_tolerance(),
+                (tick, sample), &self.thermal_tolerance(), &self.thermal_rooms(sample),
             );
             let casualties = if let Some(progress) = &mut thermal {
                 std::mem::take(&mut progress.casualties)

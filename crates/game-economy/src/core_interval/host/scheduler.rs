@@ -936,6 +936,7 @@ pub enum CoreRunEvent {
     MechanicalExperiments(Vec<game_mechanics::Observation>),
     MechanicalPreparation(Vec<MechanicalPreparationEvent>),
     ConstructionProjects(Vec<game_economy_building::projects::Event>),
+    HearthFuel(Vec<game_environment::hearth::FuelBurned>),
     Restitution(Vec<RestitutionEvent>),
     InquiryOpened(Vec<game_economy_taking::initiatives::Opened>),
     MechanicalConclusions(Vec<MechanicalConclusion>),
@@ -4492,6 +4493,13 @@ impl CoreHost {
                             busy.dedup();
                             rest_dirty = true;
                             run.events.push(CoreRunEvent::ConstructionProjects(projects));
+                        }
+                        let fuel = attempt!('run, self.choose_hearth_fuel(&busy));
+                        if !fuel.is_empty() {
+                            busy.par_extend(fuel.par_iter().map(|event| event.actor));
+                            busy.par_sort_unstable();
+                            busy.dedup();
+                            run.events.push(CoreRunEvent::HearthFuel(fuel));
                         }
                         let walking = attempt!('run, self.walk_autonomously(&busy));
                         if !walking.is_empty() {

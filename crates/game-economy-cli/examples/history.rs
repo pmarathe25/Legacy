@@ -184,6 +184,7 @@ fn observation(event: &CoreRunEvent, current_tick: &mut u64) -> Option<Value> {
         })),
         CoreRunEvent::MechanicalLoads(rows) if !rows.is_empty() => Some(json!({"kind":"mechanical_loads","events":rows})),
         CoreRunEvent::MechanicalExperiments(rows) if !rows.is_empty() => Some(json!({"kind":"mechanical_experiments","events":rows})),
+        CoreRunEvent::HearthFuel(rows) if !rows.is_empty() => Some(json!({"kind":"hearth_fuel","events":rows})),
         CoreRunEvent::ConstructionProjects(rows) if !rows.is_empty() => Some(json!({"kind":"construction_projects","events":rows})),
         CoreRunEvent::MechanicalPreparation(rows) if !rows.is_empty() => Some(json!({"kind":"mechanical_preparation","events":rows})),
         CoreRunEvent::Restitution(rows) if !rows.is_empty() => Some(json!({"kind":"restitution","events":rows})),

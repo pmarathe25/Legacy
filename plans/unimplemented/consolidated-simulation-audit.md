@@ -297,7 +297,10 @@ to track rates, deadlines, and behavior under different advance sizes. The
   worsen heat. People can weigh shelter and choose among garments they
   carry. A named inherited trait can change physical tolerance. The archive
   dates thermal injuries, and the composed tests cover worker count,
-  physical settlement size, saved moisture, and coincident boundaries.
+  physical settlement size, saved moisture, and coincident boundaries. A hearth
+  burns a character's carried fuel and changes conditions only for occupants
+  of its room until its elapsed expiration. Characters individually decide
+  when to pay for fuel. Contested rooms spend just one fuel allocation.
 - Local food pickup weighs the meal portions a person can already eat from
   their belongings. A composed scenario gives two hungry people identical
   food and access. One eats and the other chooses to build a reserve. Both

@@ -788,6 +788,23 @@ struct EnvironmentConfig {
     clothing_choices: Vec<ClothingChoiceConfig>,
     #[serde(default)]
     thermal: Option<game_economy::Thermal>,
+    hearths: Option<HearthsConfig>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HearthsConfig {
+    fixtures: Vec<HearthConfig>,
+    #[serde(default)]
+    choices: Vec<game_economy::HearthFuelChoice>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HearthConfig {
+    store: u64,
+    fuel: GoodReference,
+    quantity: std::num::NonZeroU64,
+    burn_millis: std::num::NonZeroU64,
+    warmth_millicelsius: std::num::NonZeroU32,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -878,7 +895,21 @@ fn resolve_environment(
             })
         })
         .collect::<Result<_, String>>()?;
+    let hearths = config.hearths.map(|hearths| {
+        let fixtures = hearths.fixtures.into_iter().map(|fixture| {
+            Ok(game_economy::Hearth {
+                store: fixture.store,
+                fuel: fixture.fuel.resolve(goods, "hearth fuel")?,
+                quantity: fixture.quantity,
+                burn_millis: fixture.burn_millis,
+                warmth_millicelsius: fixture.warmth_millicelsius,
+                warm_until_millis: None,
+            })
+        }).collect::<Result<_, String>>()?;
+        Ok::<_, String>(game_economy::Hearths { fixtures, choices: hearths.choices })
+    }).transpose()?;
     Ok(game_economy::Environment {
+        hearths,
         clothing,
         clothing_choices,
         regions,

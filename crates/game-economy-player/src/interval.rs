@@ -224,6 +224,10 @@ impl<'a> Player<'a> {
         self.host.walk_controlled(self.person, destination)
     }
 
+    pub fn fuel_hearth(&mut self, store: u64) -> Result<game_economy::FuelBurned, String> {
+        self.host.fuel_controlled_hearth(self.person, store)
+    }
+
     pub fn set_stocking_weight(
         &mut self, store: u64, good: u32, speaker: u64, weight: Option<i32>,
     ) -> Result<(), String> {
