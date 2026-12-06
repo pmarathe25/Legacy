@@ -14,6 +14,12 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- In the combined minute scenario, person 57 first traded timber to
+  person 58 and later chose to buy timber from person 59. The archive
+  recorded three sessions with spoken quotations. One-minute advances on
+  four workers and ten-minute advances on one worker produced identical
+  checkpoints after 48 simulated hours.
+
 - Reaching adulthood preserves the person's existing meal inclination.
   An authored newborn can consider meals or decline the opportunity even
   when care is available. Both inclinations survive adulthood and reloads

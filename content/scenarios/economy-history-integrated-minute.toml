@@ -77,13 +77,13 @@ person = 44
 syntax = { inference = 600, role_marking = { inference = 850, revision = 200 }, location = { inference = 750 }, report = { inference = 550 } }
 
 [[language.minds]]
-person = 47
-initiative = 1000
-
-[[language.minds]]
 person = 46
 adoption = 900
 syntax = { report = { frame = { placement = "first", marker = 0 } } }
+
+[[language.minds]]
+person = 47
+initiative = 1000
 
 [[language.minds]]
 person = 48
