@@ -726,7 +726,7 @@ impl CoreHost {
             owner.validate(&core)?;
         }
         if let Some(owner) = &expeditions {
-            if core.travel.is_none() && !owner.itineraries.is_empty() {
+            if core.travel.is_none() && (!owner.itineraries.is_empty() || !owner.provisions.is_empty()) {
                 return Err("expeditions require physical travel".into());
             }
             let people = core.people.par_iter().map(|row| row.id).collect();
@@ -736,6 +736,15 @@ impl CoreHost {
                 .stock_view(core.physical.tick())?
                 .regions().iter().copied().collect();
             owner.validate(&people, &regions, &goods, core.simulated_millis())?;
+            if owner.provisions.par_iter().any(|row| {
+                core.physical.goods().binary_search_by_key(&row.good, |good| good.id).ok()
+                    .is_none_or(|index| core.physical.goods()[index].food.is_none())
+                    || row.known_store.is_some_and(|store| local_transport.as_ref()
+                        .filter(|transport| transport.walking.is_some())
+                        .is_none_or(|transport| !transport.stores.iter().any(|row| row.id == store)))
+            }) {
+                return Err("expedition provisions require edible goods and reachable kinds of store".into());
+            }
         }
         if let Some(owner) = &autowork {
             let people: Vec<_> = core

@@ -16,6 +16,8 @@ enum WalkMotive {
     Expedition {
         itinerary: u64,
         first_attempt: Option<(u64, u64)>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        for_provisions: bool,
     },
     Goal {
         search: Option<Box<game_economy_local_transport::goal::SearchPreference>>,
@@ -353,6 +355,7 @@ impl CoreHost {
                     WalkMotive::Expedition {
                         itinerary: row.itinerary,
                         first_attempt: row.first_attempt,
+                        for_provisions: row.for_provisions,
                     },
                 )
             }));
@@ -439,7 +442,11 @@ impl CoreHost {
             .par_iter()
             .filter(|trip| admitted.binary_search(&trip.request.person).is_ok())
             .filter_map(|trip| match trip.motive {
-                WalkMotive::Expedition { first_attempt, .. } => first_attempt,
+                WalkMotive::Expedition { first_attempt, for_provisions, .. } => {
+                    first_attempt.map(|(itinerary, store)| {
+                        game_economy_expeditions::provisions::SupplyVisit { itinerary, store, for_provisions }
+                    })
+                }
                 _ => None,
             })
             .collect();

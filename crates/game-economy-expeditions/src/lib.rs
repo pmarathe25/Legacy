@@ -3,6 +3,7 @@ pub mod acquisition;
 pub mod elapsed;
 pub mod elapsed_invitations;
 pub mod outbound_review;
+pub mod provisions;
 pub mod rendezvous;
 use game_economy_person::{
     Person,

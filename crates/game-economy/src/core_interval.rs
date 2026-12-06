@@ -37,6 +37,7 @@ pub use game_economy_expeditions::elapsed_invitations::{
     Preference as ExpeditionInvitationPreference, Reply as ExpeditionReply,
     Response as ExpeditionReplyKind,
 };
+pub use game_economy_expeditions::provisions::ProvisionChoice as ExpeditionProvisions;
 pub use game_economy_expeditions::rendezvous::Rendezvous as ExpeditionRendezvous;
 pub use game_economy_expeditions::rendezvous::ReturnPreference as ExpeditionReturnRendezvous;
 pub use game_economy_knowledge::episodes::{Cue as EpisodeCue, Recall as RecalledEpisode};

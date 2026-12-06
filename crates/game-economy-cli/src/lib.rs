@@ -38,6 +38,18 @@ struct ScenarioExpeditionRendezvous {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct ScenarioExpeditionProvisions {
+    person: u64,
+    good: GoodReference,
+    target: std::num::NonZeroU64,
+    #[serde(default)]
+    known_store: Option<u64>,
+    #[serde(default)]
+    disregard_claims: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Scenario {
     seed: u64,
     tick_millis: u64,
@@ -90,6 +102,8 @@ struct Scenario {
     expedition_return_rendezvous: Vec<ScenarioExpeditionRendezvous>,
     #[serde(default)]
     expedition_return_reviews: Vec<game_economy::core_interval::ExpeditionReturnReview>,
+    #[serde(default)]
+    expedition_provisions: Vec<ScenarioExpeditionProvisions>,
     stock_capacity: u64,
     food_relief_divisor: u32,
     rules: Rules,
@@ -1368,6 +1382,7 @@ pub fn core_scenario_with_options(
     let rendezvous = std::mem::take(&mut authored.expedition_rendezvous);
     let return_rendezvous = std::mem::take(&mut authored.expedition_return_rendezvous);
     let mut return_reviews = std::mem::take(&mut authored.expedition_return_reviews);
+    let provisions = std::mem::take(&mut authored.expedition_provisions);
     let on_site_meals = authored.on_site_meals;
     let fatigue_rate_period_millis = authored.fatigue_rate_period_millis;
     let elapsed_fatigue = authored.elapsed_fatigue;
@@ -1540,6 +1555,20 @@ pub fn core_scenario_with_options(
     if !return_reviews.is_empty() {
         return_reviews.par_sort_unstable_by_key(|row| row.person);
         snapshot.expeditions.as_mut().ok_or("return reviews require expeditions")?.return_reviews = return_reviews;
+    }
+    if !provisions.is_empty() {
+        let goods = snapshot.core.physical.goods.iter().map(|good| (good.name.as_str(), good.id)).collect();
+        let mut provisions = provisions.into_iter().map(|row| {
+            Ok(game_economy::core_interval::ExpeditionProvisions {
+                person: row.person,
+                good: row.good.resolve(&goods, "expedition provision")?,
+                target: row.target,
+                known_store: row.known_store,
+                disregard_claims: row.disregard_claims,
+            })
+        }).collect::<Result<Vec<_>, String>>()?;
+        provisions.par_sort_unstable_by_key(|row| row.person);
+        snapshot.expeditions.as_mut().ok_or("provision choices require expeditions")?.provisions = provisions;
     }
     if let Some(config) = work_capabilities {
         let vigor_locus = config.vigor_locus.as_ref().map(|name| {

@@ -1,4 +1,4 @@
-//! A traveler may seek supplies for a delivery objective.
+//! Travelers choose whether to obtain cargo and their own rations.
 use super::*;
 use game_economy_expeditions::elapsed::{Event, Itinerary, SupplyAcquisition, SupplyNeed};
 use game_economy_local_transport::{
@@ -11,14 +11,16 @@ pub(super) struct SupplyWalk {
     pub request: Request,
     pub itinerary: u64,
     pub first_attempt: Option<(u64, u64)>,
+    pub for_provisions: bool,
 }
 
 impl CoreHost {
     pub(super) fn has_expedition_supply_walks(&self) -> bool {
         self.expeditions.as_ref().is_some_and(|owner| {
             owner.itineraries.par_iter().any(|row| {
-                row.supply_need()
-                    .is_some_and(|need| need.choice.known_store.is_some())
+                owner
+                    .supply_options(row)
+                    .any(|need| need.choice.known_store.is_some())
             })
         })
     }
@@ -31,20 +33,12 @@ impl CoreHost {
         let Some(owner) = &self.expeditions else {
             return Vec::new();
         };
-        if !owner
-            .itineraries
-            .par_iter()
-            .any(|row| row.supply_need().is_some())
-        {
-            return Vec::new();
-        }
         let opinions = self.opinions.as_ref().map(|owner| owner.index());
         let tick = self.core.physical.tick();
         owner
             .itineraries
             .par_iter()
             .filter_map(|row| {
-                let need = row.supply_need()?;
                 if blocked.binary_search(&row.person).is_ok() || self.held_at(row.person).is_some()
                 {
                     return None;
@@ -60,37 +54,39 @@ impl CoreHost {
                 }
                 let region = actor.region?;
                 let cargo = self.core.physical.custody(Place::Person(row.person))?;
-                let desired = need
-                    .desired
-                    .saturating_sub(self.available_supply(cargo, need.good, tick));
-                let amount = desired.min(
-                    self.core
-                        .physical
-                        .footprints()
-                        .fit(cargo.capacity - cargo.used, need.good),
-                );
-                let motivated = need.choice.willing
-                    || need
-                        .choice
-                        .pressure_threshold
-                        .zip(opinions.as_ref())
-                        .is_some_and(|(minimum, opinions)| {
-                            let (fear, obligation) = opinions.feelings(row.person, need.recipient);
-                            fear.saturating_add(obligation) >= minimum
-                        });
-                choose(row, need, region, amount, motivated)
+                owner.supply_options(row).find_map(|need| {
+                    let desired = need
+                        .desired
+                        .saturating_sub(self.available_supply(cargo, need.good, tick));
+                    let amount = desired.min(
+                        self.core
+                            .physical
+                            .footprints()
+                            .fit(cargo.capacity - cargo.used, need.good),
+                    );
+                    let motivated = need.choice.willing
+                        || need
+                            .choice
+                            .pressure_threshold
+                            .zip(need.recipient)
+                            .zip(opinions.as_ref())
+                            .is_some_and(|((minimum, recipient), opinions)| {
+                                let (fear, obligation) = opinions.feelings(row.person, recipient);
+                                fear.saturating_add(obligation) >= minimum
+                            });
+                    choose(row, need, region, amount, motivated)
+                })
             })
             .collect()
     }
 
     fn available_supply(&self, cargo: &game_lots::Container, good: u32, tick: u64) -> u64 {
         let instant = self.core.physical.lot_instant(tick);
-        cargo
-            .lots
+        let first = cargo.lots.partition_point(|lot| lot.good < good);
+        cargo.lots[first..]
             .iter()
-            .filter(|lot| {
-                lot.good == good && lot.expires_at.is_none_or(|deadline| deadline > instant)
-            })
+            .take_while(|lot| lot.good == good)
+            .filter(|lot| lot.expires_at.is_none_or(|deadline| deadline > instant))
             .map(|lot| lot.quantity)
             .sum()
     }
@@ -117,6 +113,12 @@ impl CoreHost {
             }
             let endpoint = Endpoint::Store { id: store };
             let seek = amount > 0 && motivated;
+            let for_provisions = need.recipient.is_none();
+            let visited = if for_provisions {
+                row.visited_provision_store
+            } else {
+                row.visited_supply_store
+            };
             let (destination, first_attempt) = match location {
                 Location::Walking {
                     from,
@@ -138,7 +140,7 @@ impl CoreHost {
                 Location::At {
                     endpoint: Endpoint::Stock,
                     ..
-                } if seek && row.visited_supply_store != Some(store) => {
+                } if seek && visited != Some(store) => {
                     let can_take_stock = need.choice.disregard_claims
                         || claims
                             .as_ref()
@@ -167,6 +169,7 @@ impl CoreHost {
                     destination,
                 },
                 first_attempt,
+                for_provisions,
             })
         })
     }
@@ -179,7 +182,7 @@ impl CoreHost {
             !owner
                 .itineraries
                 .par_iter()
-                .any(|row| row.supply_need().is_some())
+                .any(|row| owner.supply_options(row).next().is_some())
         }) {
             return Ok((Vec::new(), Vec::new()));
         }
@@ -219,6 +222,7 @@ impl CoreHost {
                         good: need.good,
                         quantity,
                         from,
+                        for_provisions: need.recipient.is_none(),
                     },
                 ))
             });

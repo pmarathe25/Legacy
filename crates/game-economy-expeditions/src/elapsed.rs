@@ -1,5 +1,6 @@
 //! Personal itineraries driven by accepted travel, observations, and elapsed time.
 use crate::elapsed_invitations::{Invitations, Offer, Response};
+use crate::provisions::{ProvisionChoice, SupplyVisit};
 use crate::rendezvous::{self, Proposal, Rendezvous, ReturnPreference, RouteGroup};
 use crate::{DeliveryAcquisition, DeliveryPreference, Missions, Objective};
 use game_economy_person::{Person, travel};
@@ -55,6 +56,8 @@ pub struct Itinerary {
     pub delivery_preference: Option<DeliveryPreference>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visited_supply_store: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visited_provision_store: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,6 +85,11 @@ pub enum EventKind {
     Died,
     ObjectiveMet,
     SuppliesAcquired {
+        good: u32,
+        quantity: u64,
+        from: game_lots::Place,
+    },
+    ProvisionsPacked {
         good: u32,
         quantity: u64,
         from: game_lots::Place,
@@ -132,7 +140,7 @@ pub struct Delivery {
 
 #[derive(Clone, Copy)]
 pub struct SupplyNeed {
-    pub recipient: u64,
+    pub recipient: Option<u64>,
     pub good: u32,
     pub desired: u64,
     pub choice: DeliveryAcquisition,
@@ -145,6 +153,7 @@ pub struct SupplyAcquisition {
     pub good: u32,
     pub quantity: u64,
     pub from: game_lots::Place,
+    pub for_provisions: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -154,6 +163,8 @@ pub struct Expeditions {
     pub itineraries: Vec<Itinerary>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub return_reviews: Vec<crate::outbound_review::ReturnReview>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub provisions: Vec<ProvisionChoice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invitation_pressure: Option<u64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -188,6 +199,7 @@ impl Itinerary {
             objective_met: false,
             delivery_preference: None,
             visited_supply_store: None,
+            visited_provision_store: None,
         }
     }
 
@@ -212,7 +224,7 @@ impl Itinerary {
             return None;
         };
         Some(SupplyNeed {
-            recipient: person,
+            recipient: Some(person),
             good,
             desired: if self.objective_met {
                 0
@@ -280,6 +292,7 @@ impl Expeditions {
                     objective_met: false,
                     delivery_preference: row.delivery_preference,
                     visited_supply_store: None,
+                    visited_provision_store: None,
                 })
             })
             .collect::<Result<_, _>>()?;
@@ -288,6 +301,7 @@ impl Expeditions {
             next_id: owner.next_id,
             itineraries,
             return_reviews: Vec::new(),
+            provisions: Vec::new(),
             invitation_pressure: owner.pressure_threshold,
             pending_events: Vec::new(),
             invitations: Invitations::default(),
@@ -313,6 +327,10 @@ impl Expeditions {
             || self.invitation_pressure == Some(0)
             || self.return_reviews.par_windows(2).any(|rows| rows[0].person >= rows[1].person)
             || self.return_reviews.par_iter().any(|row| !people.contains(&row.person))
+            || self.provisions.par_windows(2).any(|rows| rows[0].person >= rows[1].person)
+            || self.provisions.par_iter().any(|row| {
+                !people.contains(&row.person) || !goods.contains(&row.good) || row.known_store == Some(0)
+            })
             || self.pending_events.par_iter().any(|event| {
                 event.at_millis > now || self.itineraries.binary_search_by_key(&event.itinerary, |row| row.id)
                     .ok().is_none_or(|index| self.itineraries[index].person != event.person)
@@ -335,6 +353,10 @@ impl Expeditions {
                             || preference.acquisition.is_some_and(|choice| choice.pressure_threshold == Some(0))
                     })
                     || row.visited_supply_store.is_some_and(|id| id == 0 || row.delivery_preference.and_then(|preference| preference.acquisition).and_then(|choice| choice.known_store) != Some(id))
+                    || row.visited_provision_store.is_some_and(|id| {
+                        self.provisions.binary_search_by_key(&row.person, |choice| choice.person)
+                            .ok().and_then(|index| self.provisions[index].known_store) != Some(id)
+                    })
                     || matches!(row.stage, Stage::Visiting { until_millis } if until_millis < now || until_millis - now > u128::from(row.visit_millis))
                     || match row.objective {
                         None => row.objective_met,
@@ -350,6 +372,14 @@ impl Expeditions {
             return Err("invalid elapsed expeditions".into());
         }
         Ok(())
+    }
+
+    pub fn supply_options(&self, row: &Itinerary) -> impl Iterator<Item = SupplyNeed> {
+        let wanted = (row.stage.active() && (row.go_on || row.head_home)).then(|| {
+            self.provisions.binary_search_by_key(&row.person, |choice| choice.person)
+                .ok().map(|index| self.provisions[index].supply_need())
+        }).flatten();
+        row.supply_need().into_iter().chain(wanted)
     }
 
     pub fn active(&self, person: u64) -> Option<&Itinerary> {
@@ -490,13 +520,29 @@ impl Expeditions {
         Ok(events)
     }
 
-    pub fn record_supply_store_attempts(&mut self, attempts: &mut [(u64, u64)]) {
-        attempts.par_sort_unstable_by_key(|&(itinerary, _)| itinerary);
-        self.itineraries.par_iter_mut().for_each(|row| {
-            if let Ok(index) = attempts.binary_search_by_key(&row.id, |&(itinerary, _)| itinerary) {
-                row.visited_supply_store = Some(attempts[index].1);
+    pub fn record_supply_store_attempts(&mut self, attempts: &mut [SupplyVisit]) {
+        let record = |row: &mut Itinerary, visit: SupplyVisit| {
+            let visited = if visit.for_provisions {
+                &mut row.visited_provision_store
+            } else {
+                &mut row.visited_supply_store
+            };
+            *visited = Some(visit.store);
+        };
+        if attempts.len() <= 64 {
+            for &visit in attempts.iter() {
+                if let Ok(index) = self.itineraries.binary_search_by_key(&visit.itinerary, |row| row.id) {
+                    record(&mut self.itineraries[index], visit);
+                }
             }
-        });
+        } else {
+            attempts.par_sort_unstable_by_key(|visit| visit.itinerary);
+            self.itineraries.par_iter_mut().for_each(|row| {
+                if let Ok(index) = attempts.binary_search_by_key(&row.id, |visit| visit.itinerary) {
+                    record(row, attempts[index]);
+                }
+            });
+        }
     }
 
     pub fn supply_events(&self, receipts: &[SupplyAcquisition], now: u128) -> Vec<Event> {
@@ -510,10 +556,18 @@ impl Expeditions {
                 Some(self.itineraries[index].event(
                     now,
                     row.region,
-                    EventKind::SuppliesAcquired {
-                        good: row.good,
-                        quantity: row.quantity,
-                        from: row.from,
+                    if row.for_provisions {
+                        EventKind::ProvisionsPacked {
+                            good: row.good,
+                            quantity: row.quantity,
+                            from: row.from,
+                        }
+                    } else {
+                        EventKind::SuppliesAcquired {
+                            good: row.good,
+                            quantity: row.quantity,
+                            from: row.from,
+                        }
                     },
                 ))
             })

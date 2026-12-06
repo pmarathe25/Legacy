@@ -40,7 +40,10 @@ using their own `expedition_invitation_preferences` or responds to directed
 fear and obligation if the scenario configures an invitation pressure
 threshold. A response creates an independent trip for the recipient. The
 recipient may have their own return preference and can abandon the trip.
-Synchronized departures remain a follow-up.
+Travelers can set their own rendezvous, minimum number of companions, and
+maximum wait. Those with matching routes and compatible choices can leave
+together. A traveler can decline, leave separately, turn back, or continue
+when another person stops. No shared roster grants control of a traveler.
 
 With `[[expedition_invitation_initiatives]]`, a person with a ready itinerary
 can choose to invite a reachable companion from a short list of known people.
@@ -57,3 +60,9 @@ chooses whether to pursue the detour. Local arrival and physical transfer are
 separate events, and other commitments or missing stock can interrupt them.
 The same store is tried once per itinerary. Delivery counts only actual
 transfers, and the traveler can still choose to leave with incomplete cargo.
+
+`[[expedition_provisions]]` lets individual travelers choose an edible good and
+a preferred quantity to carry. They can replenish from reachable regional
+stock or walk to a known store. Delivery supplies and personal rations are
+recorded separately. People who have food can choose to eat it during the
+journey. Shared stock can run out, and a person can depart with an empty pack.
