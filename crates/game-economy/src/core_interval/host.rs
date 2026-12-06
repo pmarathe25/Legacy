@@ -1286,6 +1286,12 @@ impl CoreHost {
                 hearths.validate(&people, &goods, |store| stores.contains(&store))?;
             }
             crate::environment::validate(environment.as_ref(), &view, &goods)?;
+            if environment.as_ref().and_then(|owner| owner.thermal.as_ref())
+                .is_some_and(|thermal| thermal.strain.is_some())
+                && fatigue.as_ref().and_then(|owner| owner.elapsed_view()).is_none()
+            {
+                return Err("thermal strain requires elapsed fatigue".into());
+            }
             if let Some(hardiness) = environment.as_ref()
                 .and_then(|owner| owner.thermal.as_ref())
                 .and_then(|thermal| thermal.hardiness)

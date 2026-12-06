@@ -16,6 +16,8 @@ pub struct Thermal {
     pub climates: Vec<Climate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hardiness: Option<Hardiness>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strain: Option<ThermalStrain>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shelter_choices: Vec<ShelterChoice>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -27,6 +29,13 @@ pub struct Thermal {
 pub struct Hardiness {
     pub locus: u32,
     pub maximum_additional_tolerance_millicelsius: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThermalStrain {
+    pub comfortable_offset_millicelsius: u32,
+    pub millicelsius_per_fatigue_unit: NonZeroU32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,6 +80,12 @@ pub struct Body {
     pub worn: Option<WornItem>,
     #[serde(default)]
     pub sheltered: bool,
+    #[serde(default, skip_serializing_if = "no_fatigue")]
+    pub thermal_fatigue_gain: u32,
+}
+
+fn no_fatigue(value: &u32) -> bool {
+    *value == 0
 }
 
 /// Elapsed wear sampled for the identified garment currently in use.
@@ -228,6 +243,16 @@ impl Thermal {
                 .target_millicelsius
                 .saturating_add_unsigned(improvement.min(u64::from(u32::MAX)) as u32),
         }
+    }
+
+    pub fn fatigue_gain(&self, offset: i32, additional_tolerance: u32) -> u32 {
+        self.strain.map_or(0, |strain| {
+            let comfortable = strain
+                .comfortable_offset_millicelsius
+                .saturating_add(additional_tolerance);
+            offset.unsigned_abs().saturating_sub(comfortable)
+                / strain.millicelsius_per_fatigue_unit.get()
+        })
     }
 
     pub fn drift(&self, current: i32, target: i32) -> i32 {

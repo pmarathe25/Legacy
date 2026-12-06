@@ -67,7 +67,15 @@ mod tests {
                     while elapsed < duration {
                         let step = partition.min(duration - elapsed);
                         let draft = state
-                            .prepare(&[ElapsedActivity { id: 1, exertion }], step, &people)
+                            .prepare(
+                                &[ElapsedActivity {
+                                    id: 1,
+                                    exertion,
+                                    thermal_gain: 0,
+                                }],
+                                step,
+                                &people,
+                            )
                             .unwrap();
                         damage += draft
                             .consequences
@@ -90,6 +98,7 @@ mod tests {
         let activity = [ElapsedActivity {
             id: 1,
             exertion: Exertion::Work,
+            thermal_gain: 0,
         }];
         let predicted = opening
             .next_damage_deadline(&activity, &actors)
@@ -113,22 +122,27 @@ mod tests {
             ElapsedActivity {
                 id: 1,
                 exertion: Exertion::Idle,
+                thermal_gain: 0,
             },
             ElapsedActivity {
                 id: 2,
                 exertion: Exertion::Work,
+                thermal_gain: 0,
             },
             ElapsedActivity {
                 id: 3,
                 exertion: Exertion::Rest,
+                thermal_gain: 0,
             },
             ElapsedActivity {
                 id: 4,
                 exertion: Exertion::Inactive,
+                thermal_gain: 0,
             },
             ElapsedActivity {
                 id: 5,
                 exertion: Exertion::Other,
+                thermal_gain: 0,
             },
         ];
         let people = HashSet::from([1, 2, 3, 4, 5]);
@@ -193,7 +207,8 @@ mod tests {
                 .prepare(
                     &[ElapsedActivity {
                         id: 1,
-                        exertion: Exertion::Work
+                        exertion: Exertion::Work,
+                        thermal_gain: 0,
                     }],
                     1,
                     &people
@@ -208,10 +223,12 @@ mod tests {
         let work = [ElapsedActivity {
             id: 1,
             exertion: Exertion::Work,
+            thermal_gain: 0,
         }];
         let rest = [ElapsedActivity {
             id: 1,
             exertion: Exertion::Rest,
+            thermal_gain: 0,
         }];
         let state = owner(7);
         assert_eq!(
@@ -247,6 +264,8 @@ mod tests {
 pub struct ElapsedActivity {
     pub id: u64,
     pub exertion: Exertion,
+    /// Additional fatigue per authored rate period at the current temperature.
+    pub thermal_gain: u32,
 }
 
 /// Saved exact fractions use the same explicit denominator as the authored rates.
@@ -389,7 +408,7 @@ impl ElapsedFatigueView<'_> {
             .par_iter()
             .copied()
             .filter(|row| {
-                let (gain, recovery) = rates(rules, row.exertion);
+                let (gain, recovery) = rates(rules, *row);
                 (row.exertion != Exertion::Inactive && gain > recovery)
                     || old
                         .binary_search_by_key(&row.id, |person| person.id)
@@ -456,7 +475,7 @@ impl ElapsedFatigueView<'_> {
                 if row.exertion == Exertion::Inactive {
                     return Ok(None);
                 }
-                let (gain, recovery) = rates(rules, row.exertion);
+                let (gain, recovery) = rates(rules, *row);
                 let required = (period - u128::from(fraction(self.damage_remainders)))
                     .div_ceil(u128::from(rules.exhaustion_damage));
                 let deadline = if gain >= recovery {
@@ -521,7 +540,7 @@ impl ElapsedFatigueView<'_> {
                 if initial > cap {
                     return Err("fatigue exceeds capacity".into());
                 }
-                let (gain, recovery) = rates(rules, row.exertion);
+                let (gain, recovery) = rates(rules, *row);
                 let duration = u128::from(millis);
                 let (exact, exposed) = if row.exertion == Exertion::Inactive {
                     (initial, 0)
@@ -600,8 +619,8 @@ impl ElapsedFatigueView<'_> {
     }
 }
 
-fn rates(rules: &super::Rules, activity: Exertion) -> (u64, u64) {
-    match activity {
+fn rates(rules: &super::Rules, activity: ElapsedActivity) -> (u64, u64) {
+    let (gain, recovery) = match activity.exertion {
         Exertion::Work => (
             u64::from(rules.baseline_gain) + u64::from(rules.work_gain),
             0,
@@ -619,6 +638,7 @@ fn rates(rules: &super::Rules, activity: Exertion) -> (u64, u64) {
             u64::from(rules.idle_recovery),
         ),
         Exertion::Other => (u64::from(rules.baseline_gain), 0),
-        Exertion::Inactive => (0, 0),
-    }
+        Exertion::Inactive => return (0, 0),
+    };
+    (gain + u64::from(activity.thermal_gain), recovery)
 }

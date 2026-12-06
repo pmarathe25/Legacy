@@ -58,6 +58,9 @@ impl BirthPlacement {
 
     /// Publish against the people and travel generation used in preparation.
     pub fn publish(self, people: &mut Vec<Person>, travel: &mut Option<Travel>) {
+        if self.infants.is_empty() {
+            return;
+        }
         people.par_extend(self.infants);
         if people.par_windows(2).any(|rows| rows[0].id > rows[1].id) {
             people.par_sort_unstable_by_key(|person| person.id);
@@ -65,16 +68,15 @@ impl BirthPlacement {
         if !self.journeys.is_empty() {
             let travel = travel.as_mut().expect("validated newborn journeys");
             travel.journeys.par_extend(self.journeys);
-        }
-        if let Some(travel) = travel
-            && travel
+            if travel
                 .journeys
                 .par_windows(2)
                 .any(|rows| rows[0].person > rows[1].person)
-        {
-            travel
-                .journeys
-                .par_sort_unstable_by_key(|journey| journey.person);
+            {
+                travel
+                    .journeys
+                    .par_sort_unstable_by_key(|journey| journey.person);
+            }
         }
     }
 }

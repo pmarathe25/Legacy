@@ -32,3 +32,9 @@ Damage reduces warmth and rain protection in proportion to remaining
 condition. Damage follows the item through transfers. A wearer can switch
 or remove a garment. Repairs require the configured material in the person's
 own custody.
+
+Optional `environment.thermal.strain` lets heat or cold add fatigue before it
+causes injury. The comfortable offset and the number of millidegrees per
+fatigue unit are authored. The sampled body temperature and inherited
+tolerance determine the rate. Elapsed fatigue applies that rate until the
+next exposure and combines it with actual rest, work, or travel.

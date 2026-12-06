@@ -373,6 +373,8 @@ impl CoreHost {
         traveling.par_extend(self.local_travelers());
         traveling.par_sort_unstable();
         let trial_workers: Vec<_> = self.mechanical_preparation_people().collect();
+        let thermal = self.environment.as_ref().and_then(|owner| owner.thermal.as_ref())
+            .filter(|thermal| thermal.strain.is_some());
         let activity: Vec<_> = self
             .core
             .people
@@ -405,6 +407,8 @@ impl CoreHost {
                 Ok(game_economy_fatigue::ElapsedActivity {
                     id: person.id,
                     exertion,
+                    thermal_gain: thermal.and_then(|owner| owner.body(person.id))
+                        .map_or(0, |body| body.thermal_fatigue_gain),
                 })
             })
             .collect::<Result<Vec<_>, String>>()?;

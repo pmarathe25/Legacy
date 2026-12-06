@@ -14,6 +14,13 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- Elapsed thermal strain can increase fatigue before temperature causes
+  injury. In the composed scenario, one person chooses shelter and stays
+  comfortable. The other accumulates the same fatigue and fraction across
+  separate physical quanta, caller advances, reloads, and worker counts.
+- An empty birth placement avoids checking the order of every person and
+  journey. In a quiet placement benchmark with 150,000 people, the former
+  3.55 ms pass on one worker falls below one microsecond.
 - Physical settlement reads ordered nutrient reserves directly and publishes
   separate person and nutrient rows in a single pass. In a 150,000-person
   fixture with full reserves, average preparation went from 74.2 to 44.7 ms

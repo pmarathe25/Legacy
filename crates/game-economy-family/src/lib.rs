@@ -439,15 +439,17 @@ pub fn advance_with_clock(
                 .then_some(person)
         })
         .collect();
-    grown.par_sort_unstable();
-    people.par_iter_mut().for_each(|person| {
-        if next.deaths.contains(&person.id) {
-            person.health = 0;
-        }
-        if !person.controlled && grown.binary_search(&person.id).is_ok() {
-            person.seek_meals = true;
-        }
-    });
+    if !grown.is_empty() || !next.deaths.is_empty() {
+        grown.par_sort_unstable();
+        people.par_iter_mut().for_each(|person| {
+            if next.deaths.contains(&person.id) {
+                person.health = 0;
+            }
+            if !person.controlled && grown.binary_search(&person.id).is_ok() {
+                person.seek_meals = true;
+            }
+        });
+    }
     let newborns: Vec<_> = next.births.par_iter().map(|birth| birth.id).collect();
     placement.publish(people, travel);
     Ok(ResultFrame {

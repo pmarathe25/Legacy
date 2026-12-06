@@ -199,7 +199,8 @@ pub fn apply_thermal(
             let conditions = garment.map_or(exposure, |row| row.2);
             let current = sample.previous.map_or(0, |body| body.offset_millicelsius);
             let offset = thermal.drift(current, conditions.target_millicelsius);
-            let damage = thermal.injury(offset, tolerance.get(&person.id).copied().unwrap_or(0));
+            let hardiness = tolerance.get(&person.id).copied().unwrap_or(0);
+            let damage = thermal.injury(offset, hardiness);
             let damage = damage.min(person.health);
             person.health -= damage;
             let body = Body {
@@ -209,6 +210,7 @@ pub fn apply_thermal(
                 garment: garment.map(|row| row.1.0),
                 worn: garment.and_then(|row| row.3),
                 sheltered,
+                thermal_fatigue_gain: thermal.fatigue_gain(offset, hardiness),
             };
             let injury = (damage > 0).then_some(Injury {
                 person: person.id,
