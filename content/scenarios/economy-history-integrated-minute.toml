@@ -615,7 +615,7 @@ id = 54
 region = 2
 health = 100
 hunger = 0
-carrying_capacity = 24
+carrying_capacity = 56
 willing_to_work = false
 seek_meals = true
 goods = { timber = 16 }
