@@ -179,7 +179,7 @@ each. Storage and carrying capacities use these units. Recipes and commands
 such as `deposit` count goods. Footprints are saved with the world, and initial
 stock and holdings must fit their authored capacities.
 
-See the [feature restoration audit](../../plans/unimplemented/consolidated-simulation-audit.md)
+See the [feature restoration audit](../../plans/implemented/consolidated-simulation-audit.md)
 for current coverage and the [elapsed-time notes](../../docs/research/elapsed-time-migration.md)
 for owner clocks.
 

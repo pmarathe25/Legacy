@@ -266,6 +266,68 @@ fn a_child_can_learn_familiarity_with_an_unrelated_caregiver() {
 }
 
 #[test]
+fn a_fostered_child_can_start_feeding_themself_as_they_grow() {
+    let content = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let source = std::fs::read_to_string(content.join("scenarios/economy-care-familiarity.toml"))
+        .unwrap()
+        .replace("\r\n", "\n")
+        .replace("id = 3\nregion = 1", "id = 3\ngoods = { bread = 8 }\nregion = 1")
+        .replace("id = 4\nregion = 1\nhealth = 100\nhunger = 0", "id = 4\nregion = 1\nhealth = 100\nhunger = 15")
+        .replace("neglect_damage = 0", "neglect_damage = 0\nfeed_from_cargo = true");
+    let path = std::env::temp_dir().join(format!("legacy-foster-care-{}.toml", std::process::id()));
+    std::fs::write(&path, source).unwrap();
+    let opening = game_economy_cli::core_scenario(&path, &content);
+    std::fs::remove_file(path).unwrap();
+    let opening = opening.unwrap().snapshot();
+    let simulate = |workers, seek_meals, parts: &[u64]| {
+        rayon::ThreadPoolBuilder::new().num_threads(workers).build().unwrap().install(|| {
+            let mut host = CoreHost::resume(opening.clone()).unwrap();
+            let early = host.advance_continuous(299, &[]).unwrap();
+            assert_eq!(early.failure, None);
+            let visits: Vec<_> = early.events.into_iter().filter_map(|event| {
+                if let CoreRunEvent::Care(visit) = event { Some(visit) } else { None }
+            }).collect();
+            assert_eq!(visits.len(), 2);
+            assert!(visits.iter().all(|visit| {
+                visit.events.iter().any(|visit| visit.child == 4 && visit.caregiver == Some(3))
+                    && visit.transfers.iter().any(|row| row.accepted)
+            }));
+            let mut state = host.snapshot();
+            // Compare two personal choices with the same food, age, and care history.
+            state.core.people[3].seek_meals = seek_meals;
+            let mut host = CoreHost::resume(state).unwrap();
+            let mut ate = false;
+            for &part in parts {
+                let later = host.advance_continuous(part, &[]).unwrap();
+                assert_eq!(later.failure, None);
+                for event in later.events {
+                    match event {
+                        CoreRunEvent::Meals(rows) => ate |= rows.iter().any(|row| row.0 == 4),
+                        CoreRunEvent::Care(visit) if visit.at_millis > 1000 => {
+                            assert!(visit.events.iter().all(|row| row.child != 4));
+                        }
+                        _ => {}
+                    }
+                }
+                host = CoreHost::resume(serde_json::from_slice(
+                    &serde_json::to_vec(&host.snapshot()).unwrap(),
+                ).unwrap()).unwrap();
+            }
+            let state = host.snapshot();
+            assert_eq!(ate, seek_meals);
+            assert_eq!(state.core.people[3].hunger < 15, seek_meals);
+            let family = state.family.as_ref().unwrap();
+            assert_eq!(family.age_at(&family.members[3], host.core().simulated_millis()), 12);
+            assert!(family.familiarity.as_ref().unwrap().recognizes(4, 3));
+            assert_eq!(state.dependent_care.as_ref().unwrap().preferences[0].value, 10);
+            state
+        })
+    };
+    assert_eq!(simulate(1, true, &[902]), simulate(6, true, &[9, 401, 327, 165]));
+    simulate(4, false, &[902]);
+}
+
+#[test]
 fn children_interpret_attributed_care_differently_without_assigning_unobserved_blame() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let opening = game_economy_cli::core_scenario(

@@ -1,0 +1,103 @@
+# The reader looks for a work whose title they have personally seen.
+seed = 72
+tick_millis = 37
+decision_period_millis = 83
+social_period_millis = 97
+stock_capacity = 100
+food_relief_divisor = 1
+
+[rules]
+hunger_rate = { units = 0, per_millis = 1000 }
+meal_threshold = 24
+starvation_threshold = 120
+max_health = 100
+carrying_capacity = 30
+max_work_hunger = 100
+
+[[regions]]
+id = 1
+stock = {}
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+goods = { paper = 1, ink = 1 }
+items = [{ id = 9, good = "written-page" }]
+
+[[people]]
+id = 2
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+items = [{ id = 10, good = "written-page" }]
+
+[language.rules]
+sounds = ["a", "i", "m"]
+word_length = 2
+capacity = 8
+
+[[language.minds]]
+person = 1
+words = [
+    { meaning = { kind = "place", id = 1 }, sounds = [0, 1] },
+    { meaning = { kind = "person", id = 2 }, sounds = [1, 0] },
+]
+
+[[language.minds]]
+person = 2
+words = [{ meaning = { kind = "place", id = 1 }, sounds = [0, 1] }]
+
+[language.writing]
+capacity = 8
+sharing = [
+    { person = 1, remember_capacity = 4 },
+    { person = 2, show_works = true },
+]
+
+[[language.writing.minds]]
+person = 1
+associations = [{ sounds = [0, 1], marks = [11] }, { sounds = [1, 0], marks = [22] }]
+
+[[language.writing.minds]]
+person = 2
+associations = [{ sounds = [0, 1], marks = [11] }]
+
+[dynamics.social]
+participants = [{ person = 1, willing = true }, { person = 2, willing = true }]
+[dynamics.social.rules]
+interval = 1
+min_health = 1
+max_hunger = 100
+familiarity_gain = 1
+familiarity_max = 10
+
+[writing]
+paper = "paper"
+ink = "ink"
+page = "written-page"
+paper_quantity = 1
+ink_quantity = 1
+next_item = 100
+compositions = [
+    { person = 1, value = 7, edition = { mode = "copy", remembered_title = { kind = "place", id = 1 } } },
+]
+
+[[writing.pages]]
+item = 9
+author = 2
+script = 0
+written_at = 0
+work = { created_at_millis = 0, forms = [[22], [11]] }
+
+[[writing.pages]]
+item = 10
+author = 2
+script = 0
+written_at = 0
+work = { created_at_millis = 0, forms = [[11], [12]] }

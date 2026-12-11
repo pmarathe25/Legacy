@@ -14,8 +14,8 @@ pub(super) fn choose(
         .physical
         .custody(game_lots::Place::Person(person))?;
     let forms = language.writing.as_ref()?;
-    let rephrasing = (preference.mode == EditionMode::Rephrase)
-        .then(|| {
+    let reader =
+        if preference.mode == EditionMode::Rephrase || preference.remembered_title.is_some() {
             let index = language
                 .minds
                 .binary_search_by_key(&person, |row| row.person)
@@ -30,18 +30,25 @@ pub(super) fn choose(
                 &language.minds[index].words[..],
                 &forms.observations[start..end],
             ))
-        })
-        .flatten();
-    if preference.mode == EditionMode::Rephrase && rephrasing.is_none() {
-        return None;
-    }
+        } else {
+            None
+        };
     let (source, marks) = holder
         .lots
         .iter()
         .filter_map(|lot| owner.page(lot.item?))
         .filter_map(|page| {
             let work = page.work.as_ref()?;
-            let marks = if let Some((words, memories)) = rephrasing {
+            if let Some(title) = preference.remembered_title {
+                let (words, memories) = reader?;
+                let first = work.forms.first()?;
+                if !recognizes_title(person, words, forms, memories, page.item, first, title) {
+                    return None;
+                }
+            }
+            let marks = if let Some((words, memories)) =
+                reader.filter(|_| preference.mode == EditionMode::Rephrase)
+            {
                 let marks: Vec<_> = work
                     .forms
                     .iter()
@@ -70,6 +77,28 @@ pub(super) fn choose(
             mode: preference.mode,
         }),
     ))
+}
+
+fn recognizes_title(
+    person: u64,
+    words: &[game_language::Word],
+    forms: &game_language::writing::Writing,
+    memories: &[game_language::writing::Observation],
+    page: u64,
+    marks: &[u32],
+    title: game_language::Meaning,
+) -> bool {
+    let start = memories.partition_point(|row| row.page < page);
+    if !memories[start..]
+        .iter()
+        .take_while(|row| row.page == page)
+        .any(|row| row.form_index == Some(0) && row.marks == marks)
+    {
+        return false;
+    }
+    let sounds = forms.interpretations(person, marks);
+    let mut readings = words.iter().filter(|word| sounds.contains(&word.sounds));
+    readings.next().is_some_and(|word| word.meaning == title) && readings.next().is_none()
 }
 
 fn rephrase_form(

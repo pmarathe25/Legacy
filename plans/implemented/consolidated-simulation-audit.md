@@ -1,9 +1,11 @@
 # Consolidated simulation audit
 
 This document collects the crate, content extensibility, and character autonomy
-recommendations sent to the main session. It is a source review and a follow-up
-list. The current behavior and completion of each item should be verified in
-code and tests. References are relative to this repository.
+recommendations sent to the main session. It records verified representative
+restoration through the elapsed host. Further variants and earlier
+extensibility and autonomy reviews remain reference material. Whole-host
+performance work is tracked in the
+[mixed simulation scaling plan](../unimplemented/mixed-host-scaling.md).
 
 Use the [feature restoration inventory](../../docs/research/legacy-feature-audit.md) to track
 historical feature coverage and the [elapsed-time migration notes](../../docs/research/elapsed-time-migration.md)
@@ -12,7 +14,7 @@ to track rates, deadlines, and behavior under different advance sizes. The
 [autonomy notes](../../docs/research/autonomy-followups.md) record earlier reviews. Use the
 [implementation plan](../../docs/plan.md) for confirmed design intent.
 
-## Remaining behavior gaps
+## Representative behavior coverage
 
 The side review compared historic revision `eba0eb9` with `43b8903e`.
 The historic inventory includes 192 early parallel crates and 169 other
@@ -22,14 +24,14 @@ depends on behavior through the normal host.
 The December 11 replay covered the craft changes in `f5a833f5`, gift-based
 signal learning in `1b9a3553`, waypoint decisions in `d1acb93a`, observed
 exchanges and work succession in `f1619c02`, and grounded topics and food
-inquiries in `960b89fc`. The checkpoint records below distinguish the tested
-host paths from the cases awaiting a composed run.
+inquiries in `960b89fc`. The checkpoint records below identify the exercised
+host paths and measurements recorded at each milestone.
 
 | Behavior | Historical evidence at `eba0eb9` | Current evidence | Status and remaining check |
 | --- | --- | --- | --- |
 | Inquiry about facts or categories | `game-inquiry/tests/learning.rs`, `a_capable_discoverer_can_explain_a_result_to_someone_unable_to_discover_it` and the comprehension cases. | [Food questions](../../crates/game-economy-cli/tests/stock_questions.rs) cover witnessed stock, false reports, withholding and refusal. [Mechanical testimony](../../crates/game-economy-cli/tests/core_scenario.rs) covers personally reported outcomes. The [personal inquiry scenario](../../crates/game-economy-cli/tests/personal_inquiry.rs) adds questions and claims about observed store temperatures. | **Covered.** The normal host replay verified firsthand store observations, a deliberately misstated answer, and different personal choices about retaining it, with a reload and one and six workers. Additional observation domains are an extension. |
 | Reflection prompted by an unexplained contrast | `game-inquiry/tests/learning.rs`, `unrelated_single_experiences_do_not_make_reflection_compete_with_everyday_work`, and `game-reasoning/tests/behavior.rs`, `contextual_discovery_needs_attention_and_preserves_its_conditions`. | [Mechanical trial and reflection host](../../crates/game-economy/src/core_interval/host/mechanics/inquiry.rs) compares remembered trials and publishes forecasts. [Personal inquiry](../../crates/game-knowledge/src/inquiry/mod.rs) compares firsthand measurements or categories with a personally valued discrepancy. | **Covered.** Two actual store visits prompted a question when the person valued the contrast. Another version of the person chose silence. The replay agreed across workers and elapsed subdivisions. |
-| Seek a remembered work by an interpretable title | `game-literacy/tests/records.rs`, `a_known_page_secretly_moved_to_another_pack_is_not_remotely_readable`, and `game-search/tests/search.rs`, `searches_visit_only_remembered_roads_and_replay_without_revealing_remote_positions`. | [Personal written works](../../crates/game-economy-cli/tests/personal_written_works.rs) and [written editions](../../crates/game-economy-cli/tests/written_editions.rs) cover choosing and consulting physical works. [Remembered title selection](../../crates/game-economy-cli/tests/remembered_work_title.rs) chooses from physical copies using a personally interpretable title. | **Unverified.** The historical tests verify interpretable physical records and remembered routes. A source search in the historical literacy, inquiry and search owners found no test named for locating a work by title. The first composed test expected a legacy writing receipt under an elapsed encounter. The test now reads the elapsed receipt and is being rerun. |
+| Seek a remembered work by an interpretable title | `game-literacy/tests/records.rs`, `a_known_page_secretly_moved_to_another_pack_is_not_remotely_readable`, and `game-search/tests/search.rs`, `searches_visit_only_remembered_roads_and_replay_without_revealing_remote_positions`. | [Personal written works](../../crates/game-economy-cli/tests/personal_written_works.rs) and [written editions](../../crates/game-economy-cli/tests/written_editions.rs) cover choosing and consulting physical works. [Remembered title selection](../../crates/game-economy-cli/tests/remembered_work_title.rs) chooses from physical copies using a personally interpretable title. | **Covered.** The reader saw the title in an elapsed encounter, remembered it, and copied the work after receiving the original. They left the unrelated work alone, including when a different owner still held the desired original. Removing the title preference made the same reader copy the other work. Events and saved states agreed across one and six workers, irregular advances, and reloads. |
 | Plan from a desired product through a missing component | `game-craft-planning/tests/journal.rs` and `game-livelihoods/tests/behavior.rs`, `a_person_gathers_and_crafts_a_chain_using_actual_time_and_supplies`. | The [bounded input planner](../../crates/game-goals/src/planning.rs) and [craft inquiry scenario](../../crates/game-economy-cli/tests/craft_inquiry.rs) connect a missing component, advice or a physical manual, and subsequent work. | **Covered.** The seven-case normal-host test passed with `f5a833f5` craft source, comparing one worker with four workers, uneven subdivisions and checkpoint reload. Peer advice led to burning lime and making mortar. The manual led to the same physical work. A known alternate recipe consumed barley and made flour. Refusal, unavailable or unreadable text, and reconsideration changed the resulting work or preserved stock. |
 | Ongoing delivery, commitment or trip loses priority to another action | `game-livelihoods/tests/behavior.rs`, `cancellation_loses_paid_inputs_without_awarding_achievement`, and `game-missions/tests/behavior.rs`, `a_party_returns_to_a_world_that_continued_running`. | [Paused regional travel](../../crates/game-economy-cli/tests/paused_regional_travel.rs) covers a traveler choosing rest or resumption in flight and choosing to return as hunger rises. [Core interval tests](../../crates/game-economy/tests/core_interval.rs) exercise paused ordinary work. The [courier scenario](../../crates/game-economy-cli/tests/expedition_delivery_priority.rs) lets a courier compare a reachable handoff with eating. | **Covered.** After reaching the destination, different preferences led the courier to eat first or deliver first. The replay verified actual custody, both choices, and equivalent results across worker counts and reload. |
 | Linked commitments across several people | `game-agreements/tests/behavior.rs`, `acceptance_and_default_do_not_teleport_payment`, and the multi-party lifecycle documented by that owner. | [Personal lending](../../crates/game-economy-cli/tests/personal_lending.rs) covers independent borrower and lender choices, defaults, and claim transfers. [Personal work requests](../../crates/game-economy-cli/tests/personal_work_requests.rs) shows four people weighing separate offers around work. [Related promises](../../crates/game-economy-cli/tests/related_promises.rs) lets a received payment change an independent promise decision. | **Covered.** In the three-person replay, an actual receipt motivated the next payment. Different preferences led the same person to pay independently or hold their goods. Outcomes agreed across workers and reload. |
@@ -37,7 +39,7 @@ host paths from the cases awaiting a composed run.
 | Lasting cooperation through defection or leadership succession | `game-agreements/tests/behavior.rs`, `acceptance_and_default_do_not_teleport_payment`, and historic `game-history-society` observation. | [Network histories](../../crates/game-economy-cli/examples/history_support/networks.rs) test persistence across partial turnover. [Crew discovery](../../crates/game-economy-cli/tests/crew_discovery.rs) exercises continuing work after one helper leaves. [Elapsed succession](../../crates/game-economy-cli/tests/elapsed_succession.rs) exercises actual takeover of unfinished work. The inspector can name the outgoing and incoming worker from a timed receipt. | **Covered** for recurring cooperation through a departure and for a work takeover. The normal host verified elapsed succession at one and six workers, and the narrative test attributed the outgoing and incoming workers. A larger leadership transition remains an additional variant. |
 | Coin a spoken form for a personally inferred need | `game-syntax/tests/learning.rs` covers individually acquired language from observed evidence. | [Need language](../../crates/game-economy-cli/tests/need_language.rs) verifies a signal can become a personally inferred need and motivate coining across elapsed encounters. | **Covered** for this scenario. Broader personal topic defaults remain a separate change. |
 | Learn and transmit a construction across three generations | `game-syntax/tests/biological_transmission.rs`, `newborns_inherit_capacities_but_three_biological_generations_transmit_constructions_only_through_contact`. | [Personal language tests](../../crates/game-language/tests/learning.rs) exercise construction adoption. The [newborn vocabulary fixture](../../crates/game-economy-cli/tests/generational_language.rs) passed through the host with a listener who later speaks the learned word. [Language inheritance](../../crates/game-economy-cli/tests/language_inheritance.rs) adds an authored genetic contribution and a composed three-generation construction with a no-contact comparison. | **Covered.** A named inherited trait contributed to learning inclination. A parent and grandchild began with empty vocabularies. Each adopted the observed word order through contact, while a grandchild without contact retained no construction. Save and worker comparisons passed. |
-| Foster, separate, and become independent with age-dependent capacity | `game-campaign/tests/behavior.rs` exercises Foster in separated care and Independent, and `game-campaign/tests/support/voluntary_care.rs` exercises independent living. | [Elapsed dependent care](../../crates/game-economy-cli/tests/elapsed_dependent_care.rs) shows a non-parent acting on their own interpretation and a child recognizing an unrelated caregiver. [Work capability](../../crates/game-work-capability/tests/behavior.rs) covers physical growth. | **Narrower.** An added host case traces real food from an unrelated caregiver, continued familiarity, and a personal decision to feed oneself. The first test exposed a fixture whose line endings kept the new food and hunger settings from loading on Windows. The fixture now normalizes line endings and is being rerun. Geography and the history of long-lived households remain additional variants. |
+| Foster, separate, and become independent with age-dependent capacity | `game-campaign/tests/behavior.rs` exercises Foster in separated care and Independent, and `game-campaign/tests/support/voluntary_care.rs` exercises independent living. | [Elapsed dependent care](../../crates/game-economy-cli/tests/elapsed_dependent_care.rs) shows a non-parent acting on their own interpretation and a child recognizing an unrelated caregiver. [Work capability](../../crates/game-work-capability/tests/behavior.rs) covers physical growth. | **Covered.** The composed case verified real food from an unrelated caregiver, growing familiarity, and a later choice to feed oneself. It exercised the child's change in capacity and care eligibility, with matching outcomes after reload and across worker counts. Geography and the history of long-lived households remain additional variants. |
 | Withdraw, split and rejoin an expedition in progress | `game-missions/tests/behavior.rs`, `a_party_returns_to_a_world_that_continued_running`. | [Paused regional travel](../../crates/game-economy-cli/tests/paused_regional_travel.rs), [waypoint rendezvous](../../crates/game-economy-cli/tests/expedition_rendezvous.rs). | **Covered.** The normal host verified a party departing together, splitting by personal choice at a waypoint and later admitting a joint departure, with one and six workers, uneven advances and a reload. |
 
 ## Additional variants
@@ -48,6 +50,18 @@ host paths from the cases awaiting a composed run.
 
 ## Verified restoration checkpoints
 
+- The 20,000-record mixed checkpoint replay advanced two simulated hours at
+  one minute per advance. Three interleaved repetitions at 1, 2, 4, 6, and 8
+  workers matched all 173 events, stream fingerprint `f12b34533bca585c`, and
+  saved-state fingerprint `3a51b23d735a6070`. Median wall times were 10.92,
+  6.91, 5.79, 5.53, and 5.80 s. The six-worker peak was 1.97×. The run used
+  the post-fatigue source manifest from `runs/scaling/20261210/`. The history
+  run and other host activity continued during the comparison.
+- The isolated year-184 baseline and batched builds matched the same 839
+  events and fingerprints. Their two-worker median wall times were 3.64 and
+  3.35 s. At eight workers, the three repetitions recorded 1,318 and 149 ms
+  of fatigue work and 238 and 50 ms of physiology forecasting. The full
+  replay at eight workers took 6.73 and 5.97 s, respectively.
 - The post-batching year-184 replay produced the same 839 events and identical
   stream and checkpoint fingerprints as the earlier capture on all five
   worker counts. Across three repetitions, eight-worker fatigue time fell from
@@ -60,7 +74,10 @@ host paths from the cases awaiting a composed run.
   standalone validation passed 58 tests across goals, private knowledge,
   agreements, signal learning, care, work capability, and expeditions. Six
   owner timing fixtures and three host timing fixtures were deliberately skipped
-  in these counts. Two corrected host fixture cases are being replayed.
+  in these counts. The two corrected host fixtures subsequently passed with
+  the same production libraries. The care fixture normalizes Windows line
+  endings. The writing fixture reads the elapsed encounter receipt and gives
+  the reader a free decision window by offsetting the social cadence.
 
 
 - Elapsed fatigue now walks sorted personal state once per actor block for
@@ -70,7 +87,7 @@ host paths from the cases awaiting a composed run.
   0.100 ms for 418 records. The 180,000-record comparison measured 29.62 to
   7.90 ms and 69.87 to 25.04 ms across the same two shared-machine captures.
   All compared saved states and physical exhaustion outcomes agreed. The
-  mixed host replay needs a new run from the same checkpoint with this code.
+  mixed host replay confirmed the fatigue improvement at the year-184 save.
 
 
 - The December 11 grouped host replay ran 35 cases beyond two ignored timing
@@ -78,7 +95,8 @@ host paths from the cases awaiting a composed run.
   vocabulary, an observed work takeover, reciprocal exchange history, delayed
   signal interpretation, and food inquiries in the integrated minute world.
   The new precedent case failed to find a witness account and was corrected
-  to make the affected person attentive. Its revised replay is pending.
+  to make the affected person attentive. The revised case passed in the later
+  grouped run and is recorded above.
 - The frozen year-184 mixed checkpoint replay used 12 simulated hours divided
   into minute advances. Three interleaved repetitions returned the same
   839 events and matching checkpoint and event fingerprints at 1, 2, 4, 6,
@@ -93,7 +111,8 @@ host paths from the cases awaiting a composed run.
 - With 200,000 independent investigators, the craft choice and publication
   stage produced identical ordered events and investigation state at one, two,
   four, and six workers. Seven interleaved samples gave median times of
-  31.21, 18.98, 11.76, and 9.91 ms. This isolates the decision owner.
+  31.21, 18.98, 11.76, and 9.91 ms. This isolates the decision owner and
+  excludes host scheduling, custody, and competition for an adviser.
 
 The architecture review found that the earlier 20,000-record world benefited
 from more workers, while the small history replay spent more time preparing
@@ -104,7 +123,6 @@ with disjoint custody endpoints and loads with one shared endpoint. Record the
 size of each connected conflict group to distinguish locally ordered work from
 coordination that could run independently. Keep deadline and activity indexes
 proportional to relevant people where source and replay evidence supports it.
-  It excludes host scheduling, custody, and competition for an adviser.
 
 - In the language owner, 32 participants in a world with 150,000 retained
   vocabularies produced identical events and final state using either the

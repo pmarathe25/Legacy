@@ -116,6 +116,8 @@ pub struct EditionPreference {
     pub mode: EditionMode,
     #[serde(default)]
     pub affinity_weight: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remembered_title: Option<game_language::Meaning>,
 }
 
 impl Composition {
