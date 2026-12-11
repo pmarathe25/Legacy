@@ -73,7 +73,21 @@ impl CoreHost {
             .tick()
             .checked_add(1)
             .ok_or("tick overflow")?;
-        let view = self.core.physical.view(tick)?;
+        let physical = &self.core.physical;
+        let instant = physical.lot_instant(tick);
+        let medicine_quantity = |person, good| {
+            physical
+                .custody(game_lots::Place::Person(person))
+                .map_or(0, |holder| {
+                    let first = holder.lots.partition_point(|lot| lot.good < good);
+                    holder.lots[first..]
+                        .iter()
+                        .take_while(|lot| lot.good == good)
+                        .filter(|lot| lot.expires_at.is_none_or(|at| at > instant))
+                        .map(|lot| lot.quantity)
+                        .sum()
+                })
+        };
         let locations = game_economy_person::travel::Colocation::new(self.core.travel.as_ref());
         let communication = game_economy_confinement::Communication {
             before: self.confinement(),
@@ -92,7 +106,7 @@ impl CoreHost {
             people: &self.core.people,
             opinions: self.opinions.as_ref(),
             goods: self.core.physical.goods(),
-            view: &view,
+            medicine_quantity: &medicine_quantity,
             busy: &busy,
             blocked: external,
             available_patients: dependents,

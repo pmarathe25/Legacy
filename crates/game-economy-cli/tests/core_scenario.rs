@@ -10464,7 +10464,7 @@ fn forced_animal_collection_requires_a_real_hold_and_preserves_subjective_reacti
 
 #[test]
 fn medical_help_consumes_real_medicine_and_can_transmit_infection() {
-    fn run(workers: usize, willing: bool) -> serde_json::Value {
+    fn run(workers: usize, willing: bool, expires_at_boundary: bool) -> serde_json::Value {
         rayon::ThreadPoolBuilder::new()
             .num_threads(workers)
             .build()
@@ -10502,7 +10502,7 @@ fn medical_help_consumes_real_medicine_and_can_transmit_infection() {
                         good: medicine,
                         quantity: 1,
                         freshness: Default::default(),
-                        expires_at: None,
+                        expires_at: expires_at_boundary.then_some(1),
                     }],
                 )
                 .unwrap();
@@ -10574,7 +10574,8 @@ fn medical_help_consumes_real_medicine_and_can_transmit_infection() {
                 assert!(game_economy::core_interval::CoreHost::resume(result.clone()).is_ok());
                 let relationship = result.opinions.as_ref().unwrap().records.iter()
                     .find(|record| record.observer == 1 && record.target == 2);
-                if willing {
+                let treated = willing && !expires_at_boundary;
+                if treated {
                     let relationship = relationship.unwrap();
                     assert_eq!(relationship.affinity, -2);
                     assert_eq!(relationship.obligation, 0);
@@ -10582,8 +10583,8 @@ fn medical_help_consumes_real_medicine_and_can_transmit_infection() {
                     assert!(relationship.is_none());
                 }
                 let cases = &result.health.as_ref().unwrap().owner.cases;
-                assert_eq!(cases.iter().any(|case| case.person == 1), !willing);
-                assert_eq!(cases.iter().any(|case| case.person == 2), willing);
+                assert_eq!(cases.iter().any(|case| case.person == 1), !treated);
+                assert_eq!(cases.iter().any(|case| case.person == 2), treated);
                 assert!(!cases.iter().any(|case| case.person == 3));
                 let container = result
                     .core
@@ -10593,12 +10594,16 @@ fn medical_help_consumes_real_medicine_and_can_transmit_infection() {
                     .iter()
                     .find(|container| container.place == game_lots::Place::Person(2))
                     .unwrap();
-                assert_eq!(container.used, u64::from(!willing));
+                assert_eq!(container.used, u64::from(!treated && !expires_at_boundary));
                 serde_json::to_value(result).unwrap()
             })
     }
-    assert_eq!(run(1, true), run(6, true));
-    assert_eq!(run(1, false), run(6, false));
+    for (willing, expires_at_boundary) in [(true, false), (false, false), (true, true)] {
+        assert_eq!(
+            run(1, willing, expires_at_boundary),
+            run(6, willing, expires_at_boundary)
+        );
+    }
 }
 
 #[test]

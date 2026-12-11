@@ -2,7 +2,7 @@
 use game_disease::Disease;
 use game_economy_person::{Person, travel::Colocation};
 use game_lot_runtime::Events;
-use game_lots::{Movement, Place, Transaction, View};
+use game_lots::{Movement, Place, Transaction};
 use game_opinions::Opinions;
 use game_production_model::Good;
 use rayon::prelude::*;
@@ -126,7 +126,7 @@ pub struct Context<'a> {
     pub people: &'a [Person],
     pub opinions: Option<&'a Opinions>,
     pub goods: &'a [Good],
-    pub view: &'a View,
+    pub(crate) medicine_quantity: &'a (dyn Fn(u64, u32) -> u64 + Sync),
     pub busy: &'a [u64],
     pub blocked: &'a [u64],
     pub available_patients: &'a [u64],
@@ -210,10 +210,7 @@ impl Context<'_> {
                         || patient.health < self.max_health,
                         |threshold| patient.health <= threshold,
                     )
-                    && self
-                        .view
-                        .container(Place::Person(actor.id))
-                        .is_some_and(|c| c.quantity(p.medicine) >= p.quantity))
+                    && (self.medicine_quantity)(actor.id, p.medicine) >= p.quantity)
                 .then_some(Choice {
                     actor: actor.id,
                     patient: patient.id,
@@ -278,10 +275,8 @@ impl Context<'_> {
                         || !self.communication.can_touch(actor_id, patient_id)
                         || (!preference.willing && !pressured)
                         || patient.health > preference.patient_health_at_most
-                        || self
-                            .view
-                            .container(Place::Person(actor_id))
-                            .is_none_or(|c| c.quantity(preference.medicine) < preference.quantity)
+                        || (self.medicine_quantity)(actor_id, preference.medicine)
+                            < preference.quantity
                     {
                         return None;
                     }

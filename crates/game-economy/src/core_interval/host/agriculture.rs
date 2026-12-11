@@ -764,7 +764,7 @@ impl CoreHost {
             .tick()
             .checked_add(1)
             .ok_or("tick overflow")?;
-        let view = self.core.physical.view(tick)?;
+        let view = self.core.physical.stock_view(tick)?;
         let claims = self.claims.as_ref().map(game_economy_claims::Claims::index);
         let agreement_evidence = self.farm_agreement_evidence(tick)?;
         let context = game_economy_agriculture::Context {
