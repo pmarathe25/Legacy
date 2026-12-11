@@ -1,5 +1,6 @@
 //! Stream checkpointed history across independently written archive segments.
-use serde_json::{Value, json};
+use serde::Deserialize;
+use serde_json::{Value, json, value::RawValue};
 use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read};
@@ -31,28 +32,63 @@ impl Reader {
         })
     }
 
-    fn row(&mut self) -> Result<Option<Value>, String> {
+    fn read_row(&mut self) -> Result<bool, String> {
         loop {
             self.line.clear();
             self.number += 1;
-            let describe = |error: &dyn std::fmt::Display| {
-                format!("{} line {}: {error}", self.path.display(), self.number)
-            };
-            if self
+            let bytes = self
                 .input
                 .read_line(&mut self.line)
-                .map_err(|error| describe(&error))?
-                == 0
-            {
-                return Ok(None);
+                .map_err(|error| self.describe(error))?;
+            if bytes == 0 {
+                return Ok(false);
             }
             if !self.line.trim().is_empty() {
-                return serde_json::from_str(&self.line)
-                    .map(Some)
-                    .map_err(|error| describe(&error));
+                return Ok(true);
             }
         }
     }
+
+    fn describe(&self, error: impl std::fmt::Display) -> String {
+        format!("{} line {}: {error}", self.path.display(), self.number)
+    }
+
+    fn row(&mut self) -> Result<Option<Value>, String> {
+        if !self.read_row()? {
+            return Ok(None);
+        }
+        serde_json::from_str(&self.line)
+            .map(Some)
+            .map_err(|error| self.describe(error))
+    }
+}
+
+/// Extract the saved JSON unchanged, including integers wider than 64 bits.
+pub(super) fn checkpoint(path: &Path, year: u64) -> Result<Box<RawValue>, String> {
+    #[derive(Deserialize)]
+    struct Entry<'a> {
+        kind: &'a str,
+        year: Option<u64>,
+        #[serde(borrow)]
+        snapshot: Option<&'a RawValue>,
+    }
+
+    let mut reader = Reader::open(path)?;
+    metadata(&mut reader)?;
+    while reader.read_row()? {
+        let entry: Entry<'_> =
+            serde_json::from_str(&reader.line).map_err(|error| reader.describe(error))?;
+        if entry.kind == "year" && entry.year == Some(year) {
+            return entry
+                .snapshot
+                .map(RawValue::to_owned)
+                .ok_or_else(|| reader.describe("missing annual checkpoint"));
+        }
+    }
+    Err(format!(
+        "{} has no checkpoint at year {year}",
+        path.display()
+    ))
 }
 
 struct Continuation {

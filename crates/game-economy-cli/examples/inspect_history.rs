@@ -1119,9 +1119,21 @@ fn observed_life(text: &mut String, report: &Value) {
 fn main() -> Result<(), String> {
     let mut args = std::env::args_os().skip(1);
     let command = args.next().ok_or(
-        "usage: inspect_history (summary FILE | person FILE ID | animal FILE ID) [--continue FILE]... [--narrative] [--through-year YEAR]",
+        "usage: inspect_history (summary FILE | person FILE ID | animal FILE ID) [--continue FILE]... [--narrative] [--through-year YEAR]\n       inspect_history checkpoint FILE YEAR",
     )?;
     let path = args.next().ok_or("missing history file")?;
+    if command == "checkpoint" {
+        let year = args
+            .next()
+            .and_then(|year| year.to_str()?.parse().ok())
+            .ok_or("invalid or missing checkpoint year")?;
+        if args.next().is_some() {
+            return Err("unexpected checkpoint argument".into());
+        }
+        let snapshot = archive_input::checkpoint(Path::new(&path), year)?;
+        println!("{}", snapshot.get());
+        return Ok(());
+    }
     let focus = match command.to_str() {
         Some("summary") => Focus::Summary,
         Some("person") => Focus::Person(
@@ -1176,6 +1188,38 @@ mod tests {
     use super::*;
     use std::fs::{self, File};
     use std::io::{BufRead, BufReader, Write};
+
+    #[test]
+    fn extracts_exact_annual_snapshot_before_an_incomplete_tail() {
+        let path = std::env::temp_dir().join(format!(
+            "legacy-recovered-checkpoint-{}.ndjson.gz",
+            std::process::id()
+        ));
+        let mut first = flate2::write::GzEncoder::new(
+            File::create(&path).unwrap(),
+            flate2::Compression::fast(),
+        );
+        writeln!(first, "{}", r#"{"kind":"metadata"}"#).unwrap();
+        writeln!(first, "{}", r#"{"kind":"observation_batch","year":1}"#).unwrap();
+        let exact_snapshot = r#"{"core":{"elapsed":340282366920938463463374607431768211455}}"#;
+        writeln!(
+            first,
+            r#"{{"kind":"year","year":1,"snapshot":{exact_snapshot}}}"#
+        )
+        .unwrap();
+        let mut tail = flate2::write::GzEncoder::new(
+            first.finish().unwrap(),
+            flate2::Compression::fast(),
+        );
+        tail.write_all(br#"{"kind":"year","year":2,"snapshot":{"#)
+            .unwrap();
+        drop(tail.finish().unwrap());
+
+        let recovered = archive_input::checkpoint(&path, 1).unwrap();
+        assert_eq!(recovered.get(), exact_snapshot);
+        assert!(archive_input::checkpoint(&path, 2).is_err());
+        fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn follows_a_verified_checkpoint_across_archives() {

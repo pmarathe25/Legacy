@@ -15,6 +15,14 @@ through that shared checkpoint.
 inspect_history summary world.ndjson.gz --continue resumed.ndjson.gz --narrative
 ```
 
+The archive can recover a completed annual checkpoint when its separate JSON
+file is missing. The inspector writes the saved state to standard output,
+ready to use with `history --resume`.
+
+```text
+inspect_history checkpoint resumed.ndjson.gz 182 > recovered-year-182.json
+```
+
 ## Current limitations
 
 The interval host supports physical confinement, local walking, subjective mating, individual expeditions, tactical rounds, and corporeal campaigns. Scheduled captures, releases, demolition, salvage, trips, encounters, and succession have elapsed timestamps in history. Tactical reinforcements and structural damage can change active play. Coordinating expeditions across multiple travelers remains open. The history runner records selected events and annual snapshots, including mechanical experiments and identifiable cultivated seed cohorts. Political and organizational histories still require analysis of the evidence. Scenario settings for conception, care, climate, and resource renewal are exploratory.
