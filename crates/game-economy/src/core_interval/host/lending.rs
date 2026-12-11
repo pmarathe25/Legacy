@@ -6,7 +6,7 @@ use game_agreements::{
 };
 use game_economy_person::{Person, travel::Colocation};
 use game_lots::{Movement, Place, Transaction};
-use std::{cmp::Reverse, collections::HashMap};
+use std::{cmp::Reverse, collections::HashMap, num::NonZeroU64};
 
 impl CoreHost {
     pub fn controlled_loan_offers(&self, actor: u64) -> Result<Vec<LoanOffer>, String> {
@@ -140,6 +140,8 @@ impl CoreHost {
                 .as_ref()
                 .map_or(0, |view| view.trust(observer, target))
         };
+        let demand = self.market.as_ref().and_then(|market| market.demand.as_deref());
+        let physical = &self.core.physical;
         let mut candidates: Vec<_> = owner
             .offers
             .par_iter()
@@ -175,12 +177,36 @@ impl CoreHost {
                     .footprints()
                     .fit(storage.capacity - storage.used, terms.principal_good)
                     >= terms.principal_quantity.get();
-                ((willing || pressured) && fits).then_some((offer, trust))
+                if !(willing || pressured) || !fits {
+                    return None;
+                }
+                let surplus = demand.filter(|_| choice.consider_resale).map_or(
+                    (Reverse(0), 0),
+                    |demand| {
+                        let value = |good, quantity: NonZeroU64| {
+                            u128::from(demand.value_for_good(
+                                borrower.id,
+                                good,
+                                u128::from(now),
+                                physical.footprints().units(good),
+                                physical.goods(),
+                            )) * u128::from(quantity.get())
+                        };
+                        let principal = value(terms.principal_good, terms.principal_quantity);
+                        let repayment = value(terms.repayment_good, terms.repayment_quantity);
+                        (
+                            Reverse(principal.saturating_sub(repayment)),
+                            repayment.saturating_sub(principal),
+                        )
+                    },
+                );
+                Some((offer, surplus, trust))
             })
             .collect();
-        candidates.par_sort_unstable_by_key(|(offer, trust)| {
+        candidates.par_sort_unstable_by_key(|(offer, surplus, trust)| {
             (
                 offer.terms.borrower,
+                *surplus,
                 Reverse(*trust),
                 offer.terms.repayment_quantity,
                 offer.id,

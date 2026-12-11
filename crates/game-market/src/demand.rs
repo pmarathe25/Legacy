@@ -1,5 +1,6 @@
 //! Personal evidence that someone accepted a good in a completed exchange.
 use crate::Offer;
+use game_production_model::Good;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, num::NonZeroU64};
@@ -159,6 +160,23 @@ impl Demand {
             / (1000 * horizon)
             / u128::from(footprint.max(1));
         u64::try_from(resale).unwrap_or(u64::MAX)
+    }
+
+    /// Apply the known good's physical portability and ordinary shelf life.
+    pub fn value_for_good(
+        &self,
+        person: u64,
+        good: u32,
+        now: u128,
+        footprint: u64,
+        goods: &[Good],
+    ) -> u64 {
+        let lifetime = goods
+            .binary_search_by_key(&good, |row| row.id)
+            .ok()
+            .and_then(|slot| goods[slot].food.as_ref()?.shelf_days)
+            .map(|days| u128::from(days) * 86_400_000);
+        self.value(person, good, now, footprint, lifetime)
     }
 
     /// Learn from physical bilateral receipts, using the original settlement time on replay.

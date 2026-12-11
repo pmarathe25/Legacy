@@ -72,6 +72,9 @@ pub struct BorrowingChoice {
     #[serde(default)]
     pub min_hunger: u32,
     pub max_repayment: NonZeroU64,
+    /// Compare offers by this person's own experience of demand for each good.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub consider_resale: bool,
     #[serde(default)]
     pub min_trust: Option<i32>,
     #[serde(default)]

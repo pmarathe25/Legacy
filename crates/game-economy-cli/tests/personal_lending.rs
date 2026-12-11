@@ -242,6 +242,7 @@ fn independent_choices(pairs: u64) -> CoreHostSnapshot {
                 min_hunger: 6,
                 min_trust: None,
                 max_repayment: NonZeroU64::new(4).unwrap(),
+                consider_resale: false,
                 pressure_threshold: None,
             })
             .collect(),

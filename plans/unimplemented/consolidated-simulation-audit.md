@@ -14,6 +14,13 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- A borrower can compare acceptable loan offers using personal resale
+  estimates for both the goods received and the goods promised. In the
+  composed test, a completed exchange made the borrower choose timber.
+  The same person chose grain when they ignored resale or their observation
+  grew stale. One and six workers produced identical saved states across
+  uneven advances and reloads.
+
 - A person can ask a conversational partner about food in a region. The
   partner can answer later, decline aloud, or stay silent. They can also
   misreport what they remember. Accepted answers retain their observation's

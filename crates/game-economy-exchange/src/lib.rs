@@ -32,10 +32,13 @@ impl Context<'_> {
         let Some(demand) = market.demand.as_deref() else {
             return 0;
         };
-        let lifetime = self.goods.binary_search_by_key(&good, |row| row.id).ok()
-            .and_then(|index| self.goods[index].food.as_ref()?.shelf_days)
-            .map(|days| u128::from(days) * 86_400_000);
-        demand.value(person, good, self.now, self.view.footprints.units(good), lifetime)
+        demand.value_for_good(
+            person,
+            good,
+            self.now,
+            self.view.footprints.units(good),
+            self.goods,
+        )
     }
 
     pub fn trade(

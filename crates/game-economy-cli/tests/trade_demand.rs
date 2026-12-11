@@ -218,3 +218,85 @@ fn learned_demand_can_also_motivate_a_new_offer() {
     let proposals = host.propose_personal_exchanges_autonomously(&[]).unwrap();
     assert!(proposals.offers.is_empty());
 }
+
+#[test]
+fn a_borrower_can_compare_offers_using_personally_learned_resale_value() {
+    let mut opening = scenario(1);
+    let grain = opening.market.as_ref().unwrap().offers[0].receive[0].good;
+    let timber = opening.market.as_ref().unwrap().offers[0].give[0].good;
+    opening.market.as_mut().unwrap().offers.truncate(1);
+    let mut host = CoreHost::resume(opening).unwrap();
+    advance(&mut host, 525);
+    let learned = host.snapshot();
+
+    for (consider_resale, forget_before_loan, expected_creditor) in
+        [(false, false, 4), (true, false, 3), (true, true, 4)]
+    {
+        let mut host = CoreHost::resume(learned.clone()).unwrap();
+        if forget_before_loan {
+            advance(&mut host, 2000);
+        }
+        let now = u64::try_from(host.core().simulated_millis()).unwrap();
+        let mut opening = host.snapshot();
+        let loans = [(4, grain), (3, timber)].map(|(lender, principal_good)| {
+            serde_json::json!({
+                "id": if lender == 4 { 1 } else { 2 },
+                "at_millis": now,
+                "terms": {
+                    "lender": lender,
+                    "borrower": 1,
+                    "principal_good": principal_good,
+                    "principal_quantity": 1,
+                    "repayment_good": grain,
+                    "repayment_quantity": 2,
+                    "repay_after_millis": 5000,
+                    "offer_duration_millis": 500
+                }
+            })
+        });
+        opening.agreements = Some(
+            serde_json::from_value(serde_json::json!({
+                "next_id": 1,
+                "time_unit_millis": 1,
+                "contracts": [],
+                "events": [],
+                "lending": {
+                    "next_offer": 3,
+                    "offers": loans,
+                    "borrowing_choices": [{
+                        "person": 1,
+                        "willing": true,
+                        "max_repayment": 2,
+                        "consider_resale": consider_resale
+                    }]
+                }
+            }))
+            .unwrap(),
+        );
+
+        let mut expected = None;
+        for (workers, parts) in [(1, vec![325]), (6, vec![15, 155, 155])] {
+            let state = rayon::ThreadPoolBuilder::new()
+                .num_threads(workers)
+                .build()
+                .unwrap()
+                .install(|| {
+                    let mut host = CoreHost::resume(opening.clone()).unwrap();
+                    for part in parts {
+                        advance(&mut host, part);
+                        let saved = serde_json::to_vec(&host.snapshot()).unwrap();
+                        host = CoreHost::resume(serde_json::from_slice(&saved).unwrap()).unwrap();
+                    }
+                    let saved = host.snapshot();
+                    let agreements = saved.agreements.as_ref().unwrap();
+                    assert_eq!(agreements.contracts.len(), 1);
+                    assert_eq!(agreements.contracts[0].creditor, expected_creditor);
+                    serde_json::to_vec(&saved).unwrap()
+                });
+            if let Some(expected) = &expected {
+                assert_eq!(expected, &state);
+            }
+            expected = Some(state);
+        }
+    }
+}
