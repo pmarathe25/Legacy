@@ -1,6 +1,7 @@
 //! Compare the same elapsed world across worker pools, excluding loading and reporting.
 use game_economy::core_interval::{CoreHost, CoreHostSnapshot, CoreRun, CoreRunEvent};
 use rayon::ThreadPoolBuilder;
+use std::fs::File;
 use std::hash::{DefaultHasher, Hasher};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -107,11 +108,12 @@ fn observe(
 }
 
 fn main() -> Result<(), String> {
-    let usage = "usage: elapsed_scaling SCENARIO HOURS REPEATS [POPULATION_PROFILE]";
+    let usage = "usage: elapsed_scaling SCENARIO HOURS REPEATS [POPULATION_PROFILE]\n       elapsed_scaling --checkpoint FILE HOURS REPEATS";
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();
-    let (values, population) = match arguments.as_slice() {
-        [_, _, _] => (arguments.as_slice(), None),
-        [values @ .., profile] if values.len() == 3 => (values, Some(Path::new(profile))),
+    let (values, population, checkpoint) = match arguments.as_slice() {
+        [flag, values @ ..] if flag == "--checkpoint" && values.len() == 3 => (values, None, true),
+        [_, _, _] => (arguments.as_slice(), None, false),
+        [values @ .., profile] if values.len() == 3 => (values, Some(Path::new(profile)), false),
         _ => return Err(usage.into()),
     };
     let number = |index: usize| -> Result<u64, String> {
@@ -143,49 +145,86 @@ fn main() -> Result<(), String> {
         _ => return Err("LEGACY_BENCH_READ must be none, person, or snapshot".into()),
     };
     let retain_preparation = std::env::var_os("LEGACY_BENCH_REPLAN").is_none();
-    let scenario = Path::new(&values[0]);
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut host = game_economy_cli::core_scenario_with_options(
-        scenario,
-        &root.join("content"),
-        None,
-        population,
-    )?;
+    let source = Path::new(&values[0]);
+    let mut host = if checkpoint {
+        let file = File::open(source).map_err(|error| error.to_string())?;
+        let snapshot = serde_json::from_reader(std::io::BufReader::new(file))
+            .map_err(|error| error.to_string())?;
+        CoreHost::resume(snapshot)?
+    } else {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        game_economy_cli::core_scenario_with_options(
+            source,
+            &root.join("content"),
+            None,
+            population,
+        )?
+    };
     host.detach_player_control()?;
     let opening = host.snapshot();
     let workers_available = std::thread::available_parallelism().map_or(1, usize::from);
     let mut expected = None;
     let mut first = None;
     println!(
-        "scenario={:?} population_profile={population:?} physical_quantum_millis={} decision_period_millis={:?} seed={}",
-        scenario.canonicalize().map_err(|error| error.to_string())?,
+        "source={:?} checkpoint={checkpoint} population_profile={population:?} physical_quantum_millis={} decision_period_millis={:?} seed={}",
+        source.canonicalize().map_err(|error| error.to_string())?,
         opening.core.physical.tick_millis,
-        opening.schedule.as_ref().map(|schedule| schedule.period_millis),
+        opening
+            .schedule
+            .as_ref()
+            .map(|schedule| schedule.period_millis),
         opening.core.seed,
     );
     println!(
         "people={} duration_millis={duration} advance_millis={step_millis} repeats={repeats} retain_preparation={retain_preparation} read={read:?}",
         opening.core.people.len()
     );
-    for workers in [1, 2, 4, 6, 8]
+    let mut measurements = [1, 2, 4, 6, 8]
         .into_iter()
         .filter(|&count| count <= workers_available)
-    {
-        let pool = ThreadPoolBuilder::new()
-            .num_threads(workers)
-            .build()
-            .map_err(|error| error.to_string())?;
-        #[cfg(feature = "profile")]
-        let profile_before = game_diagnostics::snapshot();
-        let mut timings = Vec::new();
-        for _ in 0..repeats {
+        .map(|workers| {
+            let pool = ThreadPoolBuilder::new()
+                .num_threads(workers)
+                .build()
+                .map_err(|error| error.to_string())?;
+            Ok::<_, String>((workers, pool, Vec::new()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    #[cfg(feature = "profile")]
+    let mut phases = vec![
+        std::collections::BTreeMap::<_, game_diagnostics::Measurement>::new();
+        measurements.len()
+    ];
+
+    for round in 0..repeats {
+        for offset in 0..measurements.len() {
+            let index =
+                (offset + (round % measurements.len() as u64) as usize) % measurements.len();
+            let (workers, pool, timings) = &mut measurements[index];
+            #[cfg(feature = "profile")]
+            let profile_before = game_diagnostics::snapshot();
             let (elapsed, outcome) =
                 pool.install(|| sample(&opening, duration, step_millis, retain_preparation, read))?;
             if outcome != *expected.get_or_insert(outcome) {
                 return Err(format!("simulation diverged at {workers} workers"));
             }
             timings.push(elapsed);
+            #[cfg(feature = "profile")]
+            for (key, after) in game_diagnostics::snapshot() {
+                if key.starts_with("elapsed.") {
+                    let before = profile_before.get(key);
+                    let total = phases[index].entry(key).or_default();
+                    total.calls += after.calls - before.map_or(0, |row| row.calls);
+                    total.nanoseconds +=
+                        after.nanoseconds - before.map_or(0, |row| row.nanoseconds);
+                }
+            }
         }
+    }
+
+    #[cfg(feature = "profile")]
+    let mut phases = phases.into_iter();
+    for (workers, _, mut timings) in measurements {
         timings.sort_unstable();
         let upper = timings.len() / 2;
         let lower = (timings.len() - 1) / 2;
@@ -203,13 +242,11 @@ fn main() -> Result<(), String> {
             outcome.events,
         );
         #[cfg(feature = "profile")]
-        for (key, after) in game_diagnostics::snapshot() {
-            if key.starts_with("elapsed.") {
-                let before = profile_before.get(key);
-                let calls = after.calls - before.map_or(0, |row| row.calls);
-                let nanoseconds = after.nanoseconds - before.map_or(0, |row| row.nanoseconds);
-                println!("workers={workers} phase={key} count={calls} ns={nanoseconds}");
-            }
+        for (key, total) in phases.next().expect("phase measurements for this pool") {
+            println!(
+                "workers={workers} phase={key} count={} ns={}",
+                total.calls, total.nanoseconds
+            );
         }
     }
     Ok(())

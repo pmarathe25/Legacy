@@ -23,6 +23,16 @@ ready to use with `history --resume`.
 inspect_history checkpoint resumed.ndjson.gz 182 > recovered-year-182.json
 ```
 
+A short scaling replay can start from the same annual save at every worker
+count. Each repetition rotates the order of worker counts. The tool compares
+final state and event fingerprints and reports total simulation times. A
+build with the `profile` feature and `LEGACY_PROFILE` enabled also reports
+phase timings.
+
+```text
+elapsed_scaling --checkpoint world.year-184.json 12 3
+```
+
 ## Current limitations
 
 The interval host supports physical confinement, local walking, subjective mating, individual expeditions, tactical rounds, and corporeal campaigns. Scheduled captures, releases, demolition, salvage, trips, encounters, and succession have elapsed timestamps in history. Tactical reinforcements and structural damage can change active play. Coordinating expeditions across multiple travelers remains open. The history runner records selected events and annual snapshots, including mechanical experiments and identifiable cultivated seed cohorts. Political and organizational histories still require analysis of the evidence. Scenario settings for conception, care, climate, and resource renewal are exploratory.
