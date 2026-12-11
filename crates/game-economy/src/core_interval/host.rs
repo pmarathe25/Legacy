@@ -3131,6 +3131,8 @@ impl CoreHost {
         occupied: &[u64],
         next_schedule: Option<&mut CoreSchedule>,
     ) -> Result<Events, String> {
+        #[cfg(feature = "profile")]
+        let proposals_phase = game_diagnostics::span("elapsed.settlement.proposals");
         if occupied.par_windows(2).any(|rows| rows[0] >= rows[1]) {
             return Err("invalid occupied people".into());
         }
@@ -3425,9 +3427,16 @@ impl CoreHost {
             None
         };
         growth.animal_products = products.as_ref().map_or(&[], |plan| plan.yields.as_slice());
+        #[cfg(feature = "profile")]
+        {
+            game_diagnostics::count("elapsed.settlement.actions", actions.len() as u64);
+            drop(proposals_phase);
+        }
         let mut draft = self
             .core
             .prepare_settlement_with_growth(&actions, growth, config)?;
+        #[cfg(feature = "profile")]
+        let resolve_phase = game_diagnostics::span("elapsed.settlement.resolve");
         if let Some(allocation) = seed_allocation {
             self.core
                 .physical
@@ -3927,6 +3936,10 @@ impl CoreHost {
                     }))
                 .then(|| owner.advance(draft.events().tick))
             });
+        #[cfg(feature = "profile")]
+        drop(resolve_phase);
+        #[cfg(feature = "profile")]
+        let _publish_phase = game_diagnostics::span("elapsed.settlement.publish");
         self.core.validate_settlement(&draft)?;
         let events = self.core.commit_settlement(draft)?;
         self.remove_deceased_holds();

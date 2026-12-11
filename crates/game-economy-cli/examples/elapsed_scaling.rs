@@ -13,6 +13,64 @@ struct Outcome {
     event_count: usize,
 }
 
+struct Timing {
+    wall: Duration,
+    cpu: Option<Duration>,
+}
+
+#[cfg(windows)]
+fn process_cpu() -> Option<Duration> {
+    use std::ffi::c_void;
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct FileTime {
+        low: u32,
+        high: u32,
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> *mut c_void;
+        fn GetProcessTimes(
+            process: *mut c_void,
+            creation: *mut FileTime,
+            exit: *mut FileTime,
+            kernel: *mut FileTime,
+            user: *mut FileTime,
+        ) -> i32;
+    }
+
+    let mut creation = FileTime::default();
+    let mut exit = FileTime::default();
+    let mut kernel = FileTime::default();
+    let mut user = FileTime::default();
+    // The current-process pseudo handle and four initialized FILETIME outputs
+    // satisfy the API's requirements. The pseudo handle requires no close.
+    let valid = unsafe {
+        GetProcessTimes(
+            GetCurrentProcess(),
+            &mut creation,
+            &mut exit,
+            &mut kernel,
+            &mut user,
+        )
+    };
+    let ticks = |time: FileTime| (u64::from(time.high) << 32) | u64::from(time.low);
+    (valid != 0).then(|| {
+        Duration::from_nanos(
+            ticks(kernel)
+                .saturating_add(ticks(user))
+                .saturating_mul(100),
+        )
+    })
+}
+
+#[cfg(not(windows))]
+fn process_cpu() -> Option<Duration> {
+    None
+}
+
 #[derive(Clone, Copy, Debug)]
 enum Read {
     None,
@@ -40,7 +98,7 @@ fn sample(
     step_millis: u64,
     retain_preparation: bool,
     read: Read,
-) -> Result<(Duration, Outcome), String> {
+) -> Result<(Timing, Outcome), String> {
     let mut host = CoreHost::resume(opening.clone())?;
     let person = opening.core.people.first().map(|person| person.id);
     let (elapsed, observations) = if retain_preparation {
@@ -86,9 +144,10 @@ fn observe(
     duration: u64,
     step_millis: u64,
     mut advance: impl FnMut(u64) -> Result<CoreRun, String>,
-) -> Result<(Duration, Vec<CoreRunEvent>), String> {
+) -> Result<(Timing, Vec<CoreRunEvent>), String> {
     let mut remaining = duration;
     let mut observations = Vec::new();
+    let before_cpu = process_cpu();
     let start = Instant::now();
     while remaining > 0 {
         let requested = remaining.min(step_millis);
@@ -102,9 +161,11 @@ fn observe(
         remaining -= requested;
         observations.extend(run.events);
     }
-    let elapsed = start.elapsed();
-
-    Ok((elapsed, observations))
+    let wall = start.elapsed();
+    let cpu = process_cpu()
+        .zip(before_cpu)
+        .and_then(|(now, before)| now.checked_sub(before));
+    Ok((Timing { wall, cpu }, observations))
 }
 
 fn main() -> Result<(), String> {
@@ -211,13 +272,10 @@ fn main() -> Result<(), String> {
             timings.push(elapsed);
             #[cfg(feature = "profile")]
             for (key, after) in game_diagnostics::snapshot() {
-                if key.starts_with("elapsed.") {
-                    let before = profile_before.get(key);
-                    let total = phases[index].entry(key).or_default();
-                    total.calls += after.calls - before.map_or(0, |row| row.calls);
-                    total.nanoseconds +=
-                        after.nanoseconds - before.map_or(0, |row| row.nanoseconds);
-                }
+                let before = profile_before.get(key);
+                let total = phases[index].entry(key).or_default();
+                total.calls += after.calls - before.map_or(0, |row| row.calls);
+                total.nanoseconds += after.nanoseconds - before.map_or(0, |row| row.nanoseconds);
             }
         }
     }
@@ -225,22 +283,32 @@ fn main() -> Result<(), String> {
     #[cfg(feature = "profile")]
     let mut phases = phases.into_iter();
     for (workers, _, mut timings) in measurements {
-        timings.sort_unstable();
+        timings.sort_unstable_by_key(|timing| timing.wall);
         let upper = timings.len() / 2;
         let lower = (timings.len() - 1) / 2;
-        let median = (timings[lower].as_secs_f64() + timings[upper].as_secs_f64()) / 2.0;
+        let median = (timings[lower].wall.as_secs_f64() + timings[upper].wall.as_secs_f64()) / 2.0;
         let baseline = *first.get_or_insert(median);
         let outcome = expected.expect("positive repeat count");
         println!(
             "workers={workers} median_ms={:.3} min_ms={:.3} max_ms={:.3} speedup={:.2} events={} state={:016x} stream={:016x}",
             median * 1000.0,
-            timings[0].as_secs_f64() * 1000.0,
-            timings[timings.len() - 1].as_secs_f64() * 1000.0,
+            timings[0].wall.as_secs_f64() * 1000.0,
+            timings[timings.len() - 1].wall.as_secs_f64() * 1000.0,
             baseline / median,
             outcome.event_count,
             outcome.state,
             outcome.events,
         );
+        let mut cpu: Vec<_> = timings.iter().filter_map(|timing| timing.cpu).collect();
+        cpu.sort_unstable();
+        if cpu.len() == timings.len() && median > 0.0 {
+            let median_cpu = (cpu[lower].as_secs_f64() + cpu[upper].as_secs_f64()) / 2.0;
+            println!(
+                "workers={workers} median_cpu_ms={:.3} median_effective_cores={:.2}",
+                median_cpu * 1000.0,
+                median_cpu / median
+            );
+        }
         #[cfg(feature = "profile")]
         for (key, total) in phases.next().expect("phase measurements for this pool") {
             println!(

@@ -1535,6 +1535,8 @@ impl CoreInterval {
             return Err("interval is not complete".into());
         }
         let tick = self.physical.tick().checked_add(1).ok_or("tick overflow")?;
+        #[cfg(feature = "profile")]
+        let people_phase = game_diagnostics::span("elapsed.settlement.prepare_people");
         let mut draft = game_economy_person::settle_elapsed(
             &self.people,
             &self.rules,
@@ -1550,6 +1552,10 @@ impl CoreInterval {
             .travel
             .as_ref()
             .map(|travel| travel.settle_elapsed(&mut draft.people));
+        #[cfg(feature = "profile")]
+        drop(people_phase);
+        #[cfg(feature = "profile")]
+        let _physical_phase = game_diagnostics::span("elapsed.settlement.prepare_physical");
         let physical = self
             .physical
             .prepare_interval_settlement_with_growth(actions, growth, self.seed, identified)?;
