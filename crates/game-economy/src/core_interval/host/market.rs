@@ -6,6 +6,16 @@ pub struct CoreMarketResults {
     pub actors: Vec<u64>,
     pub offers: Vec<u64>,
     pub unit_changes: Vec<game_market::conventions::Change>,
+    pub recorded_trades: Vec<SettledTrade>,
+}
+
+/// An observed exchange whose opposing transfers both committed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SettledTrade {
+    pub offer: u64,
+    pub proposer: u64,
+    pub recipient: u64,
 }
 
 impl CoreHost {
@@ -134,6 +144,14 @@ impl CoreHost {
         &mut self,
         blocked: &[u64],
     ) -> Result<CoreMarketResults, String> {
+        self.respond_to_exchanges(blocked, false)
+    }
+
+    pub(super) fn respond_to_exchanges(
+        &mut self,
+        blocked: &[u64],
+        record_trades: bool,
+    ) -> Result<CoreMarketResults, String> {
         if blocked.par_windows(2).any(|rows| rows[0] >= rows[1]) {
             return Err("invalid occupied people".into());
         }
@@ -214,12 +232,27 @@ impl CoreHost {
             .par_iter()
             .map(|event| event.offer)
             .collect();
-        let accepted =
-            if owner.conventions.is_some() || owner.demand.is_some() || self.health.is_some() {
-                plan.accepted_offers(&decisions)
-            } else {
-                Vec::new()
-            };
+        let accepted = if record_trades
+            || owner.conventions.is_some()
+            || owner.demand.is_some()
+            || self.health.is_some()
+        {
+            plan.accepted_offers(&decisions)
+        } else {
+            Vec::new()
+        };
+        let recorded_trades = if record_trades {
+            accepted.par_iter()
+                .filter(|offer| !offer.give.is_empty() && !offer.receive.is_empty())
+                .map(|offer| SettledTrade {
+                    offer: offer.id,
+                    proposer: offer.proposer,
+                    recipient: offer.recipient,
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         let trade_units = owner.conventions.as_ref().map(|conventions| {
             conventions.observe_exchanges(&accepted, now, |id| {
                 self.core.person(id).is_some_and(|row| row.controlled)
@@ -280,7 +313,12 @@ impl CoreHost {
             self.writing = Some(owner);
         }
         self.work_checked_revision = None;
-        Ok(CoreMarketResults { actors, offers, unit_changes })
+        Ok(CoreMarketResults {
+            actors,
+            offers,
+            unit_changes,
+            recorded_trades,
+        })
     }
     /// Let each person choose offers from locally visible possessions and personal values.
     pub fn propose_personal_exchanges_autonomously(

@@ -859,10 +859,17 @@ pub enum CoreRunEvent {
         at_millis: u128,
         crew: Vec<CoreCrewStart>,
     },
-    Adoptions(Vec<game_lot_runtime::Adoption>),
+    Adoptions {
+        at_millis: u128,
+        jobs: Vec<game_lot_runtime::Adoption>,
+    },
     SuccessionExpiry { at_millis: u128, jobs: Vec<u64> },
     Exchanges(Vec<u64>),
     TradeUnits(Vec<game_market::conventions::Change>),
+    SettledTrades {
+        at_millis: u128,
+        trades: Vec<super::SettledTrade>,
+    },
     ExchangeOffers(Vec<u64>),
     ReadPages(Vec<u64>),
     PracticedWriting(Vec<u64>),
@@ -2347,7 +2354,10 @@ impl CoreHost {
                             meal_people.par_extend(adoptions.par_iter().map(|row| row.worker));
                             meal_people.par_sort_unstable();
                             meal_people.dedup();
-                            run.events.push(CoreRunEvent::Adoptions(adoptions));
+                            run.events.push(CoreRunEvent::Adoptions {
+                                at_millis: self.core.simulated_millis(),
+                                jobs: adoptions,
+                            });
                         }
                         let investigation = self.investigate_craft_goals(&busy);
                         for event in &investigation {
@@ -2403,7 +2413,7 @@ impl CoreHost {
                         busy.extend(meal_people.iter().copied());
                         busy.par_sort_unstable();
                         busy.dedup();
-                        let result = attempt!('run, self.respond_to_personal_exchanges(&busy));
+                        let result = attempt!('run, self.respond_to_exchanges(&busy, defer_observations));
                         meal_people.par_extend(result.actors);
                         meal_people.par_sort_unstable();
                         meal_people.dedup();
@@ -2412,6 +2422,12 @@ impl CoreHost {
                         }
                         if !result.unit_changes.is_empty() {
                             run.events.push(CoreRunEvent::TradeUnits(result.unit_changes));
+                        }
+                        if !result.recorded_trades.is_empty() {
+                            run.events.push(CoreRunEvent::SettledTrades {
+                                at_millis: self.core.simulated_millis(),
+                                trades: result.recorded_trades,
+                            });
                         }
                         self.schedule.as_mut().expect("active schedule").phase =
                             DecisionPhase::ExchangeProposals { meal_people };

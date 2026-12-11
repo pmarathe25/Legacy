@@ -13,6 +13,7 @@ pub(super) enum Evidence {
     Crew,
     Delivery,
     Gift,
+    Trade,
     Project,
     Expedition,
 }
@@ -23,10 +24,12 @@ struct Series {
     active_years: u64,
     collaborators: BTreeSet<u64>,
     gift_sources: BTreeSet<u64>,
+    trade_partners: BTreeSet<u64>,
     peak: (u64, BTreeSet<u64>),
     crew_choices: u64,
     delivery_ties: u64,
     gift_ties: u64,
+    trade_ties: u64,
     project_contributions: u64,
     departures_after_invitations: u64,
 }
@@ -39,10 +42,12 @@ impl Series {
             active_years: 1,
             collaborators: BTreeSet::new(),
             gift_sources: BTreeSet::new(),
+            trade_partners: BTreeSet::new(),
             peak: (year, BTreeSet::new()),
             crew_choices: 0,
             delivery_ties: 0,
             gift_ties: 0,
+            trade_ties: 0,
             project_contributions: 0,
             departures_after_invitations: 0,
         }
@@ -58,12 +63,14 @@ impl Series {
             self.latest_year = year;
             self.active_years += 1;
             self.gift_sources.clear();
+            self.trade_partners.clear();
         }
         self.collaborators.insert(collaborator);
         match evidence {
             Evidence::Crew => self.crew_choices += 1,
             Evidence::Delivery => self.delivery_ties += 1,
             Evidence::Gift => self.gift_ties += u64::from(self.gift_sources.insert(collaborator)),
+            Evidence::Trade => self.trade_ties += u64::from(self.trade_partners.insert(collaborator)),
             Evidence::Project => self.project_contributions += 1,
             Evidence::Expedition => self.departures_after_invitations += 1,
         }
@@ -126,6 +133,7 @@ impl History {
                     "peak_collaborators": peak_people.len(), "peak_people": peak_people,
                     "latest_people": row.collaborators, "crew_choices": row.crew_choices,
                     "annual_delivery_ties": row.delivery_ties, "annual_gift_ties": row.gift_ties,
+                    "annual_trade_ties": row.trade_ties,
                     "project_contributions": row.project_contributions,
                     "departures_after_invitations": row.departures_after_invitations,
                 })
@@ -154,7 +162,7 @@ mod tests {
                 "latest_year": 4, "active_years": 2, "peak_year": 2, "peak_collaborators": 2,
                 "peak_people": [2, 3], "latest_people": [4],
                 "crew_choices": 2, "annual_delivery_ties": 2, "annual_gift_ties": 0,
-                "project_contributions": 0, "departures_after_invitations": 0,
+                "annual_trade_ties": 0, "project_contributions": 0, "departures_after_invitations": 0,
             })]
         );
     }

@@ -105,7 +105,7 @@ pub use work_practices::WorkTermsTransition;
 pub use hauling::CoreHaulingResults;
 pub use local_transport::{CoreLocalTransportResults, NearbyStore};
 pub use local_walking::CoreLocalTrip;
-pub use market::CoreMarketResults;
+pub use market::{CoreMarketResults, SettledTrade};
 pub use mechanics::{
     MechanicalPreparation, MechanicalPreparationEvent, MechanicalPreparationOutcome,
     CoreMechanics, CoreSharedApparatus, MechanicalCapability, MechanicalCommunication, MechanicalDesignInput,

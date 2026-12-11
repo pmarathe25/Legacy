@@ -152,6 +152,9 @@ fn observation(event: &CoreRunEvent, current_tick: &mut u64) -> Option<Value> {
         CoreRunEvent::GroundCaches(rows) if !rows.is_empty() => Some(json!({"kind":"ground_caches","events":rows})),
         CoreRunEvent::StockQuestions(rows) if !rows.is_empty() => Some(json!({"kind":"stock_questions","events":rows})),
         CoreRunEvent::TradeUnits(rows) if !rows.is_empty() => Some(json!({"kind":"trade_units","events":rows})),
+        CoreRunEvent::SettledTrades { at_millis, trades } => Some(json!({
+            "kind":"settled_trades","at_millis":at_millis,"events":trades
+        })),
         CoreRunEvent::StoreMeals(rows) if !rows.is_empty() => Some(json!({"kind":"store_meals","events":rows})),
         CoreRunEvent::Endorsements(rows) if !rows.is_empty() => Some(json!({"kind":"endorsements","events":rows})),
         CoreRunEvent::PromiseDeclines { at_millis, events } => Some(json!({"kind":"promise_declines","at_millis":at_millis,"events":events})),
@@ -165,6 +168,12 @@ fn observation(event: &CoreRunEvent, current_tick: &mut u64) -> Option<Value> {
             json!({"kind":"construction","at_millis":at_millis,"events":events})
         ),
         CoreRunEvent::LocalCarries(rows) if !rows.is_empty() => Some(json!({"kind":"local_carrying","events":rows})),
+        CoreRunEvent::Adoptions { at_millis, jobs } => Some(json!({
+            "kind":"work_succession", "at_millis":at_millis,
+            "events":jobs.iter().map(|job| json!({
+                "job":job.job, "worker":job.worker, "previous_worker":job.previous_worker,
+            })).collect::<Vec<_>>(),
+        })),
         CoreRunEvent::SuccessionExpiry { at_millis, jobs } => Some(json!({"kind":"work_vacancies_closed","at_millis":at_millis,"jobs":jobs})),
         CoreRunEvent::CrewStarts { at_millis, crew } => Some(json!({"kind":"crew_starts","at_millis":at_millis,"events":crew})),
         CoreRunEvent::PromiseTransfers { at_millis, transfers } => Some(json!({"kind":"promise_transfers","at_millis":at_millis,"events":transfers})),

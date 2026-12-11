@@ -131,6 +131,38 @@ fn a_personal_takeover_clears_the_open_vacancy_before_expiry() {
 }
 
 #[test]
+fn taking_over_unfinished_work_records_real_succession_at_the_decision() {
+    let run = |workers, parts: &[u64]| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut host = opening(1001, true);
+                let mut adoptions = Vec::new();
+                for &part in parts {
+                    let run = host.advance_continuous(part, &[]).unwrap();
+                    assert_eq!(run.failure, None);
+                    for event in run.events {
+                        if let CoreRunEvent::Adoptions { at_millis, jobs } = event {
+                            adoptions.extend(jobs.into_iter().map(|job| {
+                                (at_millis, job.job, job.previous_worker, job.worker)
+                            }));
+                        }
+                    }
+                    host = reload(host);
+                }
+                assert_eq!(adoptions, [(0, 1, 2, 1)]);
+                let state = host.snapshot();
+                assert_eq!(state.core.physical.work[0].job.worker, 1);
+                (adoptions, state)
+            })
+    };
+
+    assert_eq!(run(1, &[417]), run(6, &[17, 2, 398]));
+}
+
+#[test]
 fn contenders_for_one_vacancy_are_ranked_at_the_elapsed_decision() {
     let run = |workers, quantum, partitions: &[u64]| {
         rayon::ThreadPoolBuilder::new()

@@ -200,6 +200,103 @@ impl Chronicle {
             }
             return;
         }
+        if kind == "settled_trades" {
+            for row in event["events"].as_array().into_iter().flatten() {
+                let (Some(proposer), Some(recipient)) =
+                    (row["proposer"].as_u64(), row["recipient"].as_u64())
+                else {
+                    continue;
+                };
+                if proposer == 0 || recipient == 0 || proposer == recipient {
+                    continue;
+                }
+                self.coordination.observe(proposer, recipient, year, super::coordination::Evidence::Trade);
+                self.coordination.observe(recipient, proposer, year, super::coordination::Evidence::Trade);
+                self.record(event, row, year, focus, Receipt {
+                    label: "settled bilateral trades",
+                    actor: Some(proposer),
+                    other: Some(recipient),
+                });
+            }
+            return;
+        }
+        if kind == "craft_inquiries" {
+            for row in event["events"].as_array().into_iter().flatten() {
+                let Some(person) = row["person"].as_u64().filter(|id| *id > 0) else {
+                    continue;
+                };
+                let outcome = &row["attempt"]["outcome"];
+                let (label, other) = if let Some(peer) = outcome["asked"]["peer"].as_u64() {
+                    ("questions about missing craft components", Some(peer))
+                } else if outcome["learned"]["plan"]["recipe"].as_u64().is_some() {
+                    let learned = &outcome["learned"];
+                    let other = learned["evidence"]["peer"].as_u64();
+                    let label = if learned["plan"]["substitutes"].as_bool() == Some(true) {
+                        "learned craft alternatives"
+                    } else {
+                        "learned ways to obtain craft components"
+                    };
+                    (label, other)
+                } else if outcome.as_str() == Some("unanswered") {
+                    ("unanswered craft questions", None)
+                } else if outcome.as_str() == Some("reconsidered") {
+                    ("reconsidered craft goals", None)
+                } else {
+                    continue;
+                };
+                self.record(event, row, year, focus, Receipt {
+                    label, actor: Some(person), other,
+                });
+            }
+            return;
+        }
+        if kind == "personal_inquiry" {
+            for row in event["events"].as_array().into_iter().flatten() {
+                let question = &row["question"];
+                let (Some(asker), Some(respondent)) =
+                    (question["asker"].as_u64(), question["respondent"].as_u64())
+                else {
+                    continue;
+                };
+                if asker == 0 || respondent == 0 || asker == respondent {
+                    continue;
+                }
+                let outcome = &row["outcome"];
+                let (label, actor, other) = match outcome.as_str() {
+                    Some("asked") => ("personal questions about evidence", asker, respondent),
+                    Some("declined") => ("declined questions about evidence", respondent, asker),
+                    _ if outcome["stated"]["retained"].as_bool() == Some(true) => {
+                        ("claims retained by a listener", respondent, asker)
+                    }
+                    _ if outcome["stated"].is_object() => {
+                        ("claims heard and left unretained", respondent, asker)
+                    }
+                    _ => continue,
+                };
+                self.record(event, row, year, focus, Receipt {
+                    label, actor: Some(actor), other: Some(other),
+                });
+            }
+            return;
+        }
+        if kind == "work_succession" {
+            for row in event["events"].as_array().into_iter().flatten() {
+                let (Some(worker), Some(previous)) =
+                    (row["worker"].as_u64(), row["previous_worker"].as_u64())
+                else {
+                    continue;
+                };
+                if worker == 0 || previous == 0 || worker == previous || row["job"].as_u64().is_none_or(|job| job == 0) {
+                    continue;
+                }
+                self.record(event, row, year, focus, Receipt {
+                    label: "takeovers of unfinished work",
+                    actor: Some(worker),
+                    other: Some(previous),
+                });
+            }
+            return;
+        }
         if kind == "crew_starts" {
             for row in event["events"].as_array().into_iter().flatten() {
                 let (Some(helper), Some(lead)) = (row["helper"].as_u64(), row["lead"].as_u64())
@@ -773,6 +870,7 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
             "asked" => ("personal requests for food", &row["request"]["requester"], &row["request"]["target"]),
             "expired" => ("food requests that expired", &row["request"]["requester"], &row["request"]["target"]),
             "gift" => ("accepted gifts", &row["gift"]["giver"], &row["gift"]["recipient"]),
+            "signal_learned" => ("signal interpretations formed after gifts", &row["inference"]["observer"], &row["inference"]["actor"]),
             _ => return None,
         };
         return Some(Receipt { label, actor: actor.as_u64(), other: other.as_u64() });
@@ -1177,6 +1275,7 @@ pub(super) fn write_world(text: &mut String, chronicle: &Value) {
             let crew_choices = row["crew_choices"].as_u64().unwrap_or(0);
             let delivery_ties = row["annual_delivery_ties"].as_u64().unwrap_or(0);
             let gift_ties = row["annual_gift_ties"].as_u64().unwrap_or(0);
+            let trade_ties = row["annual_trade_ties"].as_u64().unwrap_or(0);
             let projects = row["project_contributions"].as_u64().unwrap_or(0);
             let departures = row["departures_after_invitations"].as_u64().unwrap_or(0);
             let names = |field: &str| row[field].as_array().into_iter().flatten()
@@ -1195,6 +1294,9 @@ pub(super) fn write_world(text: &mut String, chronicle: &Value) {
             }
             if gift_ties > 0 {
                 write!(text, " The archive recorded {gift_ties} giver relationships across those years.").unwrap();
+            }
+            if trade_ties > 0 {
+                write!(text, " The archive recorded {trade_ties} trading relationships across those years.").unwrap();
             }
             if projects > 0 {
                 write!(text, " The archive recorded {projects} material contributions and completions at sites this person proposed.").unwrap();
@@ -1371,6 +1473,63 @@ pub(super) fn write_person(text: &mut String, rows: &Value, time_name: fn(u64) -
             .map_or_else(|| format!("recorded year {}", row["year"]), time_name);
         let category = row["category"].as_str().unwrap_or_default();
         let receipt = &row["receipt"];
+        if matches!(category, "claims retained by a listener" | "claims heard and left unretained") {
+            let stated = &receipt["outcome"]["stated"];
+            let claim = &stated["claim"];
+            if let (Some(speaker), Some(listener), Some(value), Some(location)) = (
+                claim["speaker"].as_u64(),
+                row["other"].as_u64(),
+                claim["value"]["quantity"].as_i64(),
+                claim["condition"]["location"].as_u64(),
+            ) && claim["topic"]["property"].as_u64() == Some(1) {
+                writeln!(text, "- {when}, Person {speaker} reported a temperature of {value} degrees Celsius at store {location} to Person {listener}.").unwrap();
+                continue;
+            }
+        }
+        if matches!(category, "learned craft alternatives" | "learned ways to obtain craft components") {
+            let learned = &receipt["attempt"]["outcome"]["learned"];
+            if let (Some(person), Some(recipe)) =
+                (receipt["person"].as_u64(), learned["plan"]["recipe"].as_u64())
+            {
+                let evidence = &learned["evidence"];
+                if let Some(peer) = evidence["peer"].as_u64() {
+                    writeln!(text, "- {when}, Person {person} learned recipe {recipe} from Person {peer}.").unwrap();
+                    continue;
+                }
+                if let Some(page) = evidence["item"].as_u64() {
+                    writeln!(text, "- {when}, Person {person} learned recipe {recipe} by consulting page {page}.").unwrap();
+                    continue;
+                }
+            }
+        }
+        if category == "takeovers of unfinished work"
+            && let (Some(worker), Some(previous), Some(job)) = (
+                receipt["worker"].as_u64(),
+                receipt["previous_worker"].as_u64(),
+                receipt["job"].as_u64(),
+            )
+        {
+            writeln!(text, "- {when}, Person {worker} took over unfinished job {job} from Person {previous}.").unwrap();
+            continue;
+        }
+        if category == "settled bilateral trades"
+            && let (Some(proposer), Some(recipient)) =
+                (receipt["proposer"].as_u64(), receipt["recipient"].as_u64())
+        {
+            writeln!(text, "- {when}, Person {proposer} and Person {recipient} exchanged goods.").unwrap();
+            continue;
+        }
+        if category == "signal interpretations formed after gifts"
+            && let (Some(observer), Some(actor), Some(form), Some(meaning)) = (
+                receipt["inference"]["observer"].as_u64(),
+                receipt["inference"]["actor"].as_u64(),
+                receipt["inference"]["form"].as_u64(),
+                receipt["inference"]["meaning"].as_u64(),
+            )
+        {
+            writeln!(text, "- {when}, after receiving a gift from Person {actor}, Person {observer} associated signal form {form} with meaning {meaning}.").unwrap();
+            continue;
+        }
         if let (Some(asker), Some(respondent), Some(region)) = (
             receipt["asker"].as_u64(),
             receipt["request"]["respondent"].as_u64(),
@@ -1422,6 +1581,50 @@ pub(super) fn write_person(text: &mut String, rows: &Value, time_name: fn(u64) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inquiry_history_attributes_advice_and_preserves_uncertain_claims() {
+        let mut history = Chronicle::default();
+        history.observe(&json!({
+            "kind": "craft_inquiries",
+            "events": [{"person": 4, "at_millis": 90, "attempt": {"goal": 9, "component": 3,
+                "outcome": {"learned": {"evidence": {"kind": "text", "item": 12},
+                    "plan": {"recipe": 7, "substitutes": false}}}}}],
+        }), 2, Some(4));
+        history.observe(&json!({
+            "kind": "personal_inquiry",
+            "events": [{"at_millis": 100, "question": {"asker": 4, "respondent": 6},
+                "outcome": {"stated": {"retained": false, "claim": {"speaker": 6,
+                    "topic": {"subject": 1, "property": 1}, "condition": {"location": 5},
+                    "value": {"quantity": 30}}}}}],
+        }), 2, Some(4));
+        let summary = history.summary();
+        assert_eq!(summary["counts"]["learned ways to obtain craft components"], 1);
+        assert_eq!(summary["counts"]["claims heard and left unretained"], 1);
+        let mut text = String::new();
+        write_person(&mut text, &Value::Array(history.selected()), |instant| format!("At {instant} ms"));
+        assert!(text.contains("Person 4 learned recipe 7 by consulting page 12."));
+        assert!(text.contains("Person 6 reported a temperature of 30 degrees Celsius at store 5 to Person 4."));
+    }
+
+    #[test]
+    fn confirmed_work_succession_names_both_people_and_the_original_job() {
+        let mut history = Chronicle::default();
+        history.observe(&json!({
+            "kind": "work_succession",
+            "at_millis": 125,
+            "events": [
+                {"job": 7, "previous_worker": 2, "worker": 9},
+                {"job": 8, "previous_worker": 2, "worker": 2},
+            ],
+        }), 3, Some(2));
+        assert_eq!(history.summary()["counts"]["takeovers of unfinished work"], 1);
+        let selected = history.selected();
+        assert_eq!(selected[0]["at_millis"], 125);
+        let mut text = String::new();
+        write_person(&mut text, &Value::Array(selected), |instant| format!("At {instant} ms"));
+        assert!(text.contains("At 125 ms, Person 9 took over unfinished job 7 from Person 2."));
+    }
 
     #[test]
     fn harvest_bundles_retain_the_person_field_and_goods_in_history() {
@@ -1610,6 +1813,30 @@ mod tests {
     }
 
     #[test]
+    fn repeated_trades_connect_observed_exchange_partners() {
+        let mut history = Chronicle::default();
+        for year in 1..=2 {
+            history.observe(&json!({
+                "kind": "settled_trades",
+                "events": [
+                    {"offer": year * 10, "proposer": 1, "recipient": 2},
+                    {"offer": year * 10 + 1, "proposer": 2, "recipient": 1},
+                    {"offer": year * 10 + 2, "proposer": 2, "recipient": 3}
+                ]
+            }), year, Some(2));
+            history.snapshot(&json!({}), year, false);
+        }
+        let summary = history.summary();
+        assert_eq!(summary["counts"]["settled bilateral trades"], 6);
+        assert_eq!(summary["cooperation_networks"][0]["people"], json!([1, 2, 3]));
+        assert_eq!(summary["coordination_patterns"][0]["person"], 2);
+        assert_eq!(summary["coordination_patterns"][0]["annual_trade_ties"], 4);
+        let mut biography = String::new();
+        write_person(&mut biography, &json!(history.selected()), |time| time.to_string());
+        assert!(biography.contains("Person 1 and Person 2 exchanged goods."));
+    }
+
+    #[test]
     fn food_journeys_attribute_the_route_and_preserve_the_persons_report() {
         let mut history = Chronicle::default();
         history.observe(&json!({
@@ -1753,6 +1980,23 @@ mod tests {
         assert_eq!(selected.len(), 1);
         assert_eq!(selected[0]["at_millis"], 75);
         assert_eq!(selected[0]["receipt"]["cause"], "illness");
+    }
+
+    #[test]
+    fn remembered_signal_inferences_are_attributed_to_the_recipient() {
+        let mut history = Chronicle::default();
+        history.observe(&json!({
+            "kind": "elapsed_direct_giving", "at_millis": 700,
+            "events": [{"kind": "signal_learned", "inference": {
+                "actor": 4, "observer": 2, "form": 6, "meaning": 8
+            }}]
+        }), 1, Some(2));
+        let selected = history.selected();
+        assert_eq!(selected[0]["actor"], 2);
+        assert_eq!(selected[0]["other"], 4);
+        let mut narrative = String::new();
+        write_person(&mut narrative, &Value::Array(selected), |time| time.to_string());
+        assert!(narrative.contains("Person 2 associated signal form 6 with meaning 8"));
     }
 
     #[test]
