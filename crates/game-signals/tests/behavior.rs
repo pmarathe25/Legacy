@@ -93,6 +93,7 @@ fn newborns_choose_personal_signals_without_inheriting_meanings_or_memories() {
         attention: 1000,
         remember: true,
         capacity: 4,
+        learning_rules: Vec::new(),
         expressions: vec![BirthExpression {
             form: 1,
             intended: Some(1),
@@ -171,6 +172,7 @@ fn listeners_can_infer_or_refuse_a_meaning_from_a_real_later_gift() {
         meaning: 2,
         enabled: true,
         value: 10,
+        memory_millis: None,
         replace: false,
     }];
     let contact = [Contact {
@@ -716,4 +718,100 @@ fn concentrated_signals_benchmark() {
             times[1]
         );
     }
+}
+
+#[test]
+fn a_newborn_can_infer_a_signal_from_a_later_gift_within_their_own_memory_window() {
+    use game_signals::{BirthProfile, GiftEvidence, LearningRule, Newborn};
+    use std::num::NonZeroU64;
+    let run = |workers| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut state = initial();
+                state.birth_profile = Some(BirthProfile {
+                    idle: 0,
+                    act_on_tie: false,
+                    attention: 1000,
+                    remember: true,
+                    capacity: 4,
+                    expressions: Vec::new(),
+                    learning_rules: vec![LearningRule {
+                        good: 7,
+                        meaning: 2,
+                        enabled: true,
+                        value: 12,
+                        memory_millis: NonZeroU64::new(4000),
+                        replace: false,
+                    }],
+                });
+                state
+                    .enroll_births(&[Newborn {
+                        person: 3,
+                        mother: 2,
+                        genes: [500; 4],
+                    }])
+                    .unwrap();
+                assert!(state.minds[2].interpretations.is_empty());
+                let contact = [Contact {
+                    a: 1,
+                    b: 3,
+                    a_hunger: 0,
+                    b_hunger: 0,
+                }];
+                let mut observed = state
+                    .prepare_with_directed_at(&contact, &[], 7, 1200, Some(1200))
+                    .unwrap();
+                assert_eq!(observed.minds[2].observations[0].interpreted, None);
+                observed = observed
+                    .prepare_with_directed_at(&[], &[], 7, 1800, Some(1800))
+                    .unwrap();
+                assert!(observed.events.is_empty());
+
+                let gift = GiftEvidence {
+                    actor: 1,
+                    observer: 3,
+                    good: 7,
+                };
+                assert!(
+                    observed
+                        .prepare_elapsed_gift_learning(&[gift], 5201)
+                        .unwrap()
+                        .is_none()
+                );
+                assert!(
+                    observed
+                        .prepare_elapsed_gift_learning(&[GiftEvidence { actor: 2, ..gift }], 4000)
+                        .unwrap()
+                        .is_none()
+                );
+                assert!(
+                    observed
+                        .prepare_elapsed_gift_learning(&[GiftEvidence { good: 9, ..gift }], 4000)
+                        .unwrap()
+                        .is_none()
+                );
+                let mut resumed: Signals =
+                    serde_json::from_slice(&serde_json::to_vec(&observed).unwrap()).unwrap();
+                let draft = resumed
+                    .prepare_elapsed_gift_learning(&[gift], 5200)
+                    .unwrap()
+                    .unwrap();
+                let inferred = draft.publish(&mut resumed);
+            assert!(resumed.learning_events.is_empty());
+                assert_eq!(
+                    resumed.minds[2].interpretations,
+                    [Interpretation {
+                        form: 1,
+                        meaning: 2
+                    }]
+                );
+                assert_eq!(resumed.minds[0].expressions[0].intended, Some(1));
+                assert_eq!(inferred[0].observer, 3);
+                resumed
+            })
+    };
+    assert_eq!(run(1), run(4));
 }

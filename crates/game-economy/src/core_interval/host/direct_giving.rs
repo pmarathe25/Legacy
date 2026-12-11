@@ -10,6 +10,7 @@ pub enum DirectGivingEvent {
     Asked { request: crate::FoodRequest },
     Expired { request: crate::FoodRequest },
     Gift { gift: AidGift },
+    SignalLearned { inference: game_signals::LearningEvent },
 }
 
 impl CoreHost {
@@ -76,6 +77,7 @@ impl CoreHost {
             .collect();
 
         let mut gifts = Vec::new();
+        let mut learned_signals = Vec::new();
         if !frame.plan.actions.is_empty() {
             let draft = self.core.physical.prepare_interval_transfer(
                 &frame.plan.actions,
@@ -117,8 +119,26 @@ impl CoreHost {
             frame
                 .plan
                 .learn_sharing(&mut frame.owner, &receipt, self.core.physical.goods(), now);
+            let inference = self.social.as_ref()
+                .and_then(|social| social.signals.as_ref())
+                .filter(|_| !gifts.is_empty())
+                .map(|signals| {
+                    let evidence: Vec<_> = gifts.par_iter().map(|gift| game_signals::GiftEvidence {
+                        actor: gift.giver,
+                        observer: gift.recipient,
+                        good: gift.good,
+                    }).collect();
+                    signals.prepare_elapsed_gift_learning(&evidence, now).map_err(str::to_owned)
+                })
+                .transpose()?
+                .flatten();
             self.core.physical.validate_interval_consumption(&draft)?;
             self.core.physical.commit_interval_consumption(draft)?;
+            if let Some(inference) = inference {
+                let signals = self.social.as_mut().and_then(|social| social.signals.as_mut())
+                    .expect("staged personal signal inference");
+                learned_signals = inference.publish(signals);
+            }
             if let Some(opinions) = self.opinions.as_mut() {
                 opinions.learn_help(&frame.plan.help(&receipt));
             }
@@ -133,6 +153,9 @@ impl CoreHost {
                     .map(|gift| DirectGivingEvent::Gift { gift }),
             );
         }
+        events.extend(learned_signals.into_iter().map(|inference| {
+            DirectGivingEvent::SignalLearned { inference }
+        }));
         Ok((frame.actors, events))
     }
 

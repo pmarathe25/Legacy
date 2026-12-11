@@ -2,7 +2,7 @@
 use super::{Interpretation, Signals};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::cmp::Reverse;
+use std::{cmp::Reverse, num::NonZeroU64};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -11,6 +11,9 @@ pub struct LearningRule {
     pub meaning: u32,
     pub enabled: bool,
     pub value: i64,
+    /// How long a personally retained signal can support a later inference.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_millis: Option<NonZeroU64>,
     #[serde(default)]
     pub replace: bool,
 }
@@ -44,14 +47,13 @@ pub struct LearningDraft {
 impl LearningDraft {
     /// The owner must still be the generation used to prepare this draft.
     pub fn apply_validated(self, owner: &mut Signals) {
-        owner.minds.par_iter_mut().for_each(|mind| {
-            let first = self
-                .events
-                .partition_point(|row| row.observer < mind.person);
-            let last = self
-                .events
-                .partition_point(|row| row.observer <= mind.person);
-            for row in &self.events[first..last] {
+        owner.learning_events = self.publish(owner);
+    }
+
+    /// Apply the inferences and return their receipts to the coordinating feature.
+    pub fn publish(self, owner: &mut Signals) -> Vec<LearningEvent> {
+        let apply = |mind: &mut super::Mind, events: &[LearningEvent]| {
+            for row in events {
                 match mind
                     .interpretations
                     .binary_search_by_key(&row.form, |item| item.form)
@@ -66,8 +68,27 @@ impl LearningDraft {
                     ),
                 }
             }
-        });
-        owner.learning_events = self.events;
+        };
+        if self.events.len() <= 32 {
+            for group in self.events.chunk_by(|a, b| a.observer == b.observer) {
+                let slot = owner
+                    .minds
+                    .binary_search_by_key(&group[0].observer, |mind| mind.person)
+                    .expect("validated observer");
+                apply(&mut owner.minds[slot], group);
+            }
+        } else {
+            owner.minds.par_iter_mut().for_each(|mind| {
+                let first = self
+                    .events
+                    .partition_point(|row| row.observer < mind.person);
+                let last = self
+                    .events
+                    .partition_point(|row| row.observer <= mind.person);
+                apply(mind, &self.events[first..last]);
+            });
+        }
+        self.events
     }
 }
 
@@ -87,22 +108,52 @@ impl Signals {
         Ok(Some(next))
     }
 
-    /// Stage evidence-based inferences without cloning or changing the owner.
+    /// Stage inferences for boundary-based scenarios.
     pub fn prepare_gift_learning(
         &self,
         gifts: &[GiftEvidence],
         tick: u64,
     ) -> Result<Option<LearningDraft>, &'static str> {
-        if gifts.is_empty()
-            || !self
-                .minds
+        self.prepare_learning(gifts, tick, false)
+    }
+
+    /// Stage inferences from personally remembered signals and actual gifts.
+    /// The host supplies a validated owner and the current elapsed time.
+    pub fn prepare_elapsed_gift_learning(
+        &self,
+        gifts: &[GiftEvidence],
+        now: u64,
+    ) -> Result<Option<LearningDraft>, &'static str> {
+        self.prepare_learning(gifts, now, true)
+    }
+
+    fn prepare_learning(
+        &self,
+        gifts: &[GiftEvidence],
+        tick: u64,
+        elapsed: bool,
+    ) -> Result<Option<LearningDraft>, &'static str> {
+        if gifts.is_empty() || (elapsed && tick == 0) {
+            return Ok(None);
+        }
+        let learning = if elapsed {
+            gifts.par_iter().any(|gift| {
+                self.mind(gift.observer).is_some_and(|mind| {
+                    mind.learning_rules
+                        .iter()
+                        .any(|rule| rule.memory_millis.is_some())
+                })
+            })
+        } else {
+            self.minds
                 .par_iter()
                 .any(|mind| !mind.learning_rules.is_empty())
-        {
+        };
+        if !learning {
             return Ok(None);
         }
         if tick == 0
-            || !self.valid_state(tick)
+            || (!elapsed && !self.valid_state(tick))
             || gifts.par_iter().any(|gift| {
                 gift.actor == 0
                     || gift.observer == 0
@@ -112,13 +163,16 @@ impl Signals {
         {
             return Err("invalid signal learning evidence");
         }
-        let mut noticed: Vec<_> = self
-            .events
-            .par_iter()
-            .filter(|event| event.noticed && event.tick.checked_add(1) == Some(tick))
-            .copied()
-            .collect();
-        if noticed.is_empty() {
+        let mut noticed: Vec<_> = if elapsed {
+            Vec::new()
+        } else {
+            self.events
+                .par_iter()
+                .filter(|event| event.noticed && event.tick.checked_add(1) == Some(tick))
+                .copied()
+                .collect()
+        };
+        if !elapsed && noticed.is_empty() {
             return Ok(None);
         }
         if noticed.par_windows(2).any(|rows| {
@@ -130,16 +184,30 @@ impl Signals {
         let mut proposed: Vec<_> = gifts
             .par_iter()
             .filter_map(|gift| {
-                let begin = noticed.partition_point(|event| {
-                    (event.observer, event.actor) < (gift.observer, gift.actor)
-                });
-                let event = noticed
-                    .get(begin)
-                    .filter(|event| (event.observer, event.actor) == (gift.observer, gift.actor))?;
                 let mind = self.mind(gift.observer)?;
+                let (form, remembered_for) = if elapsed {
+                    let (at, form) = mind
+                        .observations
+                        .iter()
+                        .filter(|row| row.actor == gift.actor)
+                        .filter_map(|row| {
+                            let at = row.at_millis?;
+                            (at < u128::from(tick)).then_some((at, row.form))
+                        })
+                        .max_by_key(|&(at, form)| (at, Reverse(form)))?;
+                    (form, Some(u128::from(tick) - at))
+                } else {
+                    let key = (gift.observer, gift.actor);
+                    let begin =
+                        noticed.partition_point(|event| (event.observer, event.actor) < key);
+                    let event = noticed
+                        .get(begin)
+                        .filter(|event| (event.observer, event.actor) == key)?;
+                    (event.form, None)
+                };
                 let previous = mind
                     .interpretations
-                    .binary_search_by_key(&event.form, |row| row.form)
+                    .binary_search_by_key(&form, |row| row.form)
                     .ok()
                     .map(|i| mind.interpretations[i].meaning);
                 let first = mind
@@ -152,6 +220,10 @@ impl Signals {
                     .iter()
                     .filter(|rule| {
                         rule.enabled
+                            && remembered_for.is_none_or(|age| {
+                                rule.memory_millis
+                                    .is_some_and(|limit| age <= u128::from(limit.get()))
+                            })
                             && (rule.value > mind.learning_idle
                                 || (rule.value == mind.learning_idle && mind.learn_on_tie))
                             && (previous.is_none() || rule.replace)
@@ -160,7 +232,7 @@ impl Signals {
                     .max_by_key(|rule| (rule.value, Reverse(rule.meaning)))?;
                 Some((
                     gift.observer,
-                    event.form,
+                    form,
                     Reverse(rule.value),
                     rule.meaning,
                     gift.actor,

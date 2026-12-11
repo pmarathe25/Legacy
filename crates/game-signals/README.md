@@ -27,21 +27,22 @@ request or agreement is inferred, and the giver may prefer idleness. This
 currently uses the giving scheduler's fixed priority rather than the general
 cross-domain choice round. An observer can also choose to associate a noticed
 form with a personally configured meaning after receiving a real gift from the
-signaler in the following interval. This is a fallible inference: the observer
-can refuse or retain an existing mapping, and the sender's intention is never
-consulted. Other learning evidence and physical responses remain unfinished.
-An optional data-defined birth profile can
+same person. When configured with `memory_millis`, the observer needs a
+personally retained signal from within that elapsed duration. The observer can
+make an incorrect association, retain an existing mapping, or decline to
+learn. An optional data-defined birth profile can
 enroll actual newborns with individual, genetically adjusted expression
 inclinations; it does not give them another person's interpretations,
 relationships or memories. A newborn can be configured to direct a signal at
 their actual mother, subject to physical reach and their own inclination.
 The interval host enrolls them only when family birth enrollment is enabled.
+The birth profile can give newborns inclinations about learning from gifts.
+They acquire interpretations through their own observed experience.
 
 Scenarios can author `[[signals.gifts]]` with a person, named catalog meaning,
 named good, quantity, and personal value. These resolve to runtime identifiers
 when the scenario is loaded; each preference belongs to that person's signal
 mind. A configured giving owner is required to execute gifts.
 `[[signals.learning]]` similarly names a listener, good and proposed meaning,
-with an enabled preference, value and optional replacement permission. Only a
-successfully transferred good supplies evidence; a proposed or failed gift does
-not teach a mapping.
+with an enabled preference, value, optional replacement permission and an
+optional elapsed memory window. Evidence comes from a completed transfer.

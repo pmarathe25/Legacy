@@ -46,6 +46,9 @@ fn food_requests_expire_at_the_elapsed_deadline_and_gifts_require_real_stock() {
                         DirectGivingEvent::Gift { gift } => {
                             (time, "gift", gift.giver, gift.recipient)
                         }
+                        DirectGivingEvent::SignalLearned { inference } => {
+                            (time, "signal learned", inference.actor, inference.observer)
+                        }
                     })
                     .collect();
                 assert_eq!(

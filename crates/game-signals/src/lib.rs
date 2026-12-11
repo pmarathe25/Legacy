@@ -120,6 +120,9 @@ pub struct BirthProfile {
     #[serde(default)]
     pub capacity: usize,
     pub expressions: Vec<BirthExpression>,
+    /// Learning inclinations for interpreting personally experienced gifts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub learning_rules: Vec<LearningRule>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -297,9 +300,16 @@ impl Signals {
             .is_ok()
     }
 
+    fn valid_learning_rules(&self, rules: &[LearningRule]) -> bool {
+        rules.windows(2).all(|rows| {
+            (rows[0].good, rows[0].meaning) < (rows[1].good, rows[1].meaning)
+        }) && rules.iter().all(|row| row.good != 0 && self.valid_meaning(row.meaning))
+    }
+
     fn valid_birth_profile(&self) -> bool {
         self.birth_profile.as_ref().is_none_or(|profile| {
             profile.attention <= 1000
+                && self.valid_learning_rules(&profile.learning_rules)
                 && !profile.expressions.windows(2).any(|rows| {
                     (rows[0].form, rows[0].direct_to_mother)
                         >= (rows[1].form, rows[1].direct_to_mother)
@@ -341,13 +351,7 @@ impl Signals {
                     || mind.gift_preferences.iter().any(|row| {
                         !self.valid_meaning(row.meaning) || row.good == 0 || row.quantity == 0
                     })
-                    || mind.learning_rules.windows(2).any(|rows| {
-                        (rows[0].good, rows[0].meaning) >= (rows[1].good, rows[1].meaning)
-                    })
-                    || mind
-                        .learning_rules
-                        .iter()
-                        .any(|row| row.good == 0 || !self.valid_meaning(row.meaning))
+                    || !self.valid_learning_rules(&mind.learning_rules)
                     || mind
                         .observations
                         .windows(2)
@@ -514,7 +518,7 @@ impl Signals {
                     gift_preferences: vec![],
                     gift_idle: 0,
                     gift_on_tie: false,
-                    learning_rules: vec![],
+                    learning_rules: profile.learning_rules.clone(),
                     learning_idle: 0,
                     learn_on_tie: false,
                     remember: profile.remember,
