@@ -1,9 +1,9 @@
 //! Inspect streamed annual history without treating inferred groups as simulation entities.
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::fs::File;
-use std::io::{BufRead, BufReader, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+#[path = "history_support/archive_input.rs"]
+mod archive_input;
 #[path = "history_support/chronicle.rs"]
 mod chronicle;
 #[path = "history_support/coordination.rs"]
@@ -415,14 +415,18 @@ impl ObservationSink<'_> {
     }
 }
 
+#[cfg(test)]
 fn inspect(path: &Path, focus: Focus, through_year: Option<u64>) -> Result<Value, String> {
-    let file = File::open(path).map_err(|e| e.to_string())?;
-    let input: Box<dyn Read> = if path.extension().is_some_and(|part| part.eq_ignore_ascii_case("gz")) {
-        Box::new(flate2::read::MultiGzDecoder::new(file))
-    } else {
-        Box::new(file)
-    };
-    let input = BufReader::with_capacity(64 * 1024, input);
+    inspect_chained(path, &[], focus, through_year)
+}
+
+fn inspect_chained(
+    path: &Path,
+    continued: &[PathBuf],
+    focus: Focus,
+    through_year: Option<u64>,
+) -> Result<Value, String> {
+    let input = archive_input::Rows::open(path, continued)?;
     let mut metadata = Value::Null;
     let mut metadata_corrections = Vec::new();
     let mut complete = false;
@@ -488,13 +492,8 @@ fn inspect(path: &Path, focus: Focus, through_year: Option<u64>) -> Result<Value
             sink.record($events, $year)?;
         }};
     }
-    for (index, line) in input.lines().enumerate() {
-        let line = line.map_err(|e| e.to_string())?;
-        if line.trim().is_empty() {
-            continue;
-        }
-        let row: Value =
-            serde_json::from_str(&line).map_err(|e| format!("line {}: {e}", index + 1))?;
+    for row in input {
+        let row = row?;
         if complete {
             return Err("history contains data after its completion record".into());
         }
@@ -531,6 +530,9 @@ fn inspect(path: &Path, focus: Focus, through_year: Option<u64>) -> Result<Value
                 }
                 expected_years = row["years_requested"].as_u64();
                 metadata = json!({"calendar":row["calendar"],"tick_millis":row["tick_millis"],"step_millis":row["step_millis"],"ticks_per_year":row["ticks_per_year"],"year_millis":row["year_millis"],"seed":row["seed"],"git_revision":row["git_revision"],"git_revision_scope":row["git_revision_scope"],"tracked_source_modified":row["tracked_source_modified"],"executable":row["executable"],"source_kind":row["source_kind"],"limitations":row["limitations"]});
+                if let Some(segments) = row.get("segments") {
+                    metadata["segments"] = segments.clone();
+                }
             }
             Some("complete") => {
                 if pending_year.is_some() {
@@ -1117,7 +1119,7 @@ fn observed_life(text: &mut String, report: &Value) {
 fn main() -> Result<(), String> {
     let mut args = std::env::args_os().skip(1);
     let command = args.next().ok_or(
-        "usage: inspect_history (summary FILE | person FILE ID | animal FILE ID) [--narrative] [--through-year YEAR]",
+        "usage: inspect_history (summary FILE | person FILE ID | animal FILE ID) [--continue FILE]... [--narrative] [--through-year YEAR]",
     )?;
     let path = args.next().ok_or("missing history file")?;
     let focus = match command.to_str() {
@@ -1140,9 +1142,13 @@ fn main() -> Result<(), String> {
     };
     let mut narrative_requested = false;
     let mut through_year = None;
+    let mut continued = Vec::new();
     while let Some(flag) = args.next() {
         match flag.to_str() {
             Some("--narrative") if !narrative_requested => narrative_requested = true,
+            Some("--continue") => {
+                continued.push(args.next().ok_or("missing continuation archive")?.into());
+            }
             Some("--through-year") if through_year.is_none() => {
                 through_year = Some(
                     args.next()
@@ -1153,7 +1159,7 @@ fn main() -> Result<(), String> {
             _ => return Err("unexpected argument".into()),
         }
     }
-    let output = inspect(Path::new(&path), focus, through_year)?;
+    let output = inspect_chained(Path::new(&path), &continued, focus, through_year)?;
     if narrative_requested {
         print!("{}", narrative(&output, focus));
     } else {
@@ -1168,8 +1174,84 @@ fn main() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
-    use std::io::Write;
+    use std::fs::{self, File};
+    use std::io::{BufRead, BufReader, Write};
+
+    #[test]
+    fn follows_a_verified_checkpoint_across_archives() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let directory = std::env::temp_dir().join(format!(
+            "legacy-resumed-inspector-{}-{nonce}",
+            std::process::id()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let first = directory.join("original.ndjson");
+        let next = directory.join("resumed.ndjson");
+        let make_metadata = |start, years, source| json!({
+            "kind": "metadata", "start_year": start, "years_requested": years,
+            "calendar": "365-day years", "seed": 23, "year_millis": 31_536_000_000u64,
+            "source_kind": source,
+        });
+        let world = |health| json!({"core":{"people":[{"id":1,"health":health}]}});
+        let meeting = |year| json!({
+            "kind": "observation_batch", "year": year,
+            "observations": [{"kind":"meetings","events":[{"a":1,"b":2,"tick":year}]}],
+        });
+        let checkpoint = |kind, year, snapshot| json!({
+            "kind":kind, "year":year, "at_millis":year * 31_536_000_000u64, "snapshot":snapshot,
+        });
+        let write_rows = |path: &Path, rows: &[Value]| {
+            let mut file = File::create(path).unwrap();
+            for row in rows {
+                writeln!(file, "{row}").unwrap();
+            }
+            file
+        };
+        let mut opening = write_rows(&first, &[
+            make_metadata(0, 6, "scenario"),
+            checkpoint("initial", 0, world(100)),
+            meeting(1),
+            checkpoint("year", 1, world(90)),
+        ]);
+        writeln!(opening, "partially written next year").unwrap();
+        drop(opening);
+
+        let good_rows = [
+            make_metadata(1, 1, "checkpoint"),
+            checkpoint("initial", 1, world(90)),
+            meeting(2),
+            checkpoint("year", 2, world(60)),
+            json!({"kind":"complete","years":1,"last_year":2}),
+        ];
+        drop(write_rows(&next, &good_rows));
+        let summary =
+            inspect_chained(&first, std::slice::from_ref(&next), Focus::Summary, None).unwrap();
+        assert_eq!(summary["scope"]["complete"], true);
+        assert_eq!(summary["scope"]["first_year"], 0);
+        assert_eq!(summary["scope"]["last_year"], 2);
+        assert_eq!(summary["scope"]["annual_records"], 2);
+        assert_eq!(
+            summary["scope"]["metadata"]["segments"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        assert_eq!(summary["recorded_meetings"], 2);
+
+        let mut wrong_rows = good_rows;
+        wrong_rows[1] = checkpoint("initial", 1, world(91));
+        drop(write_rows(&next, &wrong_rows));
+        let error = inspect_chained(&first, std::slice::from_ref(&next), Focus::Summary, None)
+            .unwrap_err();
+        assert!(error.contains("diverges from the saved state at year 1"));
+        fs::remove_file(first).unwrap();
+        fs::remove_file(next).unwrap();
+        fs::remove_dir(directory).unwrap();
+    }
 
     #[test]
     fn streams_population_and_individual_history_without_inventing_status() {

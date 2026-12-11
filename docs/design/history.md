@@ -5,7 +5,15 @@ The intended long-run use includes advancing a world for centuries, for example 
 Use an output name ending in `.ndjson.gz` to compress an archive. The runner
 finishes a gzip member at the end of each simulated year and writes annual
 checkpoints as ordinary JSON. `inspect_history` reads both formats and can
-report through a completed year while the run continues.
+report through a completed year while the run continues. To read a resumed
+run as a single history, pass the opening archive followed by each continuation
+in chronological order. The inspector checks that each new archive opens from
+the exact saved state of the preceding archive. It reads the earlier archive
+through that shared checkpoint.
+
+```text
+inspect_history summary world.ndjson.gz --continue resumed.ndjson.gz --narrative
+```
 
 ## Current limitations
 
