@@ -1466,8 +1466,26 @@ pub(super) fn write_person(text: &mut String, rows: &Value, time_name: fn(u64) -
     let Some(rows) = rows.as_array().filter(|rows| !rows.is_empty()) else {
         return;
     };
+    let mut categories = BTreeMap::new();
+    for (index, row) in rows.iter().enumerate() {
+        let category = row["category"].as_str().unwrap_or_default();
+        let (count, _, last) = categories.entry(category).or_insert((0, index, index));
+        *count += 1;
+        *last = index;
+    }
+    // Show one example of each kind first. Frequent daily activity can then
+    // contribute a later example without displacing rarer events.
+    const LIMIT: usize = 20;
+    let mut examples: Vec<_> = categories.into_values().collect();
+    examples.sort_unstable_by_key(|&(count, first, _)| (count, first));
+    let mut selected: Vec<_> = examples.iter().take(LIMIT).map(|&(_, first, _)| first).collect();
+    selected.extend(examples.iter().filter_map(|&(count, _, last)| (count > 1).then_some(last))
+        .take(LIMIT - selected.len()));
+    selected.sort_unstable();
+
     text.push_str("## Selected recorded actions\n\n");
-    for row in rows.iter().take(20) {
+    for &index in &selected {
+        let row = &rows[index];
         let when = row["at_millis"]
             .as_u64()
             .map_or_else(|| format!("recorded year {}", row["year"]), time_name);
@@ -1567,11 +1585,11 @@ pub(super) fn write_person(text: &mut String, rows: &Value, time_name: fn(u64) -
             writeln!(text, "- {when}, {category}.").unwrap();
         }
     }
-    if rows.len() > 20 {
+    if rows.len() > selected.len() {
         writeln!(
             text,
             "\nThe archive contains {} additional attributed events for this person.",
-            rows.len() - 20
+            rows.len() - selected.len()
         )
         .unwrap();
     }
@@ -1581,6 +1599,21 @@ pub(super) fn write_person(text: &mut String, rows: &Value, time_name: fn(u64) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn daily_actions_leave_room_for_rare_later_actions_in_a_biography() {
+        let mut rows: Vec<_> = (0..25).map(|instant| {
+            json!({"category": "care visits", "at_millis": instant})
+        }).collect();
+        rows.push(json!({"category": "takeovers of unfinished work", "at_millis": 25,
+            "receipt": {"worker": 9, "previous_worker": 2, "job": 7}}));
+        let mut biography = String::new();
+        write_person(&mut biography, &Value::Array(rows), |instant| format!("At {instant} ms"));
+        assert!(biography.contains("At 0 ms, care visits."));
+        assert!(biography.contains("At 24 ms, care visits."));
+        assert!(biography.contains("At 25 ms, Person 9 took over unfinished job 7 from Person 2."));
+        assert!(biography.contains("23 additional attributed events"));
+    }
 
     #[test]
     fn inquiry_history_attributes_advice_and_preserves_uncertain_claims() {
