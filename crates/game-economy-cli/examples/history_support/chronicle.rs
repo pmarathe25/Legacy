@@ -387,6 +387,7 @@ impl Chronicle {
                 | "maturation"
                 | "recipe_learning"
                 | "language_events"
+                | "stock_questions"
                 | "written_explanations"
                 | "written_works"
                 | "storage_reports"
@@ -648,6 +649,29 @@ fn classify(kind: &str, row: &Value) -> Option<Receipt> {
             label,
             actor: row["actor"].as_u64(),
             other: row["recommendation"][other].as_u64(),
+        });
+    }
+    if kind == "stock_questions" {
+        let asker = Some(row["asker"].as_u64()?);
+        let respondent = Some(row["request"]["respondent"].as_u64()?);
+        let outcome = &row["outcome"];
+        return Some(match outcome.as_str() {
+            Some("asked") => Receipt {
+                label: "questions about remembered food",
+                actor: asker,
+                other: respondent,
+            },
+            Some("declined") => Receipt {
+                label: "declined food questions",
+                actor: respondent,
+                other: asker,
+            },
+            _ if outcome.get("answered").is_some() => Receipt {
+                label: "answers about remembered food",
+                actor: respondent,
+                other: asker,
+            },
+            _ => return None,
         });
     }
     if kind == "inquiries_opened" {
@@ -1346,7 +1370,32 @@ pub(super) fn write_person(text: &mut String, rows: &Value, time_name: fn(u64) -
             .as_u64()
             .map_or_else(|| format!("recorded year {}", row["year"]), time_name);
         let category = row["category"].as_str().unwrap_or_default();
-        if let Some(site) = row["receipt"]["site"].as_u64() {
+        let receipt = &row["receipt"];
+        if let (Some(asker), Some(respondent), Some(region)) = (
+            receipt["asker"].as_u64(),
+            receipt["request"]["respondent"].as_u64(),
+            receipt["request"]["region"].as_u64(),
+        ) {
+            match category {
+                "questions about remembered food" => {
+                    writeln!(text, "- {when}, Person {asker} asked Person {respondent} about food in region {region}.").unwrap();
+                    continue;
+                }
+                "declined food questions" => {
+                    writeln!(text, "- {when}, Person {respondent} declined Person {asker}'s question about food in region {region}.").unwrap();
+                    continue;
+                }
+                "answers about remembered food" => {
+                    let reported = &receipt["outcome"]["answered"];
+                    if let Some(portions) = reported["food"].as_u64() {
+                        writeln!(text, "- {when}, Person {respondent} told Person {asker} they remembered {portions} portions in region {region}.").unwrap();
+                        continue;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if let Some(site) = receipt["site"].as_u64() {
             writeln!(text, "- {when}, {category} at site {site}.").unwrap();
         } else if let (Some(source), Some(destination)) = (
             row["receipt"]["trip"]["source"].as_u64(),
@@ -1704,6 +1753,34 @@ mod tests {
         assert_eq!(selected.len(), 1);
         assert_eq!(selected[0]["at_millis"], 75);
         assert_eq!(selected[0]["receipt"]["cause"], "illness");
+    }
+
+    #[test]
+    fn food_question_history_attributes_each_choice_and_preserves_the_claim() {
+        let request = json!({"respondent":2,"region":4,"asked_at":100,"expires_at":500});
+        let event = json!({"kind":"stock_questions","events":[
+            {"asker":1,"request":request,"at_millis":100,"outcome":"asked"},
+            {"asker":1,"request":request,"at_millis":200,"outcome":{"answered":{
+                "region":4,"food":17,"observed_at":80,"witness":3,"learned_from":2
+            }}},
+            {"asker":1,"request":request,"at_millis":300,"outcome":"declined"}
+        ]});
+        let mut history = Chronicle::default();
+        history.observe(&event, 1, Some(1));
+        let facts = history.summary();
+        assert_eq!(facts["counts"]["questions about remembered food"], 1);
+        assert_eq!(facts["counts"]["answers about remembered food"], 1);
+        assert_eq!(facts["counts"]["declined food questions"], 1);
+        let selected = history.selected();
+        assert_eq!(selected[0]["actor"], 1);
+        assert_eq!(selected[1]["actor"], 2);
+        assert_eq!(selected[1]["receipt"]["outcome"]["answered"]["witness"], 3);
+        let mut biography = String::new();
+        write_person(&mut biography, &Value::Array(selected), |time| {
+            format!("at {time} ms")
+        });
+        assert!(biography.contains("Person 2 told Person 1 they remembered 17 portions in region 4"));
+        assert!(biography.contains("Person 2 declined Person 1's question"));
     }
 
     #[test]
