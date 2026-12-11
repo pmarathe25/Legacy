@@ -4,7 +4,7 @@ use rayon::ThreadPoolBuilder;
 use std::fs::File;
 use std::hash::{DefaultHasher, Hasher};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Outcome {
@@ -206,24 +206,50 @@ fn main() -> Result<(), String> {
         _ => return Err("LEGACY_BENCH_READ must be none, person, or snapshot".into()),
     };
     let retain_preparation = std::env::var_os("LEGACY_BENCH_REPLAN").is_none();
-    let source = Path::new(&values[0]);
-    let mut host = if checkpoint {
-        let file = File::open(source).map_err(|error| error.to_string())?;
-        let snapshot = serde_json::from_reader(std::io::BufReader::new(file))
-            .map_err(|error| error.to_string())?;
-        CoreHost::resume(snapshot)?
-    } else {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        game_economy_cli::core_scenario_with_options(
-            source,
-            &root.join("content"),
-            None,
-            population,
-        )?
-    };
-    host.detach_player_control()?;
-    let opening = host.snapshot();
     let workers_available = std::thread::available_parallelism().map_or(1, usize::from);
+    let worker_counts = if let Some(value) = std::env::var_os("LEGACY_BENCH_WORKERS") {
+        let count = value
+            .to_str()
+            .and_then(|value| value.parse::<usize>().ok())
+            .filter(|&count| (1..=workers_available).contains(&count))
+            .ok_or("LEGACY_BENCH_WORKERS must be a positive available worker count")?;
+        vec![count]
+    } else {
+        [1, 2, 4, 6, 8]
+            .into_iter()
+            .filter(|&count| count <= workers_available)
+            .collect()
+    };
+    let mut measurements = worker_counts
+        .into_iter()
+        .map(|workers| {
+            let pool = ThreadPoolBuilder::new()
+                .num_threads(workers)
+                .thread_name(move |index| format!("legacy-replay-{workers}-{index}"))
+                .build()
+                .map_err(|error| error.to_string())?;
+            Ok::<_, String>((workers, pool, Vec::new()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let source = Path::new(&values[0]);
+    let opening = measurements[0].1.install(|| {
+        let mut host = if checkpoint {
+            let file = File::open(source).map_err(|error| error.to_string())?;
+            let snapshot = serde_json::from_reader(std::io::BufReader::new(file))
+                .map_err(|error| error.to_string())?;
+            CoreHost::resume(snapshot)?
+        } else {
+            let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+            game_economy_cli::core_scenario_with_options(
+                source,
+                &root.join("content"),
+                None,
+                population,
+            )?
+        };
+        host.detach_player_control()?;
+        Ok::<_, String>(host.snapshot())
+    })?;
     let mut expected = None;
     let mut first = None;
     println!(
@@ -240,17 +266,6 @@ fn main() -> Result<(), String> {
         "people={} duration_millis={duration} advance_millis={step_millis} repeats={repeats} retain_preparation={retain_preparation} read={read:?}",
         opening.core.people.len()
     );
-    let mut measurements = [1, 2, 4, 6, 8]
-        .into_iter()
-        .filter(|&count| count <= workers_available)
-        .map(|workers| {
-            let pool = ThreadPoolBuilder::new()
-                .num_threads(workers)
-                .build()
-                .map_err(|error| error.to_string())?;
-            Ok::<_, String>((workers, pool, Vec::new()))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
     #[cfg(feature = "profile")]
     let mut phases = vec![
         std::collections::BTreeMap::<_, game_diagnostics::Measurement>::new();
@@ -262,14 +277,22 @@ fn main() -> Result<(), String> {
             let index =
                 (offset + (round % measurements.len() as u64) as usize) % measurements.len();
             let (workers, pool, timings) = &mut measurements[index];
+            let started = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |since_epoch| since_epoch.as_millis());
             #[cfg(feature = "profile")]
             let profile_before = game_diagnostics::snapshot();
-            let (elapsed, outcome) =
-                pool.install(|| sample(&opening, duration, step_millis, retain_preparation, read))?;
+            let (elapsed, outcome) = pool.install(|| {
+                if rayon::current_num_threads() != *workers {
+                    return Err(format!(
+                        "replay entered an unexpected pool at {workers} workers"
+                    ));
+                }
+                sample(&opening, duration, step_millis, retain_preparation, read)
+            })?;
             if outcome != *expected.get_or_insert(outcome) {
                 return Err(format!("simulation diverged at {workers} workers"));
             }
-            timings.push(elapsed);
             #[cfg(feature = "profile")]
             for (key, after) in game_diagnostics::snapshot() {
                 let before = profile_before.get(key);
@@ -277,6 +300,17 @@ fn main() -> Result<(), String> {
                 total.calls += after.calls - before.map_or(0, |row| row.calls);
                 total.nanoseconds += after.nanoseconds - before.map_or(0, |row| row.nanoseconds);
             }
+            let cpu = elapsed.cpu.map_or_else(
+                || "unavailable".into(),
+                |cpu| format!("{:.3}", cpu.as_secs_f64() * 1000.0),
+            );
+            println!(
+                "sample_workers={workers} round={} position={} started_unix_ms={started} wall_ms={:.3} cpu_ms={cpu}",
+                round + 1,
+                offset + 1,
+                elapsed.wall.as_secs_f64() * 1000.0,
+            );
+            timings.push(elapsed);
         }
     }
 
@@ -303,11 +337,22 @@ fn main() -> Result<(), String> {
         cpu.sort_unstable();
         if cpu.len() == timings.len() && median > 0.0 {
             let median_cpu = (cpu[lower].as_secs_f64() + cpu[upper].as_secs_f64()) / 2.0;
-            println!(
-                "workers={workers} median_cpu_ms={:.3} median_effective_cores={:.2}",
-                median_cpu * 1000.0,
-                median_cpu / median
-            );
+            let mut effective_cores: Vec<_> = timings
+                .iter()
+                .filter_map(|timing| {
+                    let wall = timing.wall.as_secs_f64();
+                    let cpu = timing.cpu?;
+                    (wall > 0.0).then(|| cpu.as_secs_f64() / wall)
+                })
+                .collect();
+            effective_cores.sort_unstable_by(f64::total_cmp);
+            println!("workers={workers} median_cpu_ms={:.3}", median_cpu * 1000.0);
+            if effective_cores.len() == timings.len() {
+                println!(
+                    "workers={workers} median_effective_cores={:.2}",
+                    (effective_cores[lower] + effective_cores[upper]) / 2.0,
+                );
+            }
         }
         #[cfg(feature = "profile")]
         for (key, total) in phases.next().expect("phase measurements for this pool") {
