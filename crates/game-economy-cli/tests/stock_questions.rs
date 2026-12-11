@@ -180,3 +180,43 @@ fn questions_wait_for_a_real_independent_reply() {
         }
     }
 }
+
+#[test]
+fn the_integrated_minute_world_runs_voluntary_food_inquiries() {
+    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let opening = game_economy_cli::core_scenario(
+        &content.join("scenarios/economy-history-integrated-minute.toml"),
+        &content,
+    )
+    .unwrap()
+    .snapshot();
+
+    let run = |workers, advances: &[u64]| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut host = CoreHost::resume(opening.clone()).unwrap();
+                let events = step(&mut host, advances);
+                assert!(events.iter().any(|event| {
+                    event.asker == 48
+                        && event.request.respondent == 46
+                        && event.outcome == Outcome::Asked
+                }));
+                assert!(events.iter().any(|event| {
+                    event.asker == 48
+                        && event.request.respondent == 46
+                        && matches!(&event.outcome, Outcome::Answered(record)
+                            if record.region == 2
+                                && record.witness == 46
+                                && record.observed_at == 0)
+                }));
+                (events, serde_json::to_vec(&host.snapshot()).unwrap())
+            })
+    };
+    assert_eq!(
+        run(1, &[172_800_000]),
+        run(4, &[13_040_000, 56_000_000, 103_760_000])
+    );
+}

@@ -354,6 +354,7 @@ fn language() -> Language {
             sounds: vec!["a".into(), "k".into(), "m".into()],
             word_length: 3,
             capacity: 4,
+            topic_defaults: None,
         },
         minds: vec![],
         events: vec![],
@@ -1295,5 +1296,146 @@ fn parallel_ungrounded_utterance_benchmark() {
             times[1],
             utterances.len()
         );
+    }
+}
+
+#[test]
+fn unconfigured_people_can_learn_and_respeak_grounded_objects() {
+    fn run(workers: usize, reload: bool) -> Language {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut owner = language();
+                owner.rules.topic_defaults = Some(game_language::TopicDefaults {
+                    object: Some(10),
+                    ..Default::default()
+                });
+                let object = Meaning::Object(7);
+                let place = Meaning::Place(1);
+                let first = GroundedMeeting {
+                    a: 1,
+                    b: 2,
+                    a_topics: vec![place, object],
+                    b_topics: vec![place],
+                };
+                let mut heard = None;
+                for tick in 1..50 {
+                    owner = owner.prepare_grounded(std::slice::from_ref(&first), 13, tick).unwrap();
+                    if let Some(event) = owner.events.iter().find(|event| event.learned) {
+                        assert_eq!((event.speaker, event.listener, event.meaning), (1, 2, object));
+                        heard = Some(event.sounds.clone());
+                        break;
+                    }
+                }
+                let heard = heard.expect("person 2 should learn in an actual encounter");
+                if reload {
+                    owner = serde_json::from_slice(&serde_json::to_vec(&owner).unwrap()).unwrap();
+                }
+                owner.configure_topics(&[(3, TopicPolicy {
+                    idle: 0,
+                    act_on_tie: false,
+                    preferences: Vec::new(),
+                })]).unwrap();
+                let later = GroundedMeeting {
+                    a: 2,
+                    b: 3,
+                    a_topics: vec![place, object],
+                    b_topics: vec![place, object],
+                };
+                for tick in 50..100 {
+                    owner = owner.prepare_grounded(std::slice::from_ref(&later), 13, tick).unwrap();
+                    if let Some(event) = owner.events.first() {
+                        assert_eq!((event.speaker, event.listener, event.meaning), (2, 3, object));
+                        assert_eq!(event.sounds, heard);
+                        return owner;
+                    }
+                }
+                panic!("person 2 did not reuse the remembered word");
+            })
+    }
+    assert_eq!(run(1, false), run(4, true));
+}
+
+#[test]
+fn speaking_an_inferred_need_does_not_give_the_partner_the_same_inference() {
+    let mut owner = language();
+    owner.rules.topic_defaults = Some(game_language::TopicDefaults {
+        need: Some(10),
+        ..Default::default()
+    });
+    let need = Meaning::Need(5);
+    let place = Meaning::Place(1);
+    let contact = GroundedMeeting {
+        a: 1,
+        b: 2,
+        a_topics: vec![place, need],
+        b_topics: vec![place],
+    };
+    for tick in 1..50 {
+        owner = owner.prepare_grounded(std::slice::from_ref(&contact), 19, tick).unwrap();
+        if let Some(event) = owner.events.first() {
+            assert_eq!((event.speaker, event.listener, event.meaning), (1, 2, need));
+            assert!(!event.learned);
+            assert!(owner.minds[1].words.is_empty());
+            return;
+        }
+    }
+    panic!("person 1 did not speak about their own inference");
+}
+
+#[test]
+#[ignore = "parallel scaling fixture for defaults and grounded encounters"]
+fn measure_independent_personal_topic_choices() {
+    use std::{hint::black_box, time::Instant};
+    let mut owner = language();
+    owner.rules.topic_defaults = Some(game_language::TopicDefaults {
+        idle: 0,
+        place: Some(2),
+        person: Some(3),
+        object: Some(6),
+        variation: 4,
+        ..Default::default()
+    });
+    let contacts: Vec<_> = (0..16_384u64)
+        .map(|i| {
+            let a = i * 2 + 1;
+            let b = a + 1;
+            let place = Meaning::Place(i % 32 + 1);
+            GroundedMeeting {
+                a,
+                b,
+                a_topics: vec![place, Meaning::Object(7), Meaning::Person(b)],
+                b_topics: vec![place, Meaning::Object(8), Meaning::Person(a)],
+            }
+        })
+        .collect();
+    let mut expected = None;
+    for workers in [1, 2, 4, 6, 6, 4, 2, 1] {
+        let (result, samples) = rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut samples = Vec::new();
+                let mut last = None;
+                for _ in 0..5 {
+                    let start = Instant::now();
+                    let staged = owner.prepare_grounded(black_box(&contacts), 17, 60_000).unwrap();
+                    samples.push(start.elapsed());
+                    last = Some(staged);
+                }
+                (last.unwrap(), samples)
+            });
+        if let Some(prior) = &expected {
+            assert_eq!(prior, &result);
+        } else {
+            expected = Some(result);
+        }
+        let mut ranked = samples;
+        ranked.sort_unstable();
+        eprintln!("workers={workers} encounters={} median_ms={:.4}",
+            contacts.len(), ranked[ranked.len() / 2].as_secs_f64() * 1000.0);
     }
 }

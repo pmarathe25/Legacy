@@ -66,9 +66,14 @@ personally carries. An optional personal topic policy lets each participant
 propose a preferred topic or remain silent; choosing a carried object models
 the speaker voluntarily demonstrating it to the listener. One speaker is
 admitted per disjoint encounter, and the listener's hearing and learning
-remain independent. Without a topic policy the earlier place-only behavior is
-retained. Need referents require a host able to establish an actual signal;
-private hunger is not automatically shared. A speaker may also choose a
+remain independent. Optional `[language.rules.topic_defaults]` gives people
+without a personal override a starting preference for each configured topic
+category. Each person can have different category scores and can prefer
+silence. The host offers actual places, encountered people, carried objects
+and personally observed or remembered signals. A privately inferred need can
+be spoken about, and a listener needs their own evidence to ground the
+intended meaning. Scenarios without defaults or a personal topic policy offer
+places. A speaker may also choose a
 present participant as a topic, coin a personal sound form for that person,
 and share it; the listener can independently refuse or adopt the form. These
 are personal associations, not mandatory or globally unique names. An optional

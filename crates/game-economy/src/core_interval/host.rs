@@ -3562,15 +3562,16 @@ impl CoreHost {
                         good,
                     })
                     .collect();
-                signals
-                    .prepare_gift_learning(
-                        &gifts,
-                        social.communication_time(
-                            draft.events().tick,
-                            self.core.simulated_millis(),
-                        )?,
-                    )
-                    .map_err(str::to_owned)?
+                let at = social.communication_time(
+                    draft.events().tick,
+                    self.core.simulated_millis(),
+                )?;
+                if social.elapsed.is_some() {
+                    signals.prepare_elapsed_gift_learning(&gifts, at)
+                } else {
+                    signals.prepare_gift_learning(&gifts, at)
+                }
+                .map_err(str::to_owned)?
             } else {
                 None
             }

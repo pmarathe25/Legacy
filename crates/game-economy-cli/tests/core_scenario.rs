@@ -3105,6 +3105,7 @@ fn witnessed_experiments_can_ground_personal_outcome_words() {
                         sounds: vec!["a".into()],
                         word_length: 1,
                         capacity: 4,
+                        topic_defaults: None,
                     },
                     minds: vec![],
                     events: vec![],
@@ -3275,7 +3276,12 @@ fn mechanical_testimony_follows_individual_choices_and_can_be_false() {
                 if mapping != 3 {
                     let mut language = game_language::Language {
                         writing: None,
-                        rules: game_language::Rules { sounds: vec!["a".into()], word_length: 1, capacity: 4 },
+                        rules: game_language::Rules {
+                            sounds: vec!["a".into()],
+                            word_length: 1,
+                            capacity: 4,
+                            topic_defaults: None,
+                        },
                         minds: vec![], events: vec![],
                     };
                     language.configure_topics(&[(1, game_language::TopicPolicy { idle: 0, act_on_tie: false,

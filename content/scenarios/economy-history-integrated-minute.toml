@@ -32,6 +32,15 @@ sounds = ["a", "i", "u", "k", "m", "t", "n"]
 word_length = 3
 capacity = 32
 
+[language.rules.topic_defaults]
+idle = 0
+place = 3
+person = 1
+object = 5
+signal = 4
+need = 5
+variation = 3
+
 [language.writing]
 capacity = 8
 
@@ -80,6 +89,7 @@ syntax = { inference = 600, role_marking = { inference = 850, revision = 200 }, 
 person = 46
 adoption = 900
 syntax = { report = { frame = { placement = "first", marker = 0 } } }
+words = [{ meaning = { kind = "place", id = 2 }, sounds = [1, 2, 6] }]
 
 [[language.minds]]
 person = 47
@@ -89,6 +99,7 @@ initiative = 1000
 person = 48
 adoption = 1000
 syntax = { report = { frame = { placement = "first", marker = 0 } } }
+words = [{ meaning = { kind = "place", id = 2 }, sounds = [1, 2, 6] }]
 
 [[language_topic_profiles]]
 person = 47
@@ -2417,6 +2428,16 @@ person = 2
 capacity = 2
 enabled = true
 
+# Two residents remember the same local name for the neighboring region.
+# Person 46 has a recollection from a past visit that they may share.
+[[stock_questions]]
+person = 46
+answering = { willing = true }
+
+[[stock_questions]]
+person = 48
+seeking = { region = 2, lifetime_millis = 604800000, retry_millis = 7200000, stop_when_remembering = 1 }
+
 [knowledge]
 max_records = 4
 minds = [
@@ -2432,6 +2453,7 @@ minds = [
     { person = 34 },
     { person = 35 },
     { person = 43 },
+    { person = 46, records = [{ region = 2, food = 300, observed_at = 0, witness = 46 }] },
     { person = 47 },
     { person = 48 },
 ]
@@ -3523,6 +3545,16 @@ interpretations = [{ form = 2, meaning = 2 }]
 
 [signals.birth_profile]
 idle = 0
-attention = 0
-expressions = [{ form = 1, intended = 1, direct_to_mother = true, enabled = true, value = 1, locus = 2, genetic_bias = 10 }]
+attention = 550
+remember = true
+capacity = 4
+expressions = [
+    { form = 1, intended = 1, direct_to_mother = true, enabled = true, value = 1, locus = 2, genetic_bias = 10 },
+    { form = 2, intended = 2, enabled = true, value = 0, locus = 2, genetic_bias = 8 },
+]
+# Food catalog IDs 15 and 31 identify barley and bread.
+learning_rules = [
+    { good = 15, meaning = 1, enabled = true, value = 4, memory_millis = 7200000 },
+    { good = 31, meaning = 1, enabled = true, value = 6, memory_millis = 3600000 },
+]
 

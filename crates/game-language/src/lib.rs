@@ -8,7 +8,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 mod names;
 mod assessment;
+mod default_topics;
+mod encounter_scope;
 pub mod citation;
+pub use default_topics::TopicDefaults;
 pub mod syntax;
 pub mod writing;
 pub use names::{Namesake, NamingPolicy};
@@ -20,6 +23,9 @@ pub struct Rules {
     pub sounds: Vec<String>,
     pub word_length: u8,
     pub capacity: usize,
+    /// Category preferences for individuals who have no explicit topic choices.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topic_defaults: Option<TopicDefaults>,
 }
 
 impl Rules {
@@ -159,7 +165,7 @@ pub struct Mind {
     pub phonemes: Vec<u8>,
     #[serde(default)]
     pub words: Vec<Word>,
-    /// None retains the earlier place-only behavior; an empty policy can refuse all topics.
+    /// Without an override, the world supplies the initial topic preferences.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub topic_policy: Option<TopicPolicy>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -385,6 +391,16 @@ impl Language {
         }
     }
 
+    fn initiative_key(&self, mind: &Mind, meaning: Meaning) -> u64 {
+        if mind.topic_policy.is_none()
+            && self.rules.topic_defaults.is_some()
+            && let Some(category) = default_topics::category(meaning)
+        {
+            return random(category ^ 0xe5b0_3a6c_311e_24d7);
+        }
+        meaning.key()
+    }
+
     /// Set personal topic policies without creating or sharing vocabulary.
     pub fn configure_topics(&mut self, entries: &[(u64, TopicPolicy)]) -> Result<(), &'static str> {
         let mut entries = entries.to_vec();
@@ -532,19 +548,31 @@ impl Language {
                         .map_or(&fresh, |index| &self.minds[index]);
                     let eligible = |meaning: Meaning| {
                         mind.speak
-                            && random(seed ^ tick.rotate_left(11) ^ person ^ meaning.key()) % 1000
-                                < u64::from(mind.initiative)
+                            && random(seed ^ tick.rotate_left(11) ^ person ^ self.initiative_key(mind, meaning))
+                                % 1000 < u64::from(mind.initiative)
                             && self.can_form(mind, meaning, seed, tick, affinity)
                     };
-                    let direct = match &mind.topic_policy {
-                        None => observed
+                    let direct = match (&mind.topic_policy, self.rules.topic_defaults) {
+                        (None, Some(defaults)) => observed
+                            .iter()
+                            .copied()
+                            .filter_map(|meaning| {
+                                let value = defaults.score(person, meaning, seed)?;
+                                eligible(meaning).then_some((meaning, true, value))
+                            })
+                            .max_by_key(|&(meaning, _, value)| {
+                                let category = default_topics::category(meaning).expect("scored kind");
+                                let opportunity = seed ^ tick.rotate_left(19) ^ person;
+                                (value, random(opportunity ^ random(category)), random(opportunity ^ meaning.key()), meaning)
+                            }),
+                        (None, None) => observed
                             .iter()
                             .copied()
                             .find(|meaning| {
                                 matches!(meaning, Meaning::Place(_)) && eligible(*meaning)
                             })
                             .map(|meaning| (meaning, true, 0)),
-                        Some(policy) => {
+                        (Some(policy), _) => {
                             let explicit = policy
                                 .preferences
                                 .iter()
@@ -587,7 +615,10 @@ impl Language {
                         }
                     };
                     if let Some(quote) = quote {
-                        let idle = mind.topic_policy.as_ref().map_or(0, |policy| policy.idle);
+                        let idle = mind.topic_policy.as_ref().map_or_else(
+                            || self.rules.topic_defaults.map_or(0, |defaults| defaults.idle),
+                            |policy| policy.idle,
+                        );
                         let tie = mind.topic_policy.as_ref().is_some_and(|policy| policy.act_on_tie);
                         let chance = seed ^ tick.rotate_left(11) ^ person ^ quote.meaning().key() ^ quote.attributed_to.rotate_left(7);
                         if mind.speak
@@ -640,9 +671,17 @@ impl Language {
                     let Meaning::Place(place) = place else { return None };
                     (profile.initiative > 0).then_some((speaker, place))
                 });
-                let grounded = selected.is_none_or(|(_, meaning, observed)| {
+                let grounded = selected.is_none_or(|(speaker, meaning, observed)| {
                     observed
                         && match meaning {
+                            Meaning::Need(_)
+                                if self.rules.topic_defaults.is_some()
+                                    && self.minds.binary_search_by_key(&speaker, |mind| mind.person)
+                                        .ok().is_none_or(|slot| self.minds[slot].topic_policy.is_none()) =>
+                            {
+                                meeting.a_topics.binary_search(&meaning).is_ok()
+                                    && meeting.b_topics.binary_search(&meaning).is_ok()
+                            }
                             Meaning::Person(target)
                                 if target != meeting.a && target != meeting.b =>
                             {
@@ -925,7 +964,11 @@ impl Language {
                     let mind =
                         &next.minds[next.minds.binary_search_by_key(&id, |m| m.person).unwrap()];
                     mind.speak
-                        && mind.topic_policy.as_ref().is_none_or(|policy| {
+                        && mind.topic_policy.as_ref().map_or_else(|| {
+                            self.rules.topic_defaults.is_none_or(|defaults| {
+                                defaults.score(id, meeting.meaning, seed).is_some()
+                            })
+                        }, |policy| {
                             policy
                                 .preferences
                                 .binary_search_by_key(&meeting.meaning, |topic| topic.meaning)
@@ -947,8 +990,8 @@ impl Language {
                                     },
                                 )
                         })
-                        && random(seed ^ tick.rotate_left(11) ^ id ^ meeting.meaning.key()) % 1000
-                            < u64::from(mind.initiative)
+                        && random(seed ^ tick.rotate_left(11) ^ id ^ self.initiative_key(mind, meeting.meaning))
+                            % 1000 < u64::from(mind.initiative)
                         && next.can_form(mind, meeting.meaning, seed, tick, affinity)
                 };
                 let (speaker, listener) = if let Some(speakers) = speakers {

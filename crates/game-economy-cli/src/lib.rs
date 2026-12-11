@@ -1391,6 +1391,8 @@ struct SignalLearning {
     enabled: bool,
     value: i64,
     #[serde(default)]
+    memory_millis: Option<std::num::NonZeroU64>,
+    #[serde(default)]
     replace: bool,
 }
 
@@ -1901,6 +1903,7 @@ pub fn core_scenario_with_options(
                     meaning,
                     enabled: learning.enabled,
                     value: learning.value,
+                    memory_millis: learning.memory_millis,
                     replace: learning.replace,
                 });
         }

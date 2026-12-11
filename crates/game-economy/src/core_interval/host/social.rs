@@ -510,10 +510,15 @@ impl CoreHost {
             .and_then(|_| self.mechanical_claim_offers(&meetings));
         let proposed_quotes = (elapsed.is_some() && !meetings.is_empty())
             .then(|| self.stocking_quotes(&meetings, now)).flatten();
-        let (mut language, stocking_citations) = social
-            .and_then(|social| social.language.as_ref())
+        let language_opening = social.and_then(|owner| owner.language.as_ref());
+        let language_projection = language_opening.and_then(|owner| {
+            owner.project_encounters(meetings.iter().map(|meeting| (meeting.a, meeting.b)))
+        });
+        let language_opening = language_projection.as_ref().or(language_opening);
+        let (mut language, stocking_citations) = language_opening
             .map(|language| {
-                if proposed_quotes.is_none() && language
+                let topic_defaults = language.rules.topic_defaults;
+                if proposed_quotes.is_none() && topic_defaults.is_none() && language
                     .minds
                     .par_iter()
                     .all(|mind| mind.topic_policy.is_none())
@@ -533,7 +538,9 @@ impl CoreHost {
                 }
                 // Topics use a person's own observations and interpretations. An
                 // interpretation can differ from the signaler's private intention.
-                let signal_topics = language
+                let signal_topics = (topic_defaults.is_some_and(|preferences| {
+                    preferences.signal.is_some() || preferences.need.is_some()
+                }) || language
                     .minds
                     .par_iter()
                     .any(|mind| {
@@ -579,23 +586,25 @@ impl CoreHost {
                                         )
                                     }),
                             );
-                            rows.par_extend(signals.minds.par_iter().flat_map_iter(|mind| {
-                                mind.observations.iter().flat_map(move |event| {
-                                    std::iter::once((
-                                        mind.person,
-                                        event.actor,
-                                        game_language::Meaning::Signal(event.form),
-                                    ))
-                                    .chain(
-                                        event.interpreted.map(|need| {
-                                            (
-                                                mind.person,
-                                                event.actor,
-                                                game_language::Meaning::Need(need),
-                                            )
-                                        }),
-                                    )
-                                })
+                            rows.par_extend(meetings.par_iter().flat_map_iter(|meeting| {
+                                [meeting.a, meeting.b].into_iter()
+                                    .filter_map(|person| {
+                                        let slot = signals.minds
+                                            .binary_search_by_key(&person, |mind| mind.person)
+                                            .ok()?;
+                                        Some(&signals.minds[slot])
+                                    })
+                                    .flat_map(|mind| mind.observations.iter().flat_map(move |event| {
+                                        std::iter::once((
+                                            mind.person,
+                                            event.actor,
+                                            game_language::Meaning::Signal(event.form),
+                                        )).chain(event.interpreted.map(|need| (
+                                            mind.person,
+                                            event.actor,
+                                            game_language::Meaning::Need(need),
+                                        )))
+                                    }))
                             }));
                             rows.par_sort_unstable();
                             rows.dedup();
@@ -668,6 +677,31 @@ impl CoreHost {
                         .ok()
                         .map(|index| &language.minds[index]);
                     let policy = mind.and_then(|mind| mind.topic_policy.as_ref());
+                    if policy.is_none() && let Some(defaults) = topic_defaults {
+                        if defaults.person.is_some() {
+                            topics.push(game_language::Meaning::Person(other));
+                        }
+                        if defaults.object.is_some()
+                            && let Some(holder) =
+                                self.core.physical.custody(game_lots::Place::Person(person))
+                        {
+                            let instant = self.core.physical.lot_instant(tick);
+                            topics.extend(holder.lots.chunk_by(|a, b| a.good == b.good)
+                                .filter_map(|lots| {
+                                    lots.iter().any(|lot| lot.expires_at.is_none_or(|at| at > instant))
+                                        .then_some(game_language::Meaning::Object(lots[0].good))
+                                })
+                                .take(8));
+                        }
+                        if (defaults.signal.is_some() || defaults.need.is_some())
+                            && let Some(rows) = &signal_topics
+                        {
+                            let start = rows.partition_point(|row| (row.0, row.1) < (person, other));
+                            topics.extend(rows[start..].iter()
+                                .take_while(|row| (row.0, row.1) == (person, other))
+                                .map(|row| row.2));
+                        }
+                    }
                     if let Some(policy) = policy
                         && policy.preferences.iter().any(|row| {
                             row.enabled && matches!(row.meaning, game_language::Meaning::Object(_))
@@ -786,17 +820,11 @@ impl CoreHost {
             })
             .transpose()?
             .map_or_else(|| (None, Vec::new()), |(language, citations)| (Some(language), citations));
-        let assessment_changes = match (
-            social.and_then(|owner| owner.language.as_ref()),
-            language.as_mut(),
-        ) {
+        let assessment_changes = match (language_opening, language.as_mut()) {
             (Some(opening), Some(next)) => self.stage_spoken_assessments(opening, next)?,
             _ => Vec::new(),
         };
-        let written_explanations = match (
-            social.and_then(|owner| owner.language.as_ref()),
-            language.as_mut(),
-        ) {
+        let written_explanations = match (language_opening, language.as_mut()) {
             (Some(opening), Some(next)) => {
                 self.stage_written_explanations(opening, next, &meetings, communication_time)?
             }
@@ -1112,7 +1140,15 @@ impl CoreHost {
             social.owner = owner;
             social.last_tick = elapsed.is_none().then_some(tick);
             social.elapsed = social_round;
-            social.language = language;
+            if language_projection.is_some() {
+                social
+                    .language
+                    .as_mut()
+                    .expect("language projection has an owner")
+                    .publish_projected_encounters(language.expect("prepared language projection"));
+            } else {
+                social.language = language;
+            }
             social.signals = signals;
             if !meetings.is_empty()
                 && let Some(affect) = &mut social.wellbeing
