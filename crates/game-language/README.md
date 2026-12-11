@@ -113,3 +113,7 @@ this policy can infer a mapping from two distinct demonstrations after hearing
 the phrase and recognizing its words. They can decline, reinterpret the sound
 as marking the opposite role, or revise an existing mapping. A listener who
 does learn the sound can use it independently of their own word order.
+An optional `language.rules.birth_learning` profile uses a named family trait
+to set a newborn's initial adoption inclination between two authored values.
+Newborns begin with empty vocabularies. They can develop a construction after
+observing another speaker demonstrate it, using their own words and evidence.

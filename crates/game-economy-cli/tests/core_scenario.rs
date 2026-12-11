@@ -3106,6 +3106,7 @@ fn witnessed_experiments_can_ground_personal_outcome_words() {
                         word_length: 1,
                         capacity: 4,
                         topic_defaults: None,
+                        birth_learning: None,
                     },
                     minds: vec![],
                     events: vec![],
@@ -3135,6 +3136,7 @@ fn witnessed_experiments_can_ground_personal_outcome_words() {
                 language.minds[1].adoption = 1000;
                 state.social = Some(CoreSocial {
                     stock_questions: None,
+                    personal_inquiry: None,
                     wellbeing: None,
                     elapsed: None,
                     owner: game_social::Social {
@@ -3241,6 +3243,7 @@ fn mechanical_testimony_follows_individual_choices_and_can_be_false() {
                 let mut state = host.snapshot();
                 state.social = Some(CoreSocial {
                     stock_questions: None,
+                    personal_inquiry: None,
                     wellbeing: None,
                     elapsed: None,
                     owner: game_social::Social {
@@ -3281,6 +3284,7 @@ fn mechanical_testimony_follows_individual_choices_and_can_be_false() {
                             word_length: 1,
                             capacity: 4,
                             topic_defaults: None,
+                            birth_learning: None,
                         },
                         minds: vec![], events: vec![],
                     };
@@ -7331,6 +7335,7 @@ fn work_intentions_compete_with_carrying_and_share_scarce_inputs() {
                 });
                 lesson_state.social = Some(game_economy::core_interval::CoreSocial {
                     stock_questions: None,
+                    personal_inquiry: None,
                     wellbeing: None,
                     elapsed: None,
                     owner: game_social::Social {
@@ -10705,6 +10710,7 @@ fn personal_practice_can_report_false_readiness_without_creating_goods() {
             std::sync::Arc::make_mut(&mut minds[1].sent_reports).clear();
             moved.social = Some(game_economy::core_interval::CoreSocial {
                 stock_questions: None,
+                personal_inquiry: None,
                 wellbeing: None,
                 elapsed: None,
                 language: None, signals: None,

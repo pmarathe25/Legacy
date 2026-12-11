@@ -118,6 +118,7 @@ impl CoreHostSnapshot {
                 last_tick: None,
                 language: None,
                 stock_questions: None,
+                personal_inquiry: None,
                 signals: None,
                 wellbeing: None,
             });

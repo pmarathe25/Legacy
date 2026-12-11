@@ -6,7 +6,7 @@ pub use game_knowledge::{
     Knowledge, Mind, Misreport, PersonReport, RecallIndex, RecallTrace, Record, Reporting, Retention, SeenPerson,
     StockSurvey, StockTime,
 };
-pub use game_knowledge::{episodes, queries};
+pub use game_knowledge::{episodes, inquiry, queries};
 use game_lots::{Place, View};
 use game_opinions::Opinions;
 use game_production_model::Good;

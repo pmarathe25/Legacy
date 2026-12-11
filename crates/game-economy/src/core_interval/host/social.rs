@@ -33,6 +33,8 @@ pub struct CoreSocial {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock_questions: Option<std::sync::Arc<game_economy_knowledge::queries::Questions>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub personal_inquiry: Option<std::sync::Arc<game_economy_knowledge::inquiry::book::Notebooks>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signals: Option<game_signals::Signals>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wellbeing: Option<game_social::affect::Wellbeing>,
@@ -141,6 +143,7 @@ pub struct CoreDynamicsResults {
     pub language_events: Vec<game_language::Event>,
     pub stocking_citations: Vec<game_language::citation::Event>,
     pub stock_questions: Vec<game_economy_knowledge::queries::Event>,
+    pub personal_inquiry: Vec<game_economy_knowledge::inquiry::book::Event>,
     pub signal_events: Vec<game_signals::Event>,
     pub recipe_learning: Vec<game_economy_skills::recipe_knowledge::Learned>,
     pub peer_recognitions: Vec<game_economy_family::familiarity::PeerRecognition>,
@@ -554,7 +557,7 @@ impl CoreHost {
                                     )
                             })
                         })
-                    })
+                    }))
                     .then(|| {
                         let mut rows = Vec::new();
                         if let Some(signals) = social.and_then(|owner| owner.signals.as_ref()) {
@@ -1214,6 +1217,7 @@ impl CoreHost {
             self.work_checked_revision = None;
         }
         self.remember_meetings(&meetings, now);
+        let personal_inquiry = self.discuss_personal_facts(&meetings);
         let peer_recognitions = self.learn_from_childhood_meetings(&meetings, now);
         Ok(CoreDynamicsResults {
             encounter_at_millis: elapsed.map(|_| now),
@@ -1224,6 +1228,7 @@ impl CoreHost {
             language_events,
             stocking_citations,
             stock_questions,
+            personal_inquiry,
             signal_events,
             recipe_learning: learned_recipes,
             peer_recognitions,

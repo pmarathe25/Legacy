@@ -8,6 +8,24 @@ use game_economy_expeditions::{
 use game_lots::Place;
 use std::collections::HashMap;
 
+pub(super) struct RankedDeliveries {
+    pub actors: Vec<u64>,
+    pub choices: Vec<CoreChoiceEvent>,
+    pub events: Vec<Event>,
+}
+
+fn delivery_movement(delivery: Delivery, id: u64) -> game_lots::Movement {
+    game_lots::Movement {
+        id,
+        from: Place::Person(delivery.traveler),
+        to: Some(Place::Person(delivery.receiver)),
+        good: delivery.good,
+        quantity: delivery.quantity,
+        batch: None,
+        item: None,
+    }
+}
+
 impl CoreHost {
     pub(super) fn next_expedition_deadline(&self) -> Option<u64> {
         let next = self.expeditions.as_ref()?.next_visit_deadline()?;
@@ -138,11 +156,106 @@ impl CoreHost {
         &mut self,
         blocked: &[u64],
     ) -> Result<(Vec<u64>, Vec<Event>), String> {
-        let owner = self.expeditions.as_ref().expect("expeditions checked");
+        let offers = self.expedition_delivery_offers(blocked, |person| {
+            !self.ranks_expedition_delivery(person)
+        });
+        let (attempts, events) = self.commit_expedition_deliveries(&offers)?;
+        Ok((attempts.into_iter().map(|(person, _)| person).collect(), events))
+    }
+
+    fn ranks_expedition_delivery(&self, person: u64) -> bool {
+        let Some(profiles) = self.schedule.as_ref().and_then(|row| row.personal_choices.as_ref()) else {
+            return false;
+        };
+        profiles.binary_search_by_key(&person, |row| row.id).is_ok_and(|index| {
+            profiles[index]
+                .preferences
+                .binary_search_by_key(&personal_choice::EXPEDITION_DELIVERY, |row| row.domain)
+                .is_ok()
+        })
+    }
+
+    pub(super) fn expedition_delivery_intents(
+        &self,
+        blocked: &[u64],
+        selected: impl Fn(u64) -> bool + Sync,
+    ) -> Vec<CoreChoiceIntent> {
+        self.expedition_delivery_offers(blocked, |person| {
+            selected(person) && self.ranks_expedition_delivery(person)
+        })
+        .into_par_iter()
+        .map(|delivery| {
+            CoreChoiceIntent::site_action(
+                delivery.traveler,
+                game_personal_choice::Key {
+                    domain: personal_choice::EXPEDITION_DELIVERY,
+                    action: delivery.receiver,
+                },
+                Some(delivery_movement(delivery, 0)),
+            )
+        })
+        .collect()
+    }
+
+    pub(super) fn commit_ranked_expedition_deliveries(
+        &mut self,
+        blocked: &[u64],
+        intents: &[CoreChoiceIntent],
+        offset_millis: u64,
+    ) -> Result<RankedDeliveries, String> {
+        let selected: Vec<_> = intents
+            .par_iter()
+            .filter(|intent| intent.key.domain == personal_choice::EXPEDITION_DELIVERY)
+            .collect();
+        let selected_index = |person| selected.binary_search_by_key(&person, |row| row.actor).ok();
+        let offers = self.expedition_delivery_offers(blocked, |person| selected_index(person).is_some());
+        let consistent: Vec<_> = offers
+            .into_par_iter()
+            .filter(|offer| {
+                selected_index(offer.traveler).is_some_and(|index| {
+                    let intent = selected[index];
+                    intent.key.action == offer.receiver
+                        && intent.movement == Some(delivery_movement(*offer, 0))
+                })
+            })
+            .collect();
+
+        let (attempts, events) = self.commit_expedition_deliveries(&consistent)?;
+        let tick = self.core.physical.tick();
+        let choices = selected
+            .into_par_iter()
+            .map(|intent| {
+                let index = attempts.binary_search_by_key(&intent.actor, |row| row.0).ok();
+                let outcome = match index.map(|index| attempts[index].1) {
+                    Some(true) => CoreChoiceOutcome::Accepted,
+                    Some(false) => CoreChoiceOutcome::Denied,
+                    None => CoreChoiceOutcome::Stale,
+                };
+                CoreChoiceEvent {
+                    tick,
+                    offset_millis,
+                    actor: intent.actor,
+                    key: Some(intent.key),
+                    outcome,
+                }
+            })
+            .collect();
+        let actors = attempts.into_iter().map(|(person, _)| person).collect();
+        Ok(RankedDeliveries { actors, choices, events })
+    }
+
+    fn expedition_delivery_offers(
+        &self,
+        blocked: &[u64],
+        selected: impl Fn(u64) -> bool + Sync,
+    ) -> Vec<Delivery> {
+        let Some(owner) = &self.expeditions else {
+            return Vec::new();
+        };
         if !owner.itineraries.par_iter().any(|row| {
             row.delivery_preference.is_some() && row.stage.at_destination() && !row.objective_met
         }) {
-            return Ok((Vec::new(), Vec::new()));
+            return Vec::new();
         }
         let busy = self.local_walk_exclusions(blocked);
         let opinions = self.opinions.as_ref().map(game_opinions::Opinions::ordered_index);
@@ -174,6 +287,7 @@ impl CoreHost {
                 let preference = row.delivery_preference?;
                 if !row.stage.at_destination()
                     || row.objective_met
+                    || !selected(row.person)
                     || busy.binary_search(&row.person).is_ok()
                     || !local(row.person, row.destination, false)
                     || !local(person, row.destination, true)
@@ -211,10 +325,17 @@ impl CoreHost {
                 })
             })
             .collect();
+        offers.par_sort_unstable_by_key(|row| row.traveler);
+        offers
+    }
+
+    fn commit_expedition_deliveries(
+        &mut self,
+        offers: &[Delivery],
+    ) -> Result<(Vec<(u64, bool)>, Vec<Event>), String> {
         if offers.is_empty() {
             return Ok((Vec::new(), Vec::new()));
         }
-        offers.par_sort_unstable_by_key(|row| row.traveler);
         let actions: Vec<_> = offers
             .par_iter()
             .enumerate()
@@ -222,15 +343,7 @@ impl CoreHost {
                 let id = index as u64 + 1;
                 game_lots::Transaction {
                     id,
-                    movements: vec![game_lots::Movement {
-                        id,
-                        from: Place::Person(offer.traveler),
-                        to: Some(Place::Person(offer.receiver)),
-                        good: offer.good,
-                        quantity: offer.quantity,
-                        batch: None,
-                        item: None,
-                    }],
+                    movements: vec![delivery_movement(*offer, id)],
                     creations: Vec::new(),
                 }
             })
@@ -246,15 +359,15 @@ impl CoreHost {
             .filter_map(|receipt| receipt.accepted.then_some(receipt.id))
             .collect();
         approved.par_sort_unstable();
-        let paid: Vec<_> = offers
+        let attempts: Vec<_> = offers
             .par_iter()
             .enumerate()
-            .filter_map(|(index, row)| {
-                approved
-                    .binary_search(&(index as u64 + 1))
-                    .is_ok()
-                    .then_some(*row)
-            })
+            .map(|(index, row)| (row.traveler, approved.binary_search(&(index as u64 + 1)).is_ok()))
+            .collect();
+        let paid: Vec<_> = offers
+            .par_iter()
+            .zip(&attempts)
+            .filter_map(|(row, (_, accepted))| accepted.then_some(*row))
             .collect();
         self.core.physical.commit_interval_consumption(draft)?;
         self.work_checked_revision = None;
@@ -263,7 +376,7 @@ impl CoreHost {
             .as_mut()
             .expect("expeditions checked")
             .deliveries(&paid, self.core.simulated_millis());
-        Ok((offers.par_iter().map(|row| row.traveler).collect(), events))
+        Ok((attempts, events))
     }
 
     pub(super) fn record_expedition_deliveries(&mut self, receipts: &mut [Delivery]) {

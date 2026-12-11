@@ -1,0 +1,50 @@
+# Each promise stays an independent choice and changes custody only on delivery.
+seed = 19
+tick_millis = 1000
+decision_period_millis = 100
+stock_capacity = 100
+food_relief_divisor = 20
+
+[rules]
+hunger_per_tick = 0
+meal_threshold = 5
+starvation_threshold = 50
+starvation_damage = 1
+max_health = 100
+carrying_capacity = 20
+max_work_hunger = 20
+
+[[regions]]
+id = 1
+stock = {}
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+goods = { timber = 3 }
+
+[[people]]
+id = 2
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+goods = { grain = 4 }
+
+[[people]]
+id = 3
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+
+[agreements]
+next_id = 1
+time_unit_millis = 1
+policies = [{ person = 1 }, { person = 2, honor = true }]

@@ -6,7 +6,12 @@ Stages individual expeditions against real routes, local availability and the ec
 
 A traveler may deliberately seek the person named by their meeting objective at the destination, either willingly or because of their own fear or felt obligation. The other person independently responds according to their own willingness or directed fear or felt obligation. Both can act under pressure. Competing meeting attempts reserve each participant at most once; a refusal does not complete the objective.
 
-A delivery objective tracks actual accepted gifts and independently fulfilled promise transfers from the traveler to a specified person at the destination. Partial deliveries accumulate across boundaries and saves; wrong recipients, failed transfers, taking, unfulfilled promises, and transfers elsewhere do not count. The traveler still decides whether to deliver, and can be motivated by their own fear or felt obligation. Completing an objective does not guarantee that the recipient retains the goods.
+A delivery objective tracks actual accepted gifts and independently fulfilled promise transfers from the traveler to a specified person at the destination. Partial deliveries accumulate across boundaries and saves; wrong recipients, failed transfers, taking, unfulfilled promises, and transfers elsewhere do not count. The traveler still decides whether to deliver, and can be motivated by their own fear or felt obligation.
+
+A personal activity preference for expedition delivery (`domain = 46`)
+lets a courier weigh a reachable transfer against other local choices.
+The courier can do something else and attempt delivery later. The itinerary
+credits the objective only after the recipient physically receives the cargo. Completing an objective does not guarantee that the recipient retains the goods.
 
 An optional per-expedition `delivery_preference` enables an autonomous traveler to give toward their own objective after reaching the destination. `willing`, `reserve`, and an optional `pressure_threshold` are individual settings that can be changed during the journey. The traveler retains the configured reserve, and fear or felt obligation toward the recipient can motivate an unwilling person. A missing preference creates no automatic delivery.
 

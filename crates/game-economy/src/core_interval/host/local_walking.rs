@@ -211,6 +211,7 @@ impl CoreHost {
                 |place| self.core.physical.storage_celsius(place),
             );
             self.work_checked_revision = None;
+            self.observe_arrival_facts(&progress.arrivals);
         }
         progress.arrivals
     }

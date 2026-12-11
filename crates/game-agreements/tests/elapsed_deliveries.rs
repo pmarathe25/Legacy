@@ -1,6 +1,6 @@
 use game_agreements::{
     Agreements, Contract, Delivery, Instant, Status, deliveries::PreparedDeliveries,
-    runtime::Runtime,
+    related::RelatedDelivery, runtime::Runtime,
 };
 
 fn contract(id: u64, due: u64) -> Contract {
@@ -24,6 +24,7 @@ fn agreements(contracts: Vec<Contract>) -> Agreements {
         offering: Vec::new(),
         work_offering: Vec::new(),
         bulk_debtors: Vec::new(),
+        related_deliveries: vec![],
         lending: None,
         contracts,
         events: Vec::new(),
@@ -65,4 +66,51 @@ fn a_paid_future_deadline_does_not_hide_an_earlier_new_promise() {
     );
     assert_eq!(owner.contracts[0].status, Status::Fulfilled);
     assert_eq!(owner.contracts[1].status, Status::Defaulted);
+}
+
+#[test]
+fn only_a_persons_own_sufficient_receipt_changes_their_related_choice() {
+    let outbound = contract(2, 300);
+    let mut receipt = contract(1, 200);
+    receipt.creditor = 1;
+    receipt.debtor = 3;
+    let mut owner = agreements(vec![outbound.clone(), receipt]);
+    owner.related_deliveries.push(RelatedDelivery {
+        delivery: 2,
+        anticipated_receipt: 1,
+        amount_received: 2,
+        value_before_receipt: -5,
+        value_after_receipt: 5,
+        idle: 0,
+    });
+    assert_eq!(owner.related_delivery_willingness(&outbound), Some(false));
+    for quantity in [1, 2] {
+        owner = owner
+            .deliver_at(
+                &[Delivery {
+                    contract: 1,
+                    actor: 3,
+                    quantity: 1,
+                }],
+                Instant {
+                    now: quantity,
+                    evidence_tick: quantity,
+                },
+            )
+            .unwrap()
+            .state;
+        assert_eq!(
+            owner.related_delivery_willingness(&outbound),
+            Some(quantity == 2)
+        );
+        assert_eq!(
+            owner.contracts.iter().find(|row| row.id == 2).unwrap(),
+            &outbound
+        );
+    }
+    let other = Contract {
+        debtor: 4,
+        ..outbound
+    };
+    assert_eq!(owner.related_delivery_willingness(&other), None);
 }

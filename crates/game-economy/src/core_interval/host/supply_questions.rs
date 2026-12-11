@@ -41,33 +41,7 @@ impl queries::EncounterView for Conversation<'_> {
     }
 
     fn can_explain_region(&self, speaker: u64, listener: u64, region: u64) -> bool {
-        let Some(language) = self.language else {
-            return true;
-        };
-        let mind = |id| {
-            language
-                .minds
-                .binary_search_by_key(&id, |row| row.person)
-                .ok()
-                .map(|index| &language.minds[index])
-        };
-        let (Some(source), Some(target)) = (mind(speaker), mind(listener)) else {
-            return false;
-        };
-        let meaning = game_language::Meaning::Place(region);
-        let Some(form) = source
-            .words
-            .binary_search_by_key(&meaning, |row| row.meaning)
-            .ok()
-            .map(|index| &source.words[index].sounds)
-        else {
-            return false;
-        };
-        if !source.speak || !target.hear {
-            return false;
-        }
-        let mut readings = target.words.iter().filter(|word| word.sounds == *form);
-        readings.next().is_some_and(|word| word.meaning == meaning) && readings.next().is_none()
+        can_explain_place(self.language, speaker, listener, region)
     }
 
     fn remember(&self, person: u64, region: u64) -> Option<Record> {
@@ -88,6 +62,36 @@ impl queries::EncounterView for Conversation<'_> {
             self.mind(speaker).and_then(|mind| mind.misreport),
         )
     }
+}
+
+pub(super) fn can_explain_place(language: Option<&game_language::Language>, speaker: u64, listener: u64, region: u64) -> bool {
+    let Some(language) = language else {
+        return true;
+    };
+    let mind = |id| {
+        language
+            .minds
+            .binary_search_by_key(&id, |row| row.person)
+            .ok()
+            .map(|index| &language.minds[index])
+    };
+    let (Some(source), Some(target)) = (mind(speaker), mind(listener)) else {
+        return false;
+    };
+    let meaning = game_language::Meaning::Place(region);
+    let Some(form) = source
+        .words
+        .binary_search_by_key(&meaning, |row| row.meaning)
+        .ok()
+        .map(|index| &source.words[index].sounds)
+    else {
+        return false;
+    };
+    if !source.speak || !target.hear {
+        return false;
+    }
+    let mut readings = target.words.iter().filter(|word| word.sounds == *form);
+    readings.next().is_some_and(|word| word.meaning == meaning) && readings.next().is_none()
 }
 
 impl CoreHost {

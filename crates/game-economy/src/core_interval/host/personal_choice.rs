@@ -44,6 +44,7 @@ pub(super) const SALVAGE: u32 = 38;
 pub(super) const PAUSE_WORK: u32 = 39;
 pub(super) const RESUME_WORK: u32 = 40;
 pub(super) const LEAVE_WORK: u32 = 41;
+pub(super) const EXPEDITION_DELIVERY: u32 = 46;
 
 fn reviews_work(person: &Person) -> bool {
     person.preferences.iter().any(|row| {
@@ -2084,6 +2085,9 @@ impl CoreHost {
         intents.par_extend(treatments?);
         intents.par_extend(cultivation);
         intents.par_extend(gathering);
+        if includes(EXPEDITION_DELIVERY) {
+            intents.par_extend(self.expedition_delivery_intents(&busy, selected));
+        }
         intents.par_extend(mechanical_loads()?);
         intents.par_extend(mechanical_designs()?);
         intents.par_extend(mechanical_watching()?);

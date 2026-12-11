@@ -1,0 +1,64 @@
+# The courier weighs delivering timber against eating the food they carried.
+seed = 19
+tick_millis = 1000
+decision_period_millis = 1000
+travel_unit_millis = 1000
+stock_capacity = 100
+food_relief_divisor = 1
+
+[rules]
+hunger_per_tick = 0
+meal_threshold = 5
+starvation_threshold = 50
+starvation_damage = 1
+max_health = 100
+carrying_capacity = 20
+max_work_hunger = 20
+
+[[regions]]
+id = 1
+stock = {}
+
+[[regions]]
+id = 2
+stock = {}
+
+[[routes]]
+source = 1
+destination = 2
+ticks = 1
+
+[[routes]]
+source = 2
+destination = 1
+ticks = 1
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 10
+willing_to_work = false
+seek_meals = true
+controlled = true
+goods = { timber = 3, bread = 4 }
+
+[[people]]
+id = 2
+region = 2
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+
+[[personal_choices]]
+id = 1
+idle = 0
+preferences = [
+    { domain = 7, enabled = true, bias = 100, weight = 0 },
+    { domain = 46, enabled = true, bias = 20, weight = 0 },
+]
+
+[missions]
+next_id = 1
+entries = []

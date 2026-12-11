@@ -163,11 +163,12 @@ impl CoreHost {
                 || !owner.contracts.is_empty(),
                 game_agreements::runtime::Runtime::has_open_contracts,
             )
-                && owner.policies.par_iter().any(|policy| {
-                    policy.honor
-                        || policy.fear_honor_threshold.is_some()
-                        || policy.obligation_honor_threshold.is_some()
-                })
+                && (!owner.related_deliveries.is_empty()
+                    || owner.policies.par_iter().any(|policy| {
+                        policy.honor
+                            || policy.fear_honor_threshold.is_some()
+                            || policy.obligation_honor_threshold.is_some()
+                    }))
         }) else {
             return Ok(CoreDeliveryResults::default());
         };

@@ -8,6 +8,7 @@ fn state() -> Agreements {
         next_id: 1,
         policies: Vec::new(),
         bulk_debtors: Vec::new(),
+        related_deliveries: vec![],
         contracts: Vec::new(),
         events: Vec::new(),
     }

@@ -1,0 +1,99 @@
+# Two visits give a person evidence of a difference in storage temperature.
+seed = 51
+tick_millis = 1000
+decision_period_millis = 100
+social_period_millis = 100
+elapsed_spoilage = true
+stock_capacity = 20
+food_relief_divisor = 20
+
+[rules]
+hunger_rate = { units = 0, per_millis = 60000 }
+meal_threshold = 20
+starvation_threshold = 50
+max_health = 100
+max_work_hunger = 30
+carrying_capacity = 20
+
+[[regions]]
+id = 1
+storage = {}
+stock = {}
+
+[storage_climate]
+ambient_celsius = 20
+places = [
+    { place = { kind = "inventory", id = 50 }, celsius = 20 },
+    { place = { kind = "inventory", id = 51 }, celsius = 4 },
+]
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+controlled = true
+
+[[people]]
+id = 2
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+controlled = true
+
+[[local_transport.stores]]
+id = 50
+region = 1
+name = "Open shelf"
+capacity = 8
+
+[[local_transport.stores]]
+id = 51
+region = 1
+name = "Cellar"
+capacity = 8
+
+[local_transport.walking]
+routes = [
+    { region = 1, from = { kind = "stock" }, to = { kind = "store", id = 50 }, duration_millis = 23 },
+    { region = 1, from = { kind = "store", id = 50 }, to = { kind = "stock" }, duration_millis = 23 },
+    { region = 1, from = { kind = "stock" }, to = { kind = "store", id = 51 }, duration_millis = 23 },
+]
+
+[local_transport.walking.elapsed]
+unit_millis = 1000
+
+[dynamics.social]
+participants = [{ person = 1, willing = true }, { person = 2, willing = true }]
+[dynamics.social.rules]
+interval = 1
+min_health = 1
+max_hunger = 100
+familiarity_gain = 1
+familiarity_max = 10
+
+[[personal_inquiry]]
+person = 1
+capacity = 4
+reception = { willing = true }
+[personal_inquiry.inquiry]
+question_millis = 300
+retry_millis = 400
+value = 10
+idle = 0
+acquaintance = 2
+[personal_inquiry.inquiry.attention]
+minimum_difference = 3
+relevance = 0
+curiosity_per_unit = 1
+minimum_value = 5
+memory_millis = 1000
+
+[[personal_inquiry]]
+person = 2
+capacity = 4
+answering = { willing = true, decline_aloud = false, misstate = { quantity = 12 } }

@@ -287,6 +287,24 @@ impl CoreHost {
                 .enroll_births(&births)
                 .expect("validated signal births");
         }
+        if let Some(language) = self.social.as_mut().and_then(|social| social.language.as_mut())
+            && let Some(profile) = language.rules.birth_learning
+            && let Some(catalog) = family.traits.as_ref()
+        {
+            let aptitude = |&person: &u64| {
+                let member = &family.members[family.members
+                    .binary_search_by_key(&person, |member| member.id)
+                    .expect("published newborn family member")];
+                (person, catalog.expression(&member.genome, profile.locus)
+                    .expect("validated language learning locus"))
+            };
+            let births: Vec<_> = if newborns.len() < 32 {
+                newborns.iter().map(aptitude).collect()
+            } else {
+                newborns.par_iter().map(aptitude).collect()
+            };
+            language.enroll_birth_learning(&births);
+        }
         if let Some(social) = self
             .social
             .as_mut()

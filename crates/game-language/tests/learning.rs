@@ -355,6 +355,7 @@ fn language() -> Language {
             word_length: 3,
             capacity: 4,
             topic_defaults: None,
+            birth_learning: None,
         },
         minds: vec![],
         events: vec![],

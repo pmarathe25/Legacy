@@ -24,7 +24,8 @@ const SELECTED_DOMAINS: u64 = BASE_DOMAINS
     | (1 << personal_choice::GATHERING)
     | (1 << personal_choice::ASSIST)
     | (1 << personal_choice::DEMOLITION)
-    | (1 << personal_choice::SALVAGE);
+    | (1 << personal_choice::SALVAGE)
+    | (1 << personal_choice::EXPEDITION_DELIVERY);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "phase", rename_all = "snake_case")]
@@ -657,6 +658,16 @@ impl CoreSchedule {
                                     || movement.from != game_lots::Place::Site(intent.key.action)
                                     || movement.to != Some(game_lots::Place::Person(intent.actor))
                             }
+                            (personal_choice::EXPEDITION_DELIVERY, Some(movement), None, None) => {
+                                intent.health_value.is_some() || intent.tool_damage.is_some()
+                                    || intent.meal_value.is_some() || intent.experiment_value.is_some()
+                                    || intent.second_movement.is_some()
+                                    || movement.id != 0 || movement.good == 0 || movement.quantity == 0
+                                    || movement.item.is_some() || movement.batch.is_some()
+                                    || movement.from != game_lots::Place::Person(intent.actor)
+                                    || intent.key.action == intent.actor
+                                    || movement.to != Some(game_lots::Place::Person(intent.key.action))
+                            }
                             (personal_choice::READ_TEXT, None, None, None) => {
                                 intent.health_value.is_some() || intent.tool_damage.is_some()
                                     || intent.meal_value.is_some() || intent.experiment_value != Some(1)
@@ -809,6 +820,7 @@ pub enum CoreRunEvent {
     SocialReactions(Vec<game_social::affect::Reaction>),
     GroundCaches(Vec<GroundCacheEvent>),
     StockQuestions(Vec<game_economy_knowledge::queries::Event>),
+    PersonalInquiry(Vec<game_economy_knowledge::inquiry::book::Event>),
     StockingCitations { at_millis: u128, quotes: Vec<game_language::citation::Event> },
     ElapsedEncounters {
         at_millis: u128,
@@ -1429,6 +1441,9 @@ impl CoreHost {
         }
         if !dynamics.stock_questions.is_empty() {
             run.events.push(CoreRunEvent::StockQuestions(dynamics.stock_questions));
+        }
+        if !dynamics.personal_inquiry.is_empty() {
+            run.events.push(CoreRunEvent::PersonalInquiry(dynamics.personal_inquiry));
         }
         let units = self.share_trade_units(&dynamics.meetings);
         if !units.is_empty() {
@@ -2920,6 +2935,7 @@ impl CoreHost {
                             personal_choice::ASSIST,
                             personal_choice::DEMOLITION,
                             personal_choice::SALVAGE,
+                            personal_choice::EXPEDITION_DELIVERY,
                         ]
                         .into_iter()
                         .filter(|domain| remaining & (1u64 << domain) != 0)
@@ -3051,6 +3067,26 @@ impl CoreHost {
                                 meal_people.par_sort_unstable();
                                 meal_people.dedup();
                                 self.record_crew_starts(&mut run, admitted);
+                            }
+                            self.schedule.as_mut().expect("active schedule").phase =
+                                self.after_selected_batch(meal_people, intents, remaining);
+                            continue;
+                        }
+                        if domain == personal_choice::EXPEDITION_DELIVERY {
+                            let mut meal_people = meal_people;
+                            let mut busy = blocked.to_vec();
+                            busy.extend(meal_people.iter().copied());
+                            busy.par_sort_unstable();
+                            busy.dedup();
+                            let deliveries = attempt!('run,
+                                self.commit_ranked_expedition_deliveries(&busy, &intents, offset)
+                            );
+                            meal_people.par_extend(deliveries.actors);
+                            meal_people.par_sort_unstable();
+                            meal_people.dedup();
+                            self.record_personal_choices(&mut run, deliveries.choices);
+                            if !deliveries.events.is_empty() {
+                                run.events.push(CoreRunEvent::Expeditions(deliveries.events));
                             }
                             self.schedule.as_mut().expect("active schedule").phase =
                                 self.after_selected_batch(meal_people, intents, remaining);

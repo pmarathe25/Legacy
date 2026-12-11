@@ -369,6 +369,7 @@ fn promises_do_not_compel_delivery_but_fear_can_change_a_personal_choice() {
             negotiation: None,
         }],
         bulk_debtors: vec![],
+        related_deliveries: vec![],
         contracts: vec![Contract {
             id: 1,
             debtor: 2,
@@ -536,6 +537,7 @@ fn many_individual_promises_can_deliver_to_one_busy_recipient() {
             })
             .collect(),
         bulk_debtors: vec![],
+        related_deliveries: vec![],
         contracts: (1..=count)
             .map(|id| Contract {
                 id,
@@ -668,6 +670,7 @@ fn concentrated_promise_delivery_benchmark() {
             })
             .collect(),
         bulk_debtors: vec![],
+        related_deliveries: vec![],
         contracts: (1..=count)
             .map(|id| Contract {
                 id,

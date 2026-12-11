@@ -4465,6 +4465,7 @@ fn core_host_work_requests_benchmark() {
             offering: vec![],
             work_offering: vec![],
             bulk_debtors: vec![],
+            related_deliveries: vec![],
             contracts: (2..=count)
                 .map(|creditor| game_agreements::Contract {
                     id: creditor - 1,
@@ -6771,7 +6772,7 @@ fn pressured_meeting_can_share_a_false_personal_report_once_per_tick() {
         let opinions = game_opinions::Opinions {rules, sensitivities: Default::default(), records: vec![game_opinions::Opinion {
             observer: 2, target: 3, trust: 0, fear: 2, obligation: 0, affinity: 0,
         }], events: vec![]};
-        let social = game_economy::core_interval::CoreSocial { stock_questions: None, wellbeing: None, elapsed: None, language: None, signals: None,
+        let social = game_economy::core_interval::CoreSocial { stock_questions: None, personal_inquiry: None, wellbeing: None, elapsed: None, language: None, signals: None,
             owner: game_social::Social {
                 inherit_births: false, rules: game_social::Rules {interval: 1, min_health: 1, max_hunger: 10, familiarity_gain: 1, familiarity_max: 10, relationship_retention: None},
                 participants: vec![game_social::Participant {person: 2, willing: false}, game_social::Participant {person: 3, willing: true}],
@@ -6841,7 +6842,7 @@ fn pressured_meeting_can_share_false_taking_testimony_once() {
         let opinions = game_opinions::Opinions {rules, sensitivities: Default::default(), records: vec![game_opinions::Opinion {
             observer: 2, target: 3, trust: 0, fear: 2, obligation: 0, affinity: 0,
         }], events: vec![]};
-        let social = game_economy::core_interval::CoreSocial { stock_questions: None, wellbeing: None, elapsed: None, language: None, signals: None,
+        let social = game_economy::core_interval::CoreSocial { stock_questions: None, personal_inquiry: None, wellbeing: None, elapsed: None, language: None, signals: None,
             owner: game_social::Social {
                 inherit_births: false, rules: game_social::Rules {interval: 1, min_health: 1, max_hunger: 10, familiarity_gain: 1, familiarity_max: 10, relationship_retention: None},
                 participants: vec![game_social::Participant {person: 2, willing: false}, game_social::Participant {person: 3, willing: true}],
@@ -6920,7 +6921,7 @@ fn personal_inquiry_requires_later_meetings_and_subjective_assessment() {
         let opinions = game_opinions::Opinions {rules, sensitivities: Default::default(), records: vec![game_opinions::Opinion {
             observer: 2, target: 3, trust: 0, fear: 2, obligation: 0, affinity: 0,
         }], events: vec![]};
-        let social = game_economy::core_interval::CoreSocial { stock_questions: None, wellbeing: None, elapsed: None, language: None, signals: None,
+        let social = game_economy::core_interval::CoreSocial { stock_questions: None, personal_inquiry: None, wellbeing: None, elapsed: None, language: None, signals: None,
             owner: game_social::Social {
                 inherit_births: false, rules: game_social::Rules {interval: 1, min_health: 1, max_hunger: 10, familiarity_gain: 1, familiarity_max: 10, relationship_retention: None},
                 participants: vec![game_social::Participant {person: 2, willing: false}, game_social::Participant {person: 3, willing: true}],
@@ -7003,7 +7004,7 @@ fn personal_inquiry_can_be_declined() {
         let opinions = game_opinions::Opinions {rules, sensitivities: Default::default(), records: vec![game_opinions::Opinion {
             observer: 2, target: 3, trust: 0, fear: 2, obligation: 0, affinity: 0,
         }], events: vec![]};
-        let social = game_economy::core_interval::CoreSocial { stock_questions: None, wellbeing: None, elapsed: None, language: None, signals: None,
+        let social = game_economy::core_interval::CoreSocial { stock_questions: None, personal_inquiry: None, wellbeing: None, elapsed: None, language: None, signals: None,
             owner: game_social::Social {
                 inherit_births: false, rules: game_social::Rules {interval: 1, min_health: 1, max_hunger: 10, familiarity_gain: 1, familiarity_max: 10, relationship_retention: None},
                 participants: vec![game_social::Participant {person: 2, willing: false}, game_social::Participant {person: 3, willing: true}],
@@ -7073,7 +7074,7 @@ fn personal_inquiry_expires_without_a_later_decision() {
         let opinions = game_opinions::Opinions {rules, sensitivities: Default::default(), records: vec![game_opinions::Opinion {
             observer: 2, target: 3, trust: 0, fear: 2, obligation: 0, affinity: 0,
         }], events: vec![]};
-        let social = game_economy::core_interval::CoreSocial { stock_questions: None, wellbeing: None, elapsed: None, language: None, signals: None,
+        let social = game_economy::core_interval::CoreSocial { stock_questions: None, personal_inquiry: None, wellbeing: None, elapsed: None, language: None, signals: None,
             owner: game_social::Social {
                 inherit_births: false, rules: game_social::Rules {interval: 1, min_health: 1, max_hunger: 10, familiarity_gain: 1, familiarity_max: 10, relationship_retention: None},
                 participants: vec![game_social::Participant {person: 2, willing: false}, game_social::Participant {person: 3, willing: true}],
@@ -7134,7 +7135,7 @@ fn disease_uses_actual_meetings_and_does_not_require_social_to_progress() {
                 combat_transmission_per_million: 0, birth_transmission_per_million: 0,
             }], treatments: vec![], cases: vec![game_disease::Case {person: 2, strain: 1, infected_at: 0, infected_at_millis: None, source: None}], events: vec![],
         };
-        let social = game_economy::core_interval::CoreSocial { stock_questions: None, wellbeing: None, elapsed: None, language: None, signals: None,
+        let social = game_economy::core_interval::CoreSocial { stock_questions: None, personal_inquiry: None, wellbeing: None, elapsed: None, language: None, signals: None,
             owner: game_social::Social {
                 inherit_births: false, rules: game_social::Rules {interval: 1, min_health: 1, max_hunger: 10, familiarity_gain: 1, familiarity_max: 10, relationship_retention: None},
                 participants: vec![game_social::Participant {person: 2, willing: true}, game_social::Participant {person: 3, willing: true}],
@@ -9141,7 +9142,7 @@ fn core_host_cultivation_benchmark() {
                 }, events: vec![],
             }, treatment: vec![], last_tick: None,
         }) },
-        social: social_inheritance.then(|| game_economy::core_interval::CoreSocial { stock_questions: None, wellbeing: None, elapsed: None, language: None, signals: None, owner: game_social::Social { inherit_births: true, rules: game_social::Rules { interval: 1, min_health: 1, max_hunger: 100, familiarity_gain: 1, familiarity_max: 10, relationship_retention: None }, participants: (1..=count).map(|person| game_social::Participant { person, willing: true }).collect(), pressures: vec![], relationships: vec![], events: vec![], needs: None }, last_tick: None }), personality: personality_inheritance.then(|| game_economy_dynamics::personality::Personality {
+        social: social_inheritance.then(|| game_economy::core_interval::CoreSocial { stock_questions: None, personal_inquiry: None, wellbeing: None, elapsed: None, language: None, signals: None, owner: game_social::Social { inherit_births: true, rules: game_social::Rules { interval: 1, min_health: 1, max_hunger: 100, familiarity_gain: 1, familiarity_max: 10, relationship_retention: None }, participants: (1..=count).map(|person| game_social::Participant { person, willing: true }).collect(), pressures: vec![], relationships: vec![], events: vec![], needs: None }, last_tick: None }), personality: personality_inheritance.then(|| game_economy_dynamics::personality::Personality {
             social_urgency_per_isolation: 0, inherit_births: true,
             people: (1..=count).map(|person| game_economy_dynamics::personality::Person { person, sociability: 500, diligence: 500 }).collect(),
         }),
@@ -9607,6 +9608,7 @@ fn core_host_social_benchmark() {
     }
     let social = game_economy::core_interval::CoreSocial {
         stock_questions: None,
+        personal_inquiry: None,
         wellbeing: None,
         elapsed: None,
         language: None,
@@ -11042,6 +11044,7 @@ fn an_unfunded_offer_can_motivate_work_without_forcing_delivery() {
         offering: vec![],
         work_offering: vec![],
         bulk_debtors: vec![],
+        related_deliveries: vec![],
         contracts: vec![],
         events: vec![],
     };
@@ -11200,6 +11203,7 @@ fn voluntary_deliveries_record_only_successful_physical_transfers() {
                     offering: vec![],
                     work_offering: vec![],
                     bulk_debtors: vec![],
+                    related_deliveries: vec![],
                     contracts: vec![],
                     events: vec![],
                 };
@@ -11370,7 +11374,7 @@ fn scheduled_delivery_is_a_personal_choice_that_fear_can_motivate() {
         ]);
         initial.physical.custody.containers.sort_by_key(|row| row.place);
         let policy: game_agreements::Policy = serde_json::from_value(serde_json::json!({"person":2,"honor":false,"fear_honor_threshold":5})).unwrap();
-        let agreements = game_agreements::Agreements { lending: None, time_unit_millis: None, next_id: 2, policies: vec![policy], offering: vec![], work_offering: vec![], bulk_debtors: vec![], contracts: vec![game_agreements::Contract { id: 1, debtor: 2, creditor: 1, good: 1, quantity: 1, delivered: 0, due: 5, status: game_agreements::Status::Active }], events: vec![] };
+        let agreements = game_agreements::Agreements { lending: None, time_unit_millis: None, next_id: 2, policies: vec![policy], offering: vec![], work_offering: vec![], bulk_debtors: vec![], related_deliveries: vec![], contracts: vec![game_agreements::Contract { id: 1, debtor: 2, creditor: 1, good: 1, quantity: 1, delivered: 0, due: 5, status: game_agreements::Status::Active }], events: vec![] };
         let opinions: game_opinions::Opinions = serde_json::from_value(serde_json::json!({"rules":{"minimum":-10,"maximum":10,"initial":0,"fulfilled_gain":1,"default_loss":1},"records":[{"observer":2,"target":1,"trust":0,"fear":fear}]})).unwrap();
         let snapshot = CoreHostSnapshot { pastimes: None, work_capabilities: None, personal_conflict: None, expeditions: None, campaign: None, mechanics: None, core: initial, autowork: None, tool_wear: None, opinions: Some(opinions), goals: None, dreams: None, shared_work: None, market: None, writing: None, local_transport: None, construction: None, hauling: None, agreements: Some(agreements), sites: None, tool_requirements: vec![], paused_work_rates: vec![], voluntarily_paused_work: vec![], pending_vital_deaths: vec![], fatigue: None, activity: vec![], giving: None, practice_work_asks: vec![], practice_work_evidence: Default::default(), skills: None, taking: None, medical: None, goal_setbacks: vec![], purpose: None, animal_restraints: None, animal_products: None, recovery: None, fauna: None, hunting: None, animal_feelings: None, animal_care: None, animal_handling: None, family: None, dependent_care: None, gathering: None, environment: None, irrigation: None, agriculture: None, health: None, knowledge: None, social: None, personality: None, claims: None, food_search: None, schedule: None };
         let mut host = CoreHost::begin(snapshot, &[(1, 1)]).unwrap();
@@ -11405,7 +11409,7 @@ fn people_can_propose_and_accept_unfunded_promises_without_enforcement() {
         initial.pending_food.clear();
         let offer: game_agreements::OfferPolicy = serde_json::from_value(serde_json::json!({"person":2,"recipient":3,"good":2,"quantity":99,"due_after":2,"retry_ticks":10,"willing":true})).unwrap();
         let accept: game_agreements::Policy = serde_json::from_value(serde_json::json!({"person":3,"accept":true})).unwrap();
-        let agreements = game_agreements::Agreements { lending: None, time_unit_millis: None, next_id: 1, policies: vec![accept], offering: vec![offer], work_offering: vec![], bulk_debtors: vec![], contracts: vec![], events: vec![] };
+        let agreements = game_agreements::Agreements { lending: None, time_unit_millis: None, next_id: 1, policies: vec![accept], offering: vec![offer], work_offering: vec![], bulk_debtors: vec![], related_deliveries: vec![], contracts: vec![], events: vec![] };
         let opinions: game_opinions::Opinions = serde_json::from_value(serde_json::json!({"rules":{"minimum":-10,"maximum":10,"initial":0,"fulfilled_gain":1,"default_loss":1},"records":[{"observer":2,"target":3,"trust":0,"obligation":0}]})).unwrap();
         let snapshot = CoreHostSnapshot { pastimes: None, work_capabilities: None, personal_conflict: None, expeditions: None, campaign: None, mechanics: None, core: initial, autowork: None, tool_wear: None, opinions: Some(opinions.clone()), goals: None, dreams: None, shared_work: None, market: None, writing: None, local_transport: None, construction: None, hauling: None, agreements: Some(agreements), sites: None, tool_requirements: vec![], paused_work_rates: vec![], voluntarily_paused_work: vec![], pending_vital_deaths: vec![], fatigue: None, activity: vec![], giving: None, practice_work_asks: vec![], practice_work_evidence: Default::default(), skills: None, taking: None, medical: None, goal_setbacks: vec![], purpose: None, animal_restraints: None, animal_products: None, recovery: None, fauna: None, hunting: None, animal_feelings: None, animal_care: None, animal_handling: None, family: None, dependent_care: None, gathering: None, environment: None, irrigation: None, agriculture: None, health: None, knowledge: None, social: None, personality: None, claims: None, food_search: None, schedule: None };
         let mut host = CoreHost::begin(snapshot, &[(1, 1)]).unwrap();
@@ -11450,6 +11454,7 @@ fn manually_making_a_promise_uses_the_makers_own_obligation_disposition() {
         offering: vec![],
         work_offering: vec![],
         bulk_debtors: vec![],
+        related_deliveries: vec![],
         contracts: vec![],
         events: vec![],
     };
@@ -13027,6 +13032,7 @@ fn core_host_offer_choices_benchmark() {
         offering,
         work_offering: vec![],
         bulk_debtors: vec![],
+        related_deliveries: vec![],
         contracts: vec![],
         events: vec![],
     };
@@ -13189,6 +13195,7 @@ fn core_host_agreement_delivery_benchmark() {
         offering: vec![],
         work_offering: vec![],
         bulk_debtors: vec![],
+        related_deliveries: vec![],
         contracts: (1..=count / 2)
             .map(|id| game_agreements::Contract {
                 id,
@@ -16315,7 +16322,7 @@ fn personal_teaching_follows_willingness_pressure_and_subjective_reactions() {
             initial.travel = None; initial.nutrition = None; initial.pending_food.clear();
             let stock = initial.physical.custody.containers.iter_mut().find(|row| row.place == Place::Stock { region: 1, good: 1 }).unwrap();
             *stock = Container::new(stock.place, 10, vec![Lot { batch: None, item: None, good: 1, quantity: 2, freshness: Default::default(), expires_at: None }]).unwrap();
-            let social = game_economy::core_interval::CoreSocial { stock_questions: None, wellbeing: None, elapsed: None, language: None, signals: None,
+            let social = game_economy::core_interval::CoreSocial { stock_questions: None, personal_inquiry: None, wellbeing: None, elapsed: None, language: None, signals: None,
                 owner: game_social::Social {
                     inherit_births: false, rules: game_social::Rules { interval: 1, min_health: 1, max_hunger: 10, familiarity_gain: 1, familiarity_max: 10, relationship_retention: None },
                     participants: vec![game_social::Participant { person: 2, willing: true }, game_social::Participant { person: 3, willing: true }],
@@ -18382,6 +18389,7 @@ fn literacy_study_depends_on_personal_choice_encounter_and_a_physical_page() {
                 }
                 snapshot.social = Some(game_economy::core_interval::CoreSocial {
                     stock_questions: None,
+                    personal_inquiry: None,
                     wellbeing: None,
                     elapsed: None,
                     language: None,

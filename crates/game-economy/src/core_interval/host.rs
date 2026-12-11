@@ -27,6 +27,7 @@ mod family;
 mod fatigue;
 mod hearth;
 mod fauna;
+mod fact_questions;
 mod food_reports;
 mod food_search;
 mod gathering;
@@ -911,6 +912,11 @@ impl CoreHost {
                 let regions = stocks.regions().iter().copied().collect();
                 questions.validate(&people, &regions, now).map_err(str::to_owned)?;
             }
+            if let Some(inquiry) = &social.personal_inquiry
+                && (social.elapsed.is_none() || !inquiry.validate(&people, now))
+            {
+                return Err("invalid personal inquiry for elapsed meetings".into());
+            }
             let communication_time = social.communication_time(tick, now)?;
             let last_communication = social.elapsed.map_or(social.last_tick, |clock| {
                 u64::try_from(clock.last_at()).ok().filter(|&at| at > 0)
@@ -929,6 +935,15 @@ impl CoreHost {
                 language
                     .validate(&people, communication_time)
                     .map_err(str::to_owned)?;
+                if let Some(profile) = language.rules.birth_learning
+                    && family.as_ref().is_none_or(|family| {
+                        !family.rules.enroll_births || family.traits.as_ref().is_none_or(|catalog| {
+                            catalog.loci.binary_search_by_key(&profile.locus, |row| row.id).is_err()
+                        })
+                    })
+                {
+                    return Err("language birth learning requires an enrolled named family trait".into());
+                }
             }
             if let Some(signals) = &social.signals {
                 signals

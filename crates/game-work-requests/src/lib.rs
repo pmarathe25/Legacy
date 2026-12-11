@@ -839,6 +839,7 @@ mod preference_tests {
             offering: vec![],
             work_offering: vec![],
             bulk_debtors: vec![],
+            related_deliveries: vec![],
             events: vec![],
             contracts: vec![
                 contract(1, 2, 1, 3, 1, 6, Status::Proposed),

@@ -299,7 +299,9 @@ impl Context<'_> {
                     .as_ref()
                     .map(|index| index.obligation(contract.debtor, contract.creditor));
                 let a = person_index(self.people, contract.debtor).map(|index| self.people[index]);
-                if !policy.honors_in_circumstances(
+                let willing = self.agreements.related_delivery_willingness(contract).unwrap_or(policy.honor);
+                if !policy.honors_with_willingness(
+                    willing,
                     assessment.map(|row| row.0),
                     assessment.map(|row| row.1),
                     obligation,

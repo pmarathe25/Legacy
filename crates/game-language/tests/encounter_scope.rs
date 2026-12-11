@@ -28,6 +28,7 @@ fn opening(count: u64) -> Language {
             word_length: 2,
             capacity: 8,
             topic_defaults: None,
+            birth_learning: None,
         },
         writing: None,
         minds,

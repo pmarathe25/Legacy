@@ -151,6 +151,7 @@ fn observation(event: &CoreRunEvent, current_tick: &mut u64) -> Option<Value> {
         CoreRunEvent::Loans(rows) if !rows.is_empty() => Some(json!({"kind":"personal_loans","events":rows})),
         CoreRunEvent::GroundCaches(rows) if !rows.is_empty() => Some(json!({"kind":"ground_caches","events":rows})),
         CoreRunEvent::StockQuestions(rows) if !rows.is_empty() => Some(json!({"kind":"stock_questions","events":rows})),
+        CoreRunEvent::PersonalInquiry(rows) => Some(json!({"kind":"personal_inquiry","events":rows})),
         CoreRunEvent::TradeUnits(rows) if !rows.is_empty() => Some(json!({"kind":"trade_units","events":rows})),
         CoreRunEvent::SettledTrades { at_millis, trades } => Some(json!({
             "kind":"settled_trades","at_millis":at_millis,"events":trades

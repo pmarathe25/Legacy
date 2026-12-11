@@ -2,6 +2,7 @@
 pub mod deliveries;
 pub mod endorsement;
 pub mod lending;
+pub mod related;
 pub mod runtime;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -24,6 +25,8 @@ pub struct Agreements {
     /// People who can consider multiple deliveries from their own custody in one tick.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bulk_debtors: Vec<u64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub related_deliveries: Vec<related::RelatedDelivery>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lending: Option<lending::Lending>,
     #[serde(default)]
@@ -40,6 +43,7 @@ impl Clone for Agreements {
             offering: self.offering.par_iter().cloned().collect(),
             work_offering: self.work_offering.par_iter().cloned().collect(),
             bulk_debtors: self.bulk_debtors.par_iter().copied().collect(),
+            related_deliveries: self.related_deliveries.par_iter().copied().collect(),
             lending: self.lending.clone(),
             contracts: self.contracts.par_iter().cloned().collect(),
             events: self.events.par_iter().cloned().collect(),
@@ -182,7 +186,18 @@ impl Policy {
         obligation: Option<u64>,
         hunger: Option<u32>,
     ) -> bool {
-        (self.honor
+        self.honors_with_willingness(self.honor, trust, fear, obligation, hunger)
+    }
+
+    pub fn honors_with_willingness(
+        &self,
+        willing: bool,
+        trust: Option<i32>,
+        fear: Option<u64>,
+        obligation: Option<u64>,
+        hunger: Option<u32>,
+    ) -> bool {
+        (willing
             && self.maximum_honor_hunger.is_none_or(|limit| hunger.is_some_and(|value| value <= limit))
             && self
                 .minimum_honor_trust
@@ -376,6 +391,7 @@ impl Agreements {
         self.offering.clear();
         self.work_offering.clear();
         self.bulk_debtors.clear();
+        self.related_deliveries.clear();
         if let Some(lending) = self.lending.as_mut() {
             *lending = lending::Lending::default();
         }
@@ -493,6 +509,7 @@ impl Agreements {
         {
             return Err("invalid agreement state");
         }
+        self.validate_related_deliveries(&policies)?;
         Ok(())
     }
     /// Reserve IDs and create proposals as a single all-or-nothing command.

@@ -183,6 +183,92 @@ fn elapsed_inquiry_can_be_accepted_and_hear_new_testimony_in_one_physical_interv
 }
 
 #[test]
+fn a_person_can_apply_their_own_prior_assessment_to_a_new_taking() {
+    let run = |workers, prior_weight, partitions: &[u64]| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut opening = witnessed_taking();
+                let good = opening
+                    .core
+                    .physical
+                    .custody
+                    .containers
+                    .iter()
+                    .find(|row| row.place == Place::Person(2))
+                    .unwrap()
+                    .lots[0]
+                    .good;
+                let taking = opening.taking.as_mut().unwrap();
+                taking.witnesses_mut()[0].last_seen = None;
+                taking.review_unit_millis = std::num::NonZeroU64::new(1000);
+                taking.policies = serde_json::from_value(serde_json::json!([
+                    {"person":1,"target":2,"good":good,"quantity":1,"willing":true,"interval":1}
+                ]))
+                .unwrap();
+                taking.responses = serde_json::from_value(serde_json::json!([
+                    {"person":2,"notices":true}
+                ]))
+                .unwrap();
+                taking.assessment_preferences_mut()[0].prior_assessment_scale = prior_weight;
+
+                let mut host = CoreHost::resume(opening).unwrap();
+                let advance = |host: &mut CoreHost, elapsed: u64| {
+                    assert_eq!(host.advance_continuous(elapsed, &[]).unwrap().failure, None);
+                };
+                let request = |host: &mut CoreHost| {
+                    host.request_taking_inquiry_elapsed(
+                        2,
+                        3,
+                        2,
+                        1,
+                        std::num::NonZeroU64::new(500).unwrap(),
+                    )
+                    .unwrap();
+                };
+                advance(&mut host, 1001);
+                assert_eq!(balances(&host), (7, 1));
+                request(&mut host);
+                advance(&mut host, 220);
+                let first = host.snapshot();
+                let first = &first.taking.as_ref().unwrap().complaints[0];
+                assert_eq!(first.answer.as_ref().unwrap().assessment, Some(6));
+
+                advance(&mut host, 800);
+                assert_eq!(balances(&host), (8, 0));
+                request(&mut host);
+                for &part in partitions {
+                    advance(&mut host, part);
+                    let saved = serde_json::to_vec(&host.snapshot()).unwrap();
+                    host = CoreHost::resume(serde_json::from_slice(&saved).unwrap()).unwrap();
+                }
+                let state = host.snapshot();
+                let later = &state.taking.as_ref().unwrap().complaints[0];
+                assert!(first.account.observed_at < later.account.observed_at);
+                let answer = later.answer.as_ref().unwrap();
+                assert_eq!(answer.assessment, Some(6 + 6 * prior_weight.unwrap_or(0)));
+                if prior_weight.is_some() {
+                    let precedent = answer.prior_case.unwrap();
+                    assert_eq!(
+                        (precedent.person, precedent.account, precedent.assessment),
+                        (3, first.account, 6)
+                    );
+                } else {
+                    assert!(answer.prior_case.is_none());
+                }
+                state
+            })
+    };
+    assert_eq!(
+        run(1, Some(-2), &[220]),
+        run(6, Some(-2), &[44, 60, 80, 36])
+    );
+    run(4, None, &[220]);
+}
+
+#[test]
 fn a_person_can_choose_to_request_an_inquiry_when_they_actually_meet_someone() {
     let run = |workers, value: i64, witnessed: bool| {
         rayon::ThreadPoolBuilder::new().num_threads(workers).build().unwrap().install(|| {

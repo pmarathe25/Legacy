@@ -8,10 +8,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 mod names;
 mod assessment;
+mod birth_learning;
 mod default_topics;
 mod encounter_scope;
 pub mod citation;
 pub use default_topics::TopicDefaults;
+pub use birth_learning::BirthLearning;
 pub mod syntax;
 pub mod writing;
 pub use names::{Namesake, NamingPolicy};
@@ -26,6 +28,9 @@ pub struct Rules {
     /// Category preferences for individuals who have no explicit topic choices.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub topic_defaults: Option<TopicDefaults>,
+    /// Optional inherited contribution to a newborn's starting learning inclination.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub birth_learning: Option<BirthLearning>,
 }
 
 impl Rules {
@@ -755,6 +760,7 @@ impl Language {
             || r.word_length > 16
             || r.capacity == 0
             || r.capacity > 1024
+            || r.birth_learning.is_some_and(|profile| !profile.valid())
             || self.minds.windows(2).any(|w| w[0].person >= w[1].person)
             || self.minds.iter().any(|m| {
                 !people.contains(&m.person)
