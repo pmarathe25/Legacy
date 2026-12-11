@@ -19,11 +19,11 @@ The historic inventory includes 192 early parallel crates and 169 other
 crate directories. The counts describe the source tree. Feature coverage
 depends on behavior through the normal host.
 
-Reconciled through `f8b8d277`. The intervening changes settle disjoint swaps,
-project sparse cargo, archive existing food inquiries, and inspect or recover
-verified annual checkpoints. They add evidence and improve execution for
-existing paths. The experimental generational topic preferences and delayed
-signal learning are still awaiting composed verification in the working tree.
+The December 11 replay covered the craft changes in `f5a833f5`, gift-based
+signal learning in `1b9a3553`, waypoint decisions in `d1acb93a`, observed
+exchanges and work succession in `f1619c02`, and grounded topics and food
+inquiries in `960b89fc`. The checkpoint records below distinguish the tested
+host paths from the cases awaiting a composed run.
 
 | Behavior | Historical evidence at `eba0eb9` | Current evidence | Status and remaining check |
 | --- | --- | --- | --- |
@@ -47,6 +47,16 @@ signal learning are still awaiting composed verification in the working tree.
 - Looking for a remembered title beyond personally accessible copies.
 
 ## Verified restoration checkpoints
+
+- Elapsed fatigue now walks sorted personal state once per actor block for
+  forecast and progress. Small batches avoid splitting. Ordered private
+  outputs are published after the block calculations. At six workers, two
+  interleaved owner comparisons measured 0.264 to 0.028 ms and 0.317 to
+  0.100 ms for 418 records. The 180,000-record comparison measured 29.62 to
+  7.90 ms and 69.87 to 25.04 ms across the same two shared-machine captures.
+  All compared saved states and physical exhaustion outcomes agreed. The
+  mixed host replay needs a new run from the same checkpoint with this code.
+
 
 - The December 11 grouped host replay ran 35 cases beyond two ignored timing
   fixtures. 34 passed, covering craft inquiry, waypoint reunion, newborn

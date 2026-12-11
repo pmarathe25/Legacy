@@ -139,12 +139,20 @@ impl Fatigue {
         {
             return Err("invalid fatigue rules".into());
         }
-        let mut ids = HashSet::new();
-        if self
+        let grain = elapsed::FATIGUE_CHUNK;
+        let valid = |person: &Person| people.contains(&person.id) && person.fatigue <= r.capacity;
+        let canonical = self
             .people
-            .iter()
-            .any(|p| !people.contains(&p.id) || !ids.insert(p.id) || p.fatigue > r.capacity)
-        {
+            .par_windows(2)
+            .with_min_len(grain)
+            .all(|rows| rows[0].id < rows[1].id);
+        let invalid = if canonical {
+            self.people.par_iter().with_min_len(grain).any(|person| !valid(person))
+        } else {
+            let mut ids = HashSet::with_capacity(self.people.len());
+            self.people.iter().any(|person| !valid(person) || !ids.insert(person.id))
+        };
+        if invalid {
             return Err("invalid fatigue person".into());
         }
         Ok(())

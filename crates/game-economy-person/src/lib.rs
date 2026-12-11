@@ -10,6 +10,8 @@ use game_production_model::FoodEffect;
 pub use model::{HungerRate, Immortal, Person, RecoveryRate, Rules, StarvationRate};
 use rayon::prelude::*;
 
+const PHYSIOLOGY_CHUNK: usize = 1024;
+
 /// Find the first personal hunger threshold without serially scanning people.
 /// The caller decides what the threshold means and when to publish effects.
 pub fn next_hunger_threshold(
@@ -135,6 +137,7 @@ fn physiology_in_window(
     let in_window = |&time: &u128| through_millis.is_none_or(|limit| time <= u128::from(limit));
     people
         .par_iter()
+        .with_min_len(PHYSIOLOGY_CHUNK)
         .map(|person| {
             Ok(PhysiologyDeadlines {
                 hunger: hunger_threshold
@@ -183,6 +186,7 @@ pub fn next_whole_vital_change(
         .map_or(boundary_millis, |rate| rate.per_millis);
     people
         .par_iter()
+        .with_min_len(PHYSIOLOGY_CHUNK)
         .map(|person| {
             let first_hunger = match person.hunger.checked_add(1) {
                 Some(threshold) => person.hunger_threshold_after(threshold, units, period)?,
