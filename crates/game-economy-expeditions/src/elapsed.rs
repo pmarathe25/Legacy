@@ -44,6 +44,8 @@ pub struct Itinerary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rendezvous: Option<Rendezvous>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) waypoint_wait_until_millis: Option<u128>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub return_rendezvous: Option<ReturnPreference>,
     pub go_on: bool,
     pub head_home: bool,
@@ -164,6 +166,8 @@ pub struct Expeditions {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub return_reviews: Vec<crate::outbound_review::ReturnReview>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waypoint_preferences: Vec<crate::waypoint_review::WaypointPreference>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub provisions: Vec<ProvisionChoice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invitation_pressure: Option<u64>,
@@ -191,6 +195,7 @@ impl Itinerary {
             visit_millis: plan.visit_millis,
             depart_after_millis: plan.depart_after_millis,
             rendezvous: None,
+            waypoint_wait_until_millis: None,
             return_rendezvous: None,
             go_on: true,
             head_home: plan.head_home,
@@ -284,6 +289,7 @@ impl Expeditions {
                     visit_millis,
                     depart_after_millis: None,
                     rendezvous: None,
+                    waypoint_wait_until_millis: None,
                     return_rendezvous: None,
                     go_on: true,
                     head_home: true,
@@ -301,6 +307,7 @@ impl Expeditions {
             next_id: owner.next_id,
             itineraries,
             return_reviews: Vec::new(),
+            waypoint_preferences: Vec::new(),
             provisions: Vec::new(),
             invitation_pressure: owner.pressure_threshold,
             pending_events: Vec::new(),
@@ -325,6 +332,7 @@ impl Expeditions {
         active.par_sort_unstable();
         if self.next_id == 0
             || self.invitation_pressure == Some(0)
+            || !self.valid_waypoint_preferences(people, regions)
             || self.return_reviews.par_windows(2).any(|rows| rows[0].person >= rows[1].person)
             || self.return_reviews.par_iter().any(|row| !people.contains(&row.person))
             || self.provisions.par_windows(2).any(|rows| rows[0].person >= rows[1].person)
@@ -346,6 +354,10 @@ impl Expeditions {
                     || !regions.contains(&row.origin)
                     || !regions.contains(&row.destination)
                     || row.rendezvous.is_some_and(|plan| plan.group == 0 || !row.stage.active())
+                    || row.waypoint_wait_until_millis.is_some_and(|deadline| {
+                        !matches!(row.stage, Stage::Outbound | Stage::Returning)
+                            || row.rendezvous.is_some_and(|plan| plan.wait_until_millis != deadline)
+                    })
                     || row.return_rendezvous.is_some_and(|plan| plan.group == 0)
                     || row.delivery_preference.is_some_and(|preference| {
                         !matches!(row.objective, Some(Objective::Deliver { .. }))
@@ -582,6 +594,7 @@ impl Expeditions {
             .ok_or("no active itinerary")?;
         row.stage = Stage::Abandoned;
         row.rendezvous = None;
+        row.waypoint_wait_until_millis = None;
         Ok(row.event(now, region, EventKind::Abandoned))
     }
 
@@ -741,6 +754,7 @@ impl Expeditions {
             .find(|row| row.person == person && row.stage.active())
             .ok_or("the traveler has no active itinerary")?;
         row.rendezvous = choice;
+        row.waypoint_wait_until_millis = None;
         let region = if row.stage.at_destination() { row.destination } else { row.origin };
         Ok(row.event(now, region, EventKind::RendezvousChanged { rendezvous: choice }))
     }
@@ -781,10 +795,12 @@ impl Expeditions {
                 } else if matches!(row.stage, Stage::Ready | Stage::Outbound) {
                     row.stage = Stage::Outbound;
                     row.rendezvous = None;
+                    row.waypoint_wait_until_millis = None;
                     EventKind::OutboundLeg
                 } else {
                     row.stage = Stage::Returning;
                     row.rendezvous = None;
+                    row.waypoint_wait_until_millis = None;
                     EventKind::ReturnLeg
                 };
                 let companion_event = companions.binary_search_by_key(&row.person, |row| row.0)
@@ -811,12 +827,14 @@ impl Expeditions {
                 if person.health == 0 && person.immortal.is_none() {
                     row.stage = Stage::Died;
                     row.rendezvous = None;
+                    row.waypoint_wait_until_millis = None;
                     return Some(row.event(now, person.region.unwrap_or(0), EventKind::Died));
                 }
                 let region = person.region?;
                 let kind = match row.stage {
                     Stage::Ready | Stage::Outbound if region == row.destination => {
                         row.rendezvous = None;
+                        row.waypoint_wait_until_millis = None;
                         row.stage = Stage::Visiting {
                             until_millis: now.saturating_add(u128::from(row.visit_millis)),
                         };
@@ -825,6 +843,7 @@ impl Expeditions {
                     Stage::ReadyToReturn | Stage::Returning if region == row.origin => {
                         row.stage = Stage::Completed;
                         row.rendezvous = None;
+                        row.waypoint_wait_until_millis = None;
                         EventKind::ReachedOrigin
                     }
                     _ => return None,

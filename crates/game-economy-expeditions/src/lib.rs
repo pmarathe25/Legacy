@@ -5,6 +5,7 @@ pub mod elapsed_invitations;
 pub mod outbound_review;
 pub mod provisions;
 pub mod rendezvous;
+pub mod waypoint_review;
 use game_economy_person::{
     Person,
     travel::{Departure, Travel},

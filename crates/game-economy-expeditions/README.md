@@ -45,6 +45,15 @@ maximum wait. Those with matching routes and compatible choices can leave
 together. A traveler can decline, leave separately, turn back, or continue
 when another person stops. No shared roster grants control of a traveler.
 
+An individual can use `[[expedition_waypoint_preferences]]` to consider
+waiting for company at an intermediate waypoint. Compare `wait_value` with
+`continue_value`. Signed weights on hunger and fatigue change the value of
+waiting. The preference names an appointment, the minimum number of companions,
+and how long the person is willing to wait. People can withdraw or rejoin
+before their waiting time ends. Once they leave, the next waypoint is a new choice. History
+records an appointment when it changes and companions when their joint leg
+actually departs.
+
 With `[[expedition_invitation_initiatives]]`, a person with a ready itinerary
 can choose to invite a reachable companion from a short list of known people.
 The sender compares each choice with their own value for leaving without an

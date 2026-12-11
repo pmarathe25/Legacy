@@ -107,6 +107,8 @@ struct Scenario {
     #[serde(default)]
     expedition_return_reviews: Vec<game_economy::core_interval::ExpeditionReturnReview>,
     #[serde(default)]
+    expedition_waypoint_preferences: Vec<game_economy::core_interval::ExpeditionWaypointPreference>,
+    #[serde(default)]
     expedition_provisions: Vec<ScenarioExpeditionProvisions>,
     stock_capacity: u64,
     food_relief_divisor: u32,
@@ -1454,6 +1456,7 @@ pub fn core_scenario_with_options(
     let rendezvous = std::mem::take(&mut authored.expedition_rendezvous);
     let return_rendezvous = std::mem::take(&mut authored.expedition_return_rendezvous);
     let mut return_reviews = std::mem::take(&mut authored.expedition_return_reviews);
+    let mut waypoint_preferences = std::mem::take(&mut authored.expedition_waypoint_preferences);
     let provisions = std::mem::take(&mut authored.expedition_provisions);
     let on_site_meals = authored.on_site_meals;
     let fatigue_rate_period_millis = authored.fatigue_rate_period_millis;
@@ -1628,6 +1631,14 @@ pub fn core_scenario_with_options(
     if !return_reviews.is_empty() {
         return_reviews.par_sort_unstable_by_key(|row| row.person);
         snapshot.expeditions.as_mut().ok_or("return reviews require expeditions")?.return_reviews = return_reviews;
+    }
+    if !waypoint_preferences.is_empty() {
+        waypoint_preferences.par_sort_unstable_by_key(|row| row.key());
+        snapshot
+            .expeditions
+            .as_mut()
+            .ok_or("waypoint preferences require expeditions")?
+            .waypoint_preferences = waypoint_preferences;
     }
     if !provisions.is_empty() {
         let goods = snapshot.core.physical.goods.iter().map(|good| (good.name.as_str(), good.id)).collect();

@@ -78,12 +78,14 @@ impl CoreHost {
         }
         let now = self.core.simulated_millis();
         let fatigue = self.fatigue.as_ref();
-        let mut events = owner.review_outbound_returns(&self.core.people, blocked, now, |id| {
+        let fatigue = |id| {
             fatigue.map_or(0, |owner| {
                 let people = &owner.fatigue.people;
                 people.binary_search_by_key(&id, |person| person.id).ok().map_or(0, |index| people[index].fatigue)
             })
-        });
+        };
+        let mut events = owner.review_outbound_returns(&self.core.people, blocked, now, fatigue);
+        events.extend(owner.review_waypoints(&self.core.people, blocked, now, fatigue));
         let busy = self.local_walk_exclusions(blocked);
         let owner = self.expeditions.as_ref().expect("expeditions enabled");
         let observers: Vec<_> = owner

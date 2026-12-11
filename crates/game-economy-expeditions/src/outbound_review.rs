@@ -20,6 +20,7 @@ impl Itinerary {
     pub(crate) fn turn_back(&mut self) {
         self.stage = Stage::Returning;
         self.rendezvous = None;
+        self.waypoint_wait_until_millis = None;
         self.head_home = true;
     }
 }

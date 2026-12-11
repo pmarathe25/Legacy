@@ -178,3 +178,84 @@ fn the_archive_counts_joint_departure_only_after_actual_physical_admission() {
         3
     );
 }
+
+#[test]
+fn companions_can_split_at_a_waypoint_and_later_travel_together_again() {
+    let run = |workers, wait_at_start: bool, partitions: &[u64]| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+                let mut opening = game_economy_cli::core_scenario(
+                    &root.join("scenarios/economy-expedition-waypoints.toml"),
+                    &root,
+                )
+                .unwrap()
+                .snapshot();
+                if !wait_at_start {
+                    let owner = opening.expeditions.as_mut().unwrap();
+                    let first_waypoint = owner
+                        .waypoint_preferences
+                        .iter_mut()
+                        .find(|row| row.person == 2 && row.region == 2)
+                        .unwrap();
+                    first_waypoint.wait_value = 5;
+                }
+
+                let mut host = CoreHost::resume(opening).unwrap();
+                let mut events = Vec::new();
+                for &part in partitions {
+                    events.extend(advance(&mut host, part));
+                    let saved = serde_json::to_vec(&host.snapshot()).unwrap();
+                    host = CoreHost::resume(serde_json::from_slice(&saved).unwrap()).unwrap();
+                }
+                for person in [1, 2] {
+                    assert_eq!(host.core().person(person).unwrap().region, Some(4));
+                }
+                let departures: Vec<_> = events
+                    .iter()
+                    .filter(|event| event.kind == ExpeditionEventKind::OutboundLeg)
+                    .map(|event| (event.person, event.region, event.at_millis))
+                    .collect();
+                let joint: Vec<_> = events
+                    .iter()
+                    .filter(|event| {
+                        matches!(
+                            event.kind,
+                            ExpeditionEventKind::CompanionsDeparted {
+                                group: 7,
+                                companions: 1
+                            }
+                        )
+                    })
+                    .map(|event| (event.person, event.region, event.at_millis))
+                    .collect();
+                let second_departure = if wait_at_start { 3000 } else { 1000 };
+                let regrouped = if wait_at_start { 4000 } else { 2000 };
+                assert_eq!(
+                    departures,
+                    [
+                        (1, 2, 0),
+                        (2, 2, 0),
+                        (1, 3, 1000),
+                        (2, 3, second_departure),
+                        (1, 4, regrouped),
+                        (2, 4, regrouped),
+                    ]
+                );
+                assert_eq!(
+                    joint,
+                    [(1, 2, 0), (2, 2, 0), (1, 4, regrouped), (2, 4, regrouped)]
+                );
+                (events, host.snapshot())
+            })
+    };
+
+    assert_eq!(
+        run(1, true, &[5001]),
+        run(6, true, &[17, 997, 2459, 1528])
+    );
+    run(4, false, &[5001]);
+}

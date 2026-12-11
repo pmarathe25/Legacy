@@ -1,0 +1,110 @@
+# Two travelers can keep different schedules and meet for a later leg.
+seed = 21
+tick_millis = 3001
+decision_period_millis = 1000
+travel_unit_millis = 1000
+expedition_visit_unit_millis = 1000
+stock_capacity = 100
+food_relief_divisor = 20
+
+[rules]
+hunger_per_tick = 0
+meal_threshold = 5
+starvation_threshold = 50
+starvation_damage = 1
+max_health = 100
+carrying_capacity = 10
+max_work_hunger = 20
+
+[[regions]]
+id = 1
+stock = {}
+
+[[regions]]
+id = 2
+stock = {}
+
+[[regions]]
+id = 3
+stock = {}
+
+[[regions]]
+id = 4
+stock = {}
+
+[[routes]]
+source = 1
+destination = 2
+ticks = 1
+
+[[routes]]
+source = 2
+destination = 3
+ticks = 1
+
+[[routes]]
+source = 3
+destination = 4
+ticks = 1
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+
+[[people]]
+id = 2
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+
+[missions]
+next_id = 3
+entries = [
+    { id = 1, person = 1, origin = 1, destination = 4, visit_ticks = 10, phase = "ready" },
+    { id = 2, person = 2, origin = 1, destination = 4, visit_ticks = 10, phase = "ready" },
+]
+
+[[expedition_rendezvous]]
+person = 1
+group = 7
+minimum_companions = 1
+wait_millis = 2500
+
+[[expedition_rendezvous]]
+person = 2
+group = 7
+minimum_companions = 0
+wait_millis = 0
+
+[[expedition_waypoint_preferences]]
+person = 2
+region = 2
+group = 7
+minimum_companions = 1
+wait_millis = 2000
+wait_value = 12
+continue_value = 10
+
+[[expedition_waypoint_preferences]]
+person = 1
+region = 3
+group = 7
+minimum_companions = 1
+wait_millis = 3500
+wait_value = 12
+continue_value = 10
+
+[[expedition_waypoint_preferences]]
+person = 2
+region = 3
+group = 7
+minimum_companions = 0
+wait_millis = 3500
+wait_value = 12
+continue_value = 10

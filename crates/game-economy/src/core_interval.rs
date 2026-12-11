@@ -91,6 +91,7 @@ pub use host::WorkTermsTransition;
 pub use host::DirectGivingEvent;
 pub use host::{ExpeditionEvent, ExpeditionEventKind, ExpeditionItinerary, ExpeditionStage};
 pub use game_economy_expeditions::outbound_review::ReturnReview as ExpeditionReturnReview;
+pub use game_economy_expeditions::waypoint_review::WaypointPreference as ExpeditionWaypointPreference;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
