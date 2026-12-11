@@ -698,33 +698,37 @@ impl Families {
         if conceived.par_windows(2).any(|pair| pair[0].0 > pair[1].0) {
             conceived.par_sort_unstable_by_key(|row| row.0);
         }
-        members.par_chunks_mut(1024).for_each(|chunk| {
-            let mut recovery_index = recovered.partition_point(|row| row.0 < chunk[0].id);
-            let mut conception_index = conceived.partition_point(|row| row.0 < chunk[0].id);
-            for member in chunk {
-                while recovery_index < recovered.len() && recovered[recovery_index].0 < member.id {
-                    recovery_index += 1;
+        if !recovered.is_empty() || !conceived.is_empty() {
+            members.par_chunks_mut(1024).for_each(|chunk| {
+                let mut recovery_index = recovered.partition_point(|row| row.0 < chunk[0].id);
+                let mut conception_index = conceived.partition_point(|row| row.0 < chunk[0].id);
+                for member in chunk {
+                    while recovery_index < recovered.len()
+                        && recovered[recovery_index].0 < member.id
+                    {
+                        recovery_index += 1;
+                    }
+                    while conception_index < conceived.len()
+                        && conceived[conception_index].0 < member.id
+                    {
+                        conception_index += 1;
+                    }
+                    if recovered
+                        .get(recovery_index)
+                        .is_some_and(|row| row.0 == member.id)
+                    {
+                        member.pregnancy = None;
+                        member.next_conception = recovered[recovery_index].1;
+                    }
+                    if conceived
+                        .get(conception_index)
+                        .is_some_and(|row| row.0 == member.id)
+                    {
+                        member.pregnancy = Some(conceived[conception_index].1);
+                    }
                 }
-                while conception_index < conceived.len()
-                    && conceived[conception_index].0 < member.id
-                {
-                    conception_index += 1;
-                }
-                if recovered
-                    .get(recovery_index)
-                    .is_some_and(|row| row.0 == member.id)
-                {
-                    member.pregnancy = None;
-                    member.next_conception = recovered[recovery_index].1;
-                }
-                if conceived
-                    .get(conception_index)
-                    .is_some_and(|row| row.0 == member.id)
-                {
-                    member.pregnancy = Some(conceived[conception_index].1);
-                }
-            }
-        });
+            });
+        }
         #[cfg(feature = "profile")]
         {
             drop(profile_phase);
@@ -740,7 +744,14 @@ impl Families {
             .map(|(calendar, now)| calendar.advance(rules, &deaths, &newborns, now))
             .transpose()?;
         members.extend(newborns);
-        if let Some(calendar) = &mut elapsed_lifetimes {
+        // Boundary deliveries only remove pregnancies on the legacy clock.
+        // Elapsed deliveries have already updated their own calendar.
+        if let Some(calendar) = &mut elapsed_lifetimes
+            && (!deaths.is_empty()
+                || conceived
+                    .iter()
+                    .any(|(_, pregnancy)| pregnancy.due_at_millis.is_some()))
+        {
             calendar.refresh_deliveries(&members);
         }
         events.par_sort_unstable_by(|a, b| (&a.kind, &a.people).cmp(&(&b.kind, &b.people)));
@@ -1022,6 +1033,7 @@ fn stage_life(
         .par_chunks_mut(1024)
         .map(|chunk| {
             let mut events = Vec::new();
+            let mut partners_to_clear = Vec::new();
             for m in chunk {
                 if m.alive {
                     if let Some((person, amount)) = penalty
@@ -1059,37 +1071,39 @@ fn stage_life(
                         events.push(event(tick, "adulthood", vec![m.id], person.region));
                     }
                 }
+                if !m.alive
+                    && let Some(partner) = m.partner.take()
+                {
+                    partners_to_clear.push(partner);
+                }
             }
-            Ok(events)
+            Ok((events, partners_to_clear))
         })
         .collect();
-    let event_chunks = chunks.into_iter().collect::<Result<Vec<_>, _>>()?;
+    let (event_chunks, partner_chunks): (Vec<_>, Vec<_>) = chunks
+        .into_iter()
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .unzip();
     let events: Vec<_> = event_chunks.into_par_iter().flatten().collect();
     if members.par_windows(2).any(|pair| pair[0].id > pair[1].id) {
         members.par_sort_unstable_by_key(|m| m.id);
     }
-    let alive: Vec<_> = members
-        .par_iter()
-        .filter(|m| m.alive)
-        .map(|m| m.id)
-        .collect();
-    let dense_alive = alive.first().and_then(|first| {
-        alive.last().and_then(|last| {
-            (last.checked_sub(*first) == Some((alive.len() - 1) as u64)).then_some((*first, *last))
-        })
-    });
-    members.par_iter_mut().for_each(|m| {
-        if !m.alive
-            || m.partner.is_some_and(|p| {
-                dense_alive.map_or_else(
-                    || alive.binary_search(&p).is_err(),
-                    |(first, last)| p < first || p > last,
-                )
-            })
-        {
-            m.partner = None;
+    let mut partners: Vec<_> = partner_chunks.into_iter().flatten().collect();
+    if partners.len() <= 32 {
+        for partner in partners {
+            if let Ok(index) = members.binary_search_by_key(&partner, |member| member.id) {
+                members[index].partner = None;
+            }
         }
-    });
+    } else {
+        partners.par_sort_unstable();
+        members.par_iter_mut().for_each(|member| {
+            if partners.binary_search(&member.id).is_ok() {
+                member.partner = None;
+            }
+        });
+    }
     Ok((members, events))
 }
 

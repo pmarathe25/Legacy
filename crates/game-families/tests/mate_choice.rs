@@ -141,6 +141,35 @@ fn family() -> Families {
         events: vec![],
     }
 }
+
+#[test]
+fn mortality_clears_both_sides_of_a_partnership() {
+    let mut state = family();
+    state.rules.subjective_mating = false;
+    state.members[0].age = state.rules.lifespan_max;
+    for member in &mut state.members {
+        member.reproduction_allowed = false;
+    }
+    state.members.reverse();
+    let view = View {
+        reverse_affinity: 0,
+        hunger: 0,
+    };
+    let replay = |workers| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| state.advance_validated(&view, 9, 1).unwrap().families)
+    };
+    let result = replay(1);
+    assert_eq!(result, replay(6));
+    assert!(!result.members[0].alive);
+    assert!(result.members[1].alive);
+    assert_eq!(result.members[0].partner, None);
+    assert_eq!(result.members[1].partner, None);
+}
+
 #[test]
 fn each_persons_affinity_matters_and_partnership_does_not_restrict_conception() {
     let state = family();

@@ -1001,11 +1001,11 @@ The host now handles personal expedition invitations, independently revisable
 departure plans, sourcing, collapsing structures, local tactical reinforcement,
 guardian bodies, past-life memories and practiced work rates, and unattended
 succession. Travelers can choose to wait for companions before their first
-leg or arrange to return together. They can depart after their own deadline.
-Larger formations, coordination on intermediate legs, and learning about
-appointments by other social routes remain open. An invitation can report an appointment. The recipient can take up
-the trip and independently decide whether to wait for company. Exercise
-them through normal authoring, the player interface, history, and saved state.
+leg, split or rejoin at a waypoint, or arrange to return together. They can
+depart after their own deadline. An invitation can report an appointment.
+The recipient can take up the trip and independently decide whether to wait
+for company. Larger formations and learning about appointments by other
+social routes are additional variants.
 The removed runner remains available in Git history.
 
 The interval host loads site demolition, recovery, and construction for a

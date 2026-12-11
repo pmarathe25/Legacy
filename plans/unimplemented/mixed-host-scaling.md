@@ -1,13 +1,23 @@
 # Mixed simulation scaling
 
-The elapsed host reproduces identical events and checkpoints at one through
-eight workers. A 20,000-record mixed opening advanced two simulated hours at
-one minute per advance on December 11, 2026. Three interleaved runs peaked at
-1.97× at six workers on the shared machine. The small year-184 history
+The elapsed host reproduced identical events and checkpoints at one, two,
+four, six, and eight workers. A 20,000-record mixed opening advanced two
+simulated hours at one minute per advance on December 11, 2026. Speedup peaked
+at 1.97× with six workers across three interleaved runs on the shared machine.
+The small year-184 history
 checkpoint has 92 living people among 418 retained records and is primarily a
 replay check. Both runs used the post-fatigue source manifest in
 `runs/scaling/20261210/`. The large replay produced 173 events, state
 `3a51b23d735a6070`, and stream `f12b34533bca585c` at all worker counts.
+
+The family settlement owner now reuses the delivery calendar on quiet
+boundaries and clears only partnerships affected by death. A paired replay
+of the 20,000-record opening compared this change with `55992d8c`. It
+matched the complete family state, delivery deadlines, and deaths at all
+five worker counts. The median owner step went from 10.57 to 9.12 ms on one
+worker and from 7.67 to 6.37 ms on six. A separate branch kept a pregnancy
+through a quiet boundary, then recorded its loss and cleared both partner
+references when the parent died. Fourteen family tests passed.
 
 1. Measure boundary proposal preparation, physical settlement, and feature
    publication separately. Track proposal counts and input rows. The current
