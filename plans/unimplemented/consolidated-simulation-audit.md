@@ -14,6 +14,12 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- Small batches of exchange offers read spendable balances for the
+  participants and preserve the original carrying-capacity limit. For
+  32 people among 150,000 inventories, the one-worker median fell from
+  29.03 ms for a full view to 0.46 ms. The selected rows, exact expiry
+  filtering and carrying limit agreed across tested worker counts.
+
 - Independent reciprocal exchanges settle together in parallel over exclusive
   custody pairs. They preserve dated batches, apply simultaneous carrying
   limits, and publish both legs or neither. Shared endpoints use the general

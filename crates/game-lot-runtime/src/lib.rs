@@ -295,6 +295,16 @@ impl Runtime {
         view.region_ids = self.region_ids.clone();
         Ok(view)
     }
+    /// Read balances for specific people and the aggregate capacity limit.
+    pub fn personal_view(
+        &self,
+        boundary: u64,
+        people: &[u64],
+    ) -> Result<(game_lots::View, Option<u64>), String> {
+        let (mut view, capacity) = self.store.personal_view(boundary, people)?;
+        view.region_ids = self.region_ids.clone();
+        Ok((view, capacity))
+    }
     pub fn footprints(&self) -> &game_lots::Footprints {
         self.store.footprints()
     }

@@ -147,15 +147,30 @@ impl CoreHost {
         let tick = self.exchange_time()?;
         let now = self.core.simulated_millis();
         let mut busy = self.exchange_busy(blocked);
-        let people: Vec<_> = self
-            .core
-            .people
-            .par_iter()
-            .map(|p| (p.id, p.region, p.health, p.hunger))
-            .collect();
-        let view = self.core.physical.view(tick)?;
-        let cargo =
-            game_lot_projection::cargo_for_choices(&view, self.core.rules.carrying_capacity)?;
+        let snapshot = |p: &game_economy_person::Person| (p.id, p.region, p.health, p.hunger);
+        let capacity = self.core.rules.carrying_capacity;
+        let (people, view, cargo) = if owner.offers.len() < self.core.people.len() / 4 {
+            // A few offers only need the participants' spendable balances.
+            let mut participants: Vec<_> = owner
+                .offers
+                .par_iter()
+                .flat_map_iter(|offer| [offer.proposer, offer.recipient])
+                .collect();
+            participants.par_sort_unstable();
+            participants.dedup();
+            let people: Vec<_> = participants
+                .par_iter()
+                .filter_map(|&id| self.core.person(id).map(snapshot))
+                .collect();
+            let (view, maximum) = self.core.physical.personal_view(tick, &participants)?;
+            let cargo = game_lot_projection::cargo_at_capacity(&view, maximum.unwrap_or(capacity))?;
+            (people, view, cargo)
+        } else {
+            let people = self.core.people.par_iter().map(snapshot).collect();
+            let view = self.core.physical.view(tick)?;
+            let cargo = game_lot_projection::cargo_for_choices(&view, capacity)?;
+            (people, view, cargo)
+        };
         let together = |a, b| self.same_local_endpoint(a, b);
         let context = game_economy_exchange::Context {
             market: Some(owner),

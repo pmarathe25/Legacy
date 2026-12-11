@@ -60,25 +60,7 @@ pub fn cargo(view: &View, capacity: u64) -> Result<GoodsCargo, String> {
     {
         return Err("incompatible personal carrying capacities".into());
     }
-    let holdings = view
-        .containers
-        .par_iter()
-        .filter_map(|container| match container.place {
-            Place::Person(person) if !container.goods.is_empty() => Some(GoodsHolding {
-                person,
-                items: container
-                    .goods
-                    .iter()
-                    .map(|item| Amount {
-                        good: item.good,
-                        quantity: item.quantity,
-                    })
-                    .collect(),
-            }),
-            _ => None,
-        })
-        .collect();
-    Ok(GoodsCargo { capacity, holdings })
+    cargo_at_capacity(view, capacity)
 }
 
 /// A permissive aggregate view for personal choices. Real per-person capacities
@@ -90,6 +72,11 @@ pub fn cargo_for_choices(view: &View, fallback_capacity: u64) -> Result<GoodsCar
         .filter_map(|row| matches!(row.place, Place::Person(_)).then_some(row.capacity))
         .max()
         .unwrap_or(fallback_capacity);
+    cargo_at_capacity(view, capacity)
+}
+
+/// Project choices from a partial custody view with the original capacity limit.
+pub fn cargo_at_capacity(view: &View, capacity: u64) -> Result<GoodsCargo, String> {
     if capacity == 0 {
         return Err("personal carrying capacity must be positive".into());
     }

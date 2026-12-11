@@ -11,6 +11,16 @@ fn scenario(available: u64) -> CoreHostSnapshot {
     } else {
         String::new()
     };
+    let mut bystanders = String::new();
+    use std::fmt::Write as _;
+    for id in 5..=24 {
+        writeln!(
+            bystanders,
+            "\n[[people]]\nid = {id}\nregion = 1\nhealth = 100\nhunger = 0\n\
+             willing_to_work = false\nseek_meals = false\ncarrying_capacity = 60"
+        )
+        .unwrap();
+    }
     let content = format!(
         r#"
 seed = 77
@@ -70,6 +80,8 @@ hunger = 0
 willing_to_work = false
 seek_meals = false
 goods = {{ grain = 2 }}
+
+{bystanders}
 
 [market]
 demand_preferences = [
