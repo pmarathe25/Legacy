@@ -19,6 +19,31 @@ worker and from 7.67 to 6.37 ms on six. A separate branch kept a pregnancy
 through a quiet boundary, then recorded its loss and cleared both partner
 references when the parent died. Fourteen family tests passed.
 
+The instrumented build matching `5f493d38` preserved the earlier mixed-world
+fingerprints and produced the same 175 events and fingerprints at each worker
+count in the 5,100-person shared-stock world. The latest wall times varied
+substantially with machine conditions. Each value is the median of three
+interleaved runs in seconds.
+
+| Opening | 1 worker | 2 workers | 4 workers | 6 workers | 8 workers |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 20,000 people, profiling on | 16.77 | 22.27 | 125.96 | 14.90 | 16.55 |
+| 20,000 people, profiling off | 15.10 | 9.43 | 85.98 | 15.45 | 15.88 |
+| 5,100 people sharing stock, profiling on | 4.51 | 3.11 | 29.30 | 4.46 | 4.55 |
+
+The four-worker 20,000-person run used about 9 seconds of process CPU time per
+replay with profiling off. The other pools used 8 to 10 seconds. Investigate
+the four-worker wait separately with one pool per process and repeat measurements
+across machine conditions. The earlier four-worker median for the same opening
+was 5.79 seconds.
+
+At one worker, preparation for boundary proposals accounted for 10.91 s of
+17.64 s of boundary time across the large replay's three repetitions. That
+batch had zero external transactions. Family life progression accounted for
+3.74 s. In the small year-184 replay, outcome resolution accounted for 3.99 s
+of 5.99 s of boundary time. These spans identify work to inspect in addition to
+custody arbitration. Logs are under `runs/scaling/20261210/`.
+
 1. Compare the separate boundary timers for proposal preparation, people and
    physical settlement preparation, outcome resolution, and publication. Use
    the total boundary timer for their combined cost and the action counter for

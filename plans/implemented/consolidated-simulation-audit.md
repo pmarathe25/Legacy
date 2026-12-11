@@ -50,6 +50,12 @@ host paths and measurements recorded at each milestone.
 
 ## Verified restoration checkpoints
 
+- The grouped build matching `5f493d38` passed all 55 host cases in one run.
+  Three benchmarks were excluded from that count. The remembered-title and
+  foster cases passed alongside precedent, linked promises, courier choices,
+  three-generation language, waypoint reunion, and the seven-case craft
+  inquiry test. The year-184 minute checkpoint again produced the same 839
+  events and saved-state and stream fingerprints across all five worker pools.
 - The 20,000-record mixed checkpoint replay advanced two simulated hours at
   one minute per advance. Three interleaved repetitions at 1, 2, 4, 6, and 8
   workers matched all 173 events, stream fingerprint `f12b34533bca585c`, and
