@@ -26,6 +26,27 @@ pub struct TextMemory {
 }
 
 impl Writing {
+    /// Recall works whose text the reader can re-examine and still understands.
+    pub(crate) fn remembered_readable<'a>(
+        &'a self,
+        person: u64,
+        physical: &'a game_lot_runtime::Runtime,
+    ) -> impl Iterator<Item = &'a TextMemory> {
+        let start = self
+            .text_memories
+            .partition_point(|record| record.person < person);
+        self.text_memories[start..]
+            .iter()
+            .take_while(move |record| record.person == person)
+            .filter(move |record| {
+                self.page(record.item).is_some_and(|page| {
+                    physical.item_place(page.item) == Some(game_lots::Place::Person(person))
+                        && page.text.as_deref() == Some(record.text.as_ref())
+                        && self.can_read(person, page.script)
+                })
+            })
+    }
+
     /// Retain only texts actually experienced at this boundary. Capacity and
     /// future willingness belong to the individual, and a repeated reading
     /// refreshes that person's existing recollection.

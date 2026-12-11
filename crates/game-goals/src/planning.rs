@@ -1,9 +1,26 @@
 //! Bounded local input planning for autonomous goals.
 use game_autowork::Autowork;
 use game_production::{Inventory, Production, Recipe};
-use game_production_model::{PersonSnapshot, person_index};
+use game_production_model::{Amount, PersonSnapshot, person_index};
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
+
+/// Find the first input the actor cannot currently fund at the work site.
+pub fn missing_input(recipe: &Recipe, quantity: impl Fn(u32) -> u64) -> Option<&Amount> {
+    recipe
+        .inputs
+        .iter()
+        .filter(|input| quantity(input.good) < input.quantity)
+        .min_by_key(|input| input.good)
+}
+
+fn stocked(inventory: &Inventory, good: u32) -> u64 {
+    inventory
+        .stocks
+        .iter()
+        .find(|stock| stock.good == good)
+        .map_or(0, |stock| stock.quantity)
+}
 
 const MAX_DEPTH: usize = 16;
 const MAX_VISITS: usize = 64;
@@ -67,18 +84,7 @@ impl<'a> Index<'a> {
             return None;
         }
         visited[depth] = recipe.id;
-        let missing = recipe
-            .inputs
-            .iter()
-            .filter(|input| {
-                inventory
-                    .stocks
-                    .iter()
-                    .find(|stock| stock.good == input.good)
-                    .is_none_or(|stock| stock.quantity < input.quantity)
-            })
-            .min_by_key(|input| input.good);
-        if let Some(input) = missing {
+        if let Some(input) = missing_input(recipe, |good| stocked(inventory, good)) {
             for producer in self.rotated(self.producers.get(&input.good)?) {
                 if *budget == 0 {
                     break;
@@ -125,18 +131,7 @@ impl<'a> Index<'a> {
                 .then_some(Step::Site(recipe.id));
         }
         visited[depth] = recipe.id;
-        let missing = recipe
-            .inputs
-            .iter()
-            .filter(|input| {
-                inventory
-                    .stocks
-                    .iter()
-                    .find(|stock| stock.good == input.good)
-                    .is_none_or(|stock| stock.quantity < input.quantity)
-            })
-            .min_by_key(|input| input.good);
-        let Some(input) = missing else {
+        let Some(input) = missing_input(recipe, |good| stocked(inventory, good)) else {
             return Some(Step::Work(recipe.id));
         };
         let mut fallback = None;
@@ -190,6 +185,18 @@ pub fn plan_at(
     people: &[PersonSnapshot],
     review: u64,
 ) -> Vec<(u64, u32)> {
+    plan_known(auto, base, production, people, review, |_, _, _| true)
+}
+
+/// Permit only techniques a person knows or has chosen through an investigation.
+pub fn plan_known(
+    auto: &mut Autowork,
+    base: &Autowork,
+    production: &Production,
+    people: &[PersonSnapshot],
+    review: u64,
+    allowed: impl Fn(u64, u32, u32) -> bool + Sync,
+) -> Vec<(u64, u32)> {
     let explicit: HashSet<_> = base.policies.par_iter().map(|row| row.person).collect();
     let index = Index::new(production, review);
     let mut originals: Vec<_> = auto
@@ -206,7 +213,9 @@ pub fn plan_at(
                 && let (Some(recipe), Some(inventory)) =
                     (index.recipes.get(&original), index.inventory.get(&region))
                 && let Some(next) =
-                    index.choose(recipe, inventory, &mut visited, 0, &mut budget, &|_| true)
+                    index.choose(recipe, inventory, &mut visited, 0, &mut budget, &|recipe| {
+                        allowed(policy.person, original, recipe)
+                    })
             {
                 policy.recipe = next;
             }

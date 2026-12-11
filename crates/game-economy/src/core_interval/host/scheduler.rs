@@ -925,6 +925,7 @@ pub enum CoreRunEvent {
         lifespan_loss: u64,
     },
     PersonalChoices(Vec<CoreChoiceEvent>),
+    CraftInquiry(Vec<game_goals::inquiry::Event>),
     ElapsedWatering {
         at_millis: u128,
         events: Vec<game_economy_agriculture::irrigation::Event>,
@@ -2347,6 +2348,25 @@ impl CoreHost {
                             meal_people.par_sort_unstable();
                             meal_people.dedup();
                             run.events.push(CoreRunEvent::Adoptions(adoptions));
+                        }
+                        let investigation = self.investigate_craft_goals(&busy);
+                        for event in &investigation {
+                            match event.attempt.outcome {
+                                game_goals::inquiry::Outcome::Unanswered => {}
+                                game_goals::inquiry::Outcome::Learned {
+                                    evidence: game_goals::inquiry::Evidence::Advice { peer },
+                                    ..
+                                } => meal_people.extend([event.person, peer]),
+                                _ => meal_people.push(event.person),
+                            }
+                        }
+                        if !investigation.is_empty() {
+                            busy.extend(meal_people.iter().copied());
+                            busy.par_sort_unstable();
+                            busy.dedup();
+                            meal_people.par_sort_unstable();
+                            meal_people.dedup();
+                            run.events.push(CoreRunEvent::CraftInquiry(investigation));
                         }
                         let mut work_busy = busy;
                         if let Some(people) = &personal_choices {

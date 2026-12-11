@@ -1,4 +1,5 @@
 //! Personal craft goals, resolved through real production work.
+pub mod inquiry;
 pub mod planning;
 use game_autowork::{Autowork, Policy};
 use rayon::prelude::*;
@@ -14,6 +15,8 @@ pub struct Goals {
     /// Plan available recipes for missing local inputs before the final job.
     #[serde(default)]
     pub plan_inputs: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub investigation: Option<std::sync::Arc<inquiry::Investigation>>,
     pub people: Vec<Goal>,
     #[serde(default)]
     pub events: Vec<Event>,
@@ -24,6 +27,7 @@ impl Clone for Goals {
             retry_interval: self.retry_interval,
             review_clock: self.review_clock.clone(),
             plan_inputs: self.plan_inputs,
+            investigation: self.investigation.clone(),
             people: self.people.par_iter().cloned().collect(),
             events: self.events.par_iter().cloned().collect(),
         }
@@ -162,6 +166,9 @@ impl Goals {
         keys.par_sort_unstable();
         if self.retry_interval == 0 {
             return Err("invalid goal retry interval");
+        }
+        if let Some(investigation) = &self.investigation {
+            investigation.validate(people, recipes, &keys)?;
         }
         if self.review_clock.as_ref().is_some_and(|clock| {
             clock
@@ -311,6 +318,13 @@ impl Goals {
             .then_some((first, recipe))
         });
         let mut done: Vec<_> = completed.par_iter().map(|c| (c.person, c.recipe)).collect();
+        if let Some(investigation) = &self.investigation {
+            done.par_extend(completed.par_iter().filter_map(|work| {
+                let attempt = investigation.latest(work.person)?;
+                let inquiry::Outcome::Learned { plan, .. } = attempt.outcome else { return None };
+                (plan.substitutes && work.recipe == plan.recipe).then_some((work.person, attempt.goal))
+            }));
+        }
         if done.par_windows(2).any(|pair| pair[0] > pair[1]) {
             done.par_sort_unstable();
         }
@@ -404,6 +418,7 @@ impl Goals {
             retry_interval: self.retry_interval,
             review_clock,
             plan_inputs: self.plan_inputs,
+            investigation: self.investigation.clone(),
             people: rows.into_par_iter().map(|row| row.0).collect(),
             events,
         }))
@@ -431,6 +446,7 @@ mod tests {
             retry_interval: 3,
             review_clock: None,
             plan_inputs: true,
+            investigation: None,
             people: vec![goal(1, 1, 1, 2)],
             events: vec![],
         };
@@ -465,6 +481,7 @@ mod tests {
             retry_interval: 3,
             review_clock: None,
             plan_inputs: false,
+            investigation: None,
             people: vec![goal(1, 1, 1, 2), goal(1, 2, 3, 1), goal(2, 1, 1, 1)],
             events: vec![],
         };
@@ -580,6 +597,7 @@ mod tests {
             retry_interval: 3,
             review_clock: None,
             plan_inputs: false,
+            investigation: None,
             people: (1..=3).map(|person| goal(person, 1, 0, 1)).collect(),
             events: vec![],
         };
@@ -622,6 +640,7 @@ mod tests {
             retry_interval: 3,
             review_clock: None,
             plan_inputs: false,
+            investigation: None,
             people: (1..=10000)
                 .rev()
                 .map(|person| goal(person, 1, 0, 2))

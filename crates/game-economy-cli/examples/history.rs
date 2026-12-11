@@ -111,6 +111,10 @@ fn observations(events: &[CoreRunEvent], current_tick: &mut u64) -> Vec<Value> {
 #[rustfmt::skip]
 fn observation(event: &CoreRunEvent, current_tick: &mut u64) -> Option<Value> {
     match event {
+        CoreRunEvent::CraftInquiry(events) => Some(json!({
+            "kind": "craft_inquiries",
+            "events": events,
+        })),
         CoreRunEvent::Meetings(rows) if !rows.is_empty() => Some(json!({"kind":"meetings","events":rows})),
         CoreRunEvent::WrittenExplanations(rows) if !rows.is_empty() => Some(json!({"kind":"written_explanations","events":rows})),
         CoreRunEvent::Disease(rows) if !rows.is_empty() => Some(json!({"kind":"disease","events":rows})),

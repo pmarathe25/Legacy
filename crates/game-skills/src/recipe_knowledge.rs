@@ -78,6 +78,76 @@ pub struct Knowledge {
 }
 
 impl Knowledge {
+    fn mind(&self, person: u64) -> Option<&Mind> {
+        let slot = self
+            .minds
+            .binary_search_by_key(&person, |row| row.person)
+            .ok()?;
+        self.minds.get(slot)
+    }
+
+    pub fn can_retain(&self, person: u64, recipe: u32) -> bool {
+        self.mind(person).is_some_and(|mind| {
+            mind.known.binary_search(&recipe).is_ok()
+                || (mind.willing_to_learn && mind.known.len() < mind.capacity)
+        })
+    }
+
+    /// An adviser chooses a relevant technique from their own sharing order.
+    pub fn requested_technique(
+        &self,
+        teacher: u64,
+        student: u64,
+        relevant: impl Fn(u32) -> bool,
+    ) -> Option<u32> {
+        let source = self.mind(teacher)?;
+        if !source.willing_to_share || !source.honor_requests {
+            return None;
+        }
+        source
+            .share
+            .iter()
+            .copied()
+            .chain(
+                source
+                    .known
+                    .iter()
+                    .copied()
+                    .filter(|_| source.share_learned),
+            )
+            .find(|&recipe| {
+                source.known.binary_search(&recipe).is_ok()
+                    && self.can_retain(student, recipe)
+                    && relevant(recipe)
+            })
+    }
+
+    /// Keep one chosen instruction per learner. The coordinating action has
+    /// established how the learner obtained each instruction.
+    pub fn retain_instructions(&mut self, instructions: &[(u64, u32)]) {
+        let retain = |mind: &mut Mind, recipe| {
+            if mind.willing_to_learn
+                && mind.known.len() < mind.capacity
+                && let Err(index) = mind.known.binary_search(&recipe)
+            {
+                mind.known.insert(index, recipe);
+            }
+        };
+        if instructions.len() <= 32 {
+            for &(person, recipe) in instructions {
+                if let Ok(slot) = self.minds.binary_search_by_key(&person, |row| row.person) {
+                    retain(&mut self.minds[slot], recipe);
+                }
+            }
+        } else {
+            self.minds.par_iter_mut().for_each(|mind| {
+                if let Ok(slot) = instructions.binary_search_by_key(&mind.person, |row| row.0) {
+                    retain(mind, instructions[slot].1);
+                }
+            });
+        }
+    }
+
     pub fn parallel_copy(&self) -> Self {
         Self {
             minds: self.minds.par_iter().cloned().collect(),

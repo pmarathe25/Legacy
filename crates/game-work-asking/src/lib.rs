@@ -473,6 +473,7 @@ mod tests {
             review_clock: None,
             retry_interval: 1,
             plan_inputs: false,
+            investigation: None,
             events: vec![],
             people: vec![Goal {
                 person: 1,

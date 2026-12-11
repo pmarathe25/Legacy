@@ -31,6 +31,7 @@ mod food_reports;
 mod food_search;
 mod gathering;
 mod giving;
+mod craft_inquiry;
 mod goal_transport;
 mod goals;
 mod hauling;
@@ -1554,6 +1555,11 @@ impl CoreHost {
             owner
                 .validate(&people, &recipes, core.physical.tick())
                 .map_err(str::to_owned)?;
+            if let Some(investigation) = &owner.investigation {
+                investigation
+                    .validate_obstacles(core.physical.recipes(), core.simulated_millis())
+                    .map_err(str::to_owned)?;
+            }
         }
         if let Some(owner) = &mut hauling {
             owner.normalize_requests();
@@ -2955,10 +2961,27 @@ impl CoreHost {
         base: &Autowork,
         mut effective: Option<Autowork>,
     ) -> Result<Option<Autowork>, String> {
-        if let (Some(goals), Some(planned)) = (
-            self.goals.as_ref().filter(|goals| goals.plan_inputs),
-            effective.as_mut(),
-        ) {
+        if let (Some(goals), Some(planned)) = (self.goals.as_ref(), effective.as_mut()) {
+            let investigation = goals.investigation.as_deref();
+            let mut scoped_inputs = false;
+            if let Some(investigation) = investigation {
+                let direct: std::collections::HashSet<_> =
+                    base.policies.par_iter().map(|row| row.person).collect();
+                for policy in &mut planned.policies {
+                    if !direct.contains(&policy.person)
+                        && let Some(technique) = investigation.technique(policy.person, policy.recipe)
+                    {
+                        if technique.substitutes {
+                            policy.recipe = technique.recipe;
+                        } else {
+                            scoped_inputs = true;
+                        }
+                    }
+                }
+            }
+            if !goals.plan_inputs && !scoped_inputs {
+                return Ok(effective);
+            }
             let tick = self.core.physical.tick();
             let view = self.core.physical.view(tick)?;
             let production = game_lot_projection::production(
@@ -2972,12 +2995,26 @@ impl CoreHost {
                 .par_iter()
                 .map(|person| (person.id, person.region, person.health, person.hunger))
                 .collect();
-            game_goals::planning::plan_at(
+            let knowledge = self.skills.as_ref()
+                .and_then(|skills| skills.owner.recipe_knowledge.as_ref());
+            game_goals::planning::plan_known(
                 planned,
                 base,
                 &production,
                 &people,
                 goals.review_ordinal(self.core.simulated_millis(), tick),
+                |person, goal, candidate| {
+                    if candidate == goal {
+                        return true;
+                    }
+                    if let Some(owner) = investigation
+                        && owner.people.binary_search_by_key(&person, |row| row.person).is_ok()
+                    {
+                        return owner.technique(person, goal).is_some_and(|recipe| recipe.recipe == candidate)
+                            || (goals.plan_inputs && knowledge.is_some_and(|mind| mind.knows(person, candidate)));
+                    }
+                    goals.plan_inputs
+                },
             );
         }
         Ok(effective)

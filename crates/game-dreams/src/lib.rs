@@ -498,6 +498,7 @@ mod tests {
             review_clock: None,
             retry_interval: 2,
             plan_inputs: false,
+            investigation: None,
             people: vec![],
             events: vec![],
         }

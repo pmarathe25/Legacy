@@ -359,6 +359,7 @@ struct AuthoredGoals {
     review_clock: Option<AuthoredGoalClock>,
     #[serde(default)]
     plan_inputs: bool,
+    investigation: Option<AuthoredCraftInvestigation>,
     people: Vec<AuthoredGoal>,
 }
 
@@ -366,6 +367,21 @@ struct AuthoredGoals {
 #[serde(deny_unknown_fields)]
 struct AuthoredGoalClock {
     unit_millis: std::num::NonZeroU64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AuthoredCraftInvestigation {
+    people: Vec<game_economy::craft_inquiry::Preference>,
+    #[serde(default)]
+    manuals: Vec<AuthoredCraftManual>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AuthoredCraftManual {
+    text: String,
+    recipe: String,
 }
 
 #[derive(Deserialize)]
@@ -3410,6 +3426,21 @@ fn build_scenario(
                     })
                 })
                 .collect::<Result<Vec<_>, String>>()?;
+            let investigation = owner.investigation.map(|mut investigation| {
+                investigation.people.sort_unstable_by_key(|row| row.person);
+                let mut manuals = investigation.manuals.into_iter()
+                    .map(|manual| {
+                        let recipe = *recipes.get(manual.recipe.as_str())
+                            .ok_or_else(|| format!("unknown manual recipe {}", manual.recipe))?;
+                        Ok(game_economy::craft_inquiry::Manual { text: manual.text, recipe })
+                    })
+                    .collect::<Result<Vec<_>, String>>()?;
+                manuals.sort_unstable_by(|a, b| (&a.text, a.recipe).cmp(&(&b.text, b.recipe)));
+                Ok::<_, String>(std::sync::Arc::new(game_economy::craft_inquiry::Investigation::new(
+                    investigation.people,
+                    manuals,
+                )))
+            }).transpose()?;
             Ok::<_, String>(Goals {
                 retry_interval: owner.retry_interval,
                 review_clock: owner.review_clock.map(|clock| game_economy::GoalReviewClock {
@@ -3417,6 +3448,7 @@ fn build_scenario(
                     deadlines: vec![],
                 }),
                 plan_inputs: owner.plan_inputs,
+                investigation,
                 people,
                 events: vec![],
             })
@@ -3624,6 +3656,7 @@ fn build_scenario(
                 review_clock: None,
                 retry_interval: 3,
                 plan_inputs: true,
+                investigation: None,
                 people: vec![],
                 events: vec![],
             })

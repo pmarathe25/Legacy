@@ -1,0 +1,95 @@
+# A real shortage can prompt questions, consultation, or a change of goal.
+seed = 19
+tick_millis = 900000
+decision_period_millis = 900000
+stock_capacity = 100
+food_relief_divisor = 1
+
+[rules]
+hunger_per_tick = 1
+meal_threshold = 5
+starvation_threshold = 90
+starvation_damage = 1
+max_health = 100
+carrying_capacity = 20
+max_work_hunger = 80
+
+[[regions]]
+id = 1
+stock = { limestone = 12, charcoal = 4, sand = 8, barley = 20 }
+
+[[people]]
+id = 1
+region = 1
+health = 100
+hunger = 0
+willing_to_work = true
+seek_meals = false
+
+[[people]]
+id = 2
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+goods = { paper = 1, ink = 1 }
+
+[[people]]
+id = 3
+region = 1
+health = 100
+hunger = 0
+willing_to_work = false
+seek_meals = false
+goods = { paper = 1, ink = 1 }
+
+[skills]
+rules = []
+
+[skills.recipe_knowledge]
+required = ["burn-lime", "mill-barley"]
+minds = [
+    { person = 1, known = [], share = [], willing_to_learn = true, accept_unsolicited = false, capacity = 8 },
+    { person = 2, known = ["burn-lime"], share = ["burn-lime"], honor_requests = true, willing_to_learn = false, capacity = 8 },
+]
+
+[writing]
+paper = "paper"
+ink = "ink"
+page = "written-page"
+paper_quantity = 1
+ink_quantity = 1
+next_item = 1
+literacy = [
+    { person = 1, script = 1, read = true, auto_read = true },
+    { person = 2, script = 1, write = true },
+    { person = 3, script = 1, write = true },
+]
+text_retention = [{ person = 1, enabled = true, capacity = 4 }]
+text_templates = [
+    { id = 1, text = "Fire limestone and charcoal to make lime." },
+    { id = 2, text = "Mill barley for flour when grain is scarce." },
+]
+text_authors = [
+    { person = 2, script = 1, template = 1, enabled = true },
+    { person = 3, script = 1, template = 2, enabled = true },
+]
+
+[goals]
+plan_inputs = true
+retry_interval = 1
+review_clock = { unit_millis = 900000 }
+people = [
+    { person = 1, recipe = "mix-mortar", priority = 10, target = 1 },
+    { person = 1, recipe = "mill-grain", priority = 10, target = 1, enabled = false },
+]
+
+[goals.investigation]
+people = [
+    { person = 1, ask = { peer = 2, value = 12, lifetime_millis = 3600000 }, consult = 8, reconsider = 2 },
+]
+manuals = [
+    { text = "Fire limestone and charcoal to make lime.", recipe = "burn-lime" },
+    { text = "Mill barley for flour when grain is scarce.", recipe = "mill-barley" },
+]
