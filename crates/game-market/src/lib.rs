@@ -406,21 +406,21 @@ impl Market {
                     .then_some(first.id)
             })
         });
-        if decisions.par_iter().any(|decision| {
-            let index = dense
-                .and_then(|first| decision.id.checked_sub(first))
+        let slot = |id| {
+            dense
+                .and_then(|first| u64::checked_sub(id, first))
                 .and_then(|offset| usize::try_from(offset).ok())
                 .filter(|&index| index < offers.len())
                 .or_else(|| {
                     if dense.is_none() {
-                        offers
-                            .binary_search_by_key(&decision.id, |offer| offer.id)
-                            .ok()
+                        offers.binary_search_by_key(&id, |offer| offer.id).ok()
                     } else {
                         None
                     }
-                });
-            let Some(index) = index else {
+                })
+        };
+        if decisions.par_iter().any(|decision| {
+            let Some(index) = slot(decision.id) else {
                 return true;
             };
             match decision.outcome {
@@ -431,16 +431,15 @@ impl Market {
             return Err("invalid offer decision".into());
         }
         let gifts = if track_help {
-            let selected: Vec<_> = decisions
+            let mut gifts: Vec<_> = decisions
                 .par_iter()
-                .map(|decision| {
-                    let index = offers
-                        .binary_search_by_key(&decision.id, |offer| offer.id)
-                        .expect("validated offer");
-                    offers[index].clone()
+                .filter_map(|decision| {
+                    let offer = offers[slot(decision.id).expect("validated offer")];
+                    learning::gift(offer, decision)
                 })
                 .collect();
-            learning::gifts(&selected, decisions)
+            gifts.par_sort_unstable();
+            gifts
         } else {
             Vec::new()
         };

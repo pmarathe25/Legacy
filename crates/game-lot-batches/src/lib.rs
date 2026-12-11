@@ -13,6 +13,16 @@ mod independent_transfer;
 mod local_creation;
 mod mixed_consumption;
 mod partitioned;
+mod reciprocal;
+
+/// Try no-time reciprocal transfers after item, thermal, and expiry validation.
+pub fn prepare_disjoint_swaps(
+    state: &State,
+    instance: u64,
+    transactions: &[Transaction],
+) -> Result<Option<Draft>, String> {
+    reciprocal::prepare(state, instance, transactions)
+}
 
 /// Try no-time, disjoint fungible transformations after item validation.
 pub fn prepare_disjoint_transformations(

@@ -73,9 +73,15 @@ fn interval_fan_out_matches_ordinary_transactions_under_shared_stock_contention(
         .collect();
     let ordinary = reference.prepare_transactions_now(7, &actions).unwrap();
     let draft = runtime.prepare_interval_transfer(&actions, 7).unwrap();
+    let mut receiptless = Runtime::compile(runtime.snapshot()).unwrap();
+    let discarded = receiptless.prepare_interval_transfer(&actions, 7).unwrap();
+    let stale = receiptless.prepare_interval_transfer(&actions, 7).unwrap();
     assert_eq!(draft.transactions(), ordinary.transactions());
     let expected = reference.commit(ordinary).unwrap();
     let actual = runtime.commit_interval_consumption(draft).unwrap();
+    receiptless.commit_interval_consumption_without_receipts(discarded).unwrap();
+    assert_eq!(receiptless.snapshot(), runtime.snapshot());
+    assert!(receiptless.commit_interval_consumption_without_receipts(stale).is_err());
     assert_eq!(actual.movements, expected.0);
     assert_eq!(actual.spoiled, expected.1);
     assert_eq!(

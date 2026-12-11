@@ -101,17 +101,24 @@ impl Plan {
         Ok(Some(draft))
     }
     pub fn accepted_offers(&self, decisions: &DecisionDraft) -> Vec<&Offer> {
-        decisions.events().par_iter().filter_map(|event| {
-            if event.outcome != Outcome::Accepted {
-                return None;
-            }
-            let index = self.selected.binary_search_by_key(&event.offer, |row| row.1.offer).ok()?;
-            Some(&self.selected[index].2)
-        }).collect()
+        decisions
+            .events()
+            .par_iter()
+            .filter_map(|event| {
+                if event.outcome != Outcome::Accepted {
+                    return None;
+                }
+                let index = self
+                    .selected
+                    .binary_search_by_key(&event.offer, |row| row.1.offer)
+                    .ok()?;
+                Some(&self.selected[index].2)
+            })
+            .collect()
     }
 
     /// Give all movement legs unique identities before interval-wide arbitration.
-    pub fn interval_actions(&self) -> Result<Vec<Transaction>, String> {
+    pub fn interval_actions(&mut self) -> Result<&[Transaction], String> {
         let counts: Vec<_> = self
             .actions
             .par_iter()
@@ -125,18 +132,15 @@ impl Plan {
         {
             return Err("trade leg overflow".into());
         }
-        Ok(self
-            .actions
-            .par_iter()
-            .zip(offsets.par_iter())
-            .map(|(action, &offset)| {
-                let mut next = action.clone();
-                for (index, movement) in next.movements.iter_mut().enumerate() {
+        self.actions
+            .par_iter_mut()
+            .zip(offsets)
+            .for_each(|(action, offset)| {
+                for (index, movement) in action.movements.iter_mut().enumerate() {
                     movement.id = offset as u64 + index as u64 + 1;
                 }
-                next
-            })
-            .collect())
+            });
+        Ok(&self.actions)
     }
     /// Reconcile outcomes from the physical draft prepared directly from these actions.
     pub fn interval_decisions(
@@ -272,7 +276,7 @@ impl Context<'_> {
             offers.par_sort_unstable_by_key(|row| row.id);
         }
         let rows: Vec<_> = selected
-            .par_iter()
+            .into_par_iter()
             .enumerate()
             .map(|(index, event)| {
                 let action = action_base
@@ -309,7 +313,7 @@ impl Context<'_> {
                     .collect::<Result<Vec<_>, String>>()?;
                 Ok((
                     action,
-                    event.clone(),
+                    event,
                     offer.clone(),
                     Transaction {
                         id: action,
@@ -319,11 +323,10 @@ impl Context<'_> {
                 ))
             })
             .collect::<Result<_, String>>()?;
-        let actions = rows.par_iter().map(|row| row.3.clone()).collect();
-        let selected = rows
+        let (actions, selected) = rows
             .into_par_iter()
-            .map(|(action, event, offer, _)| (action, event, offer))
-            .collect();
+            .map(|(action, event, offer, physical)| (physical, (action, event, offer)))
+            .unzip();
         Ok(Plan {
             actions,
             selected,

@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 const SHARDS: usize = 64;
 const PARALLEL_CHANGES: usize = 256;
 type Deadline = (u64, Place);
+type Edit = (usize, Place, Option<u64>, Option<u64>);
 
 fn shard(place: Place) -> usize {
     let key = match place {
@@ -19,6 +20,21 @@ fn shard(place: Place) -> usize {
     };
     let mix = key ^ (key >> 6) ^ (key >> 19);
     (mix as usize) & (SHARDS - 1)
+}
+
+fn expiry_edit(before: &[Container], (index, after): &(usize, Container)) -> Option<Edit> {
+    let old = before[*index].next_expiry;
+    let new = after.next_expiry;
+    (old != new).then(|| (shard(after.place), after.place, old, new))
+}
+
+fn publish_edit(rows: &mut BTreeSet<Deadline>, place: Place, old: Option<u64>, new: Option<u64>) {
+    if let Some(old) = old {
+        rows.remove(&(old, place));
+    }
+    if let Some(new) = new {
+        rows.insert((new, place));
+    }
 }
 
 pub(super) struct ExpiryIndex {
@@ -62,35 +78,50 @@ impl ExpiryIndex {
     }
 
     pub fn update(&mut self, before: &[Container], changes: &[(usize, Container)]) {
-        let edits = |(index, after): &(usize, Container)| {
-            let old = before[*index].next_expiry;
-            let new = after.next_expiry;
-            (old != new).then(|| (shard(after.place), after.place, old, new))
-        };
-        let publish = |rows: &mut BTreeSet<Deadline>, place, old, new| {
-            if let Some(old) = old {
-                rows.remove(&(old, place));
-            }
-            if let Some(new) = new {
-                rows.insert((new, place));
-            }
-        };
         if changes.len() < PARALLEL_CHANGES {
-            let mut refresh = false;
-            for (slot, place, old, new) in changes.iter().filter_map(edits) {
-                refresh |= old.is_some() && old == self.next;
-                if let Some(new) = new {
-                    self.next = Some(self.next.map_or(new, |current| current.min(new)));
-                }
-                publish(&mut self.shards[slot], place, old, new);
-            }
-            if refresh {
-                self.refresh();
-            }
-            return;
+            self.publish_edits(changes.iter().filter_map(|row| expiry_edit(before, row)));
+        } else {
+            self.publish_grouped(
+                changes
+                    .par_iter()
+                    .filter_map(|row| expiry_edit(before, row))
+                    .collect(),
+            );
         }
+    }
 
-        let mut edits: Vec<_> = changes.par_iter().filter_map(edits).collect();
+    pub fn update_runs(&mut self, before: &[Container], runs: &[Vec<(usize, Container)>]) {
+        let count: usize = runs.iter().map(Vec::len).sum();
+        if count < PARALLEL_CHANGES {
+            self.publish_edits(
+                runs.iter()
+                    .flatten()
+                    .filter_map(|row| expiry_edit(before, row)),
+            );
+        } else {
+            let edits = runs
+                .par_iter()
+                .flat_map_iter(|changes| changes.iter().filter_map(|row| expiry_edit(before, row)))
+                .collect();
+            self.publish_grouped(edits);
+        }
+    }
+
+    fn publish_edits(&mut self, edits: impl Iterator<Item = Edit>) {
+        let mut refresh = false;
+        for (slot, place, old, new) in edits {
+            refresh |= old.is_some() && old == self.next;
+            if let Some(new) = new {
+                self.next = Some(self.next.map_or(new, |current| current.min(new)));
+            }
+            publish_edit(&mut self.shards[slot], place, old, new);
+        }
+        if refresh {
+            self.refresh();
+        }
+    }
+
+    fn publish_grouped(&mut self, mut edits: Vec<Edit>) {
         if edits.is_empty() {
             return;
         }
@@ -109,7 +140,7 @@ impl ExpiryIndex {
                     return;
                 }
                 for &(_, place, old, new) in edits {
-                    publish(rows, place, old, new);
+                    publish_edit(rows, place, old, new);
                 }
             });
         self.refresh();

@@ -1064,6 +1064,18 @@ impl Store {
             && !check_items
             && !advance
             && additions.is_empty()
+            && self
+                .next_expiry()
+                .is_none_or(|at| at > self.state.expiry_millis.unwrap_or(self.state.tick))
+            && let Some(inner) =
+                game_lot_batches::prepare_disjoint_swaps(&self.state, self.instance, transactions)?
+        {
+            return self.item_draft(inner, additions, false);
+        }
+        if !thermal
+            && !check_items
+            && !advance
+            && additions.is_empty()
             && let Some(inner) = game_lot_batches::prepare_disjoint_transformations(
                 &self.state,
                 self.instance,
@@ -1317,9 +1329,7 @@ impl Store {
                 changes.into_par_iter().for_each(drop);
             }
             game_lot_planning::Changes::Runs(mut runs) => {
-                for run in &runs {
-                    self.expiry.update(&self.state.containers, run);
-                }
+                self.expiry.update_runs(&self.state.containers, &runs);
                 publish_runs(&mut self.state.containers, &mut runs, 0);
                 runs.into_par_iter().flat_map_iter(|run| run).for_each(drop);
             }

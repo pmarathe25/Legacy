@@ -299,12 +299,33 @@ impl Runtime {
         &mut self,
         draft: IntervalConsumptionDraft,
     ) -> Result<PhysicalOutcomes, String> {
+        self.publish_interval_transfer(draft, true)
+    }
+
+    /// Commit after the host has already reconciled the observable receipts.
+    pub fn commit_interval_consumption_without_receipts(
+        &mut self,
+        draft: IntervalConsumptionDraft,
+    ) -> Result<(), String> {
+        self.publish_interval_transfer(draft, false).map(drop)
+    }
+
+    fn publish_interval_transfer(
+        &mut self,
+        mut draft: IntervalConsumptionDraft,
+        receipts: bool,
+    ) -> Result<PhysicalOutcomes, String> {
         self.validate_interval_consumption(&draft)?;
         let epoch = self
             .epoch
             .checked_add(1)
             .ok_or("physical work revision overflow")?;
-        let transactions = draft.custody.transactions().par_iter().copied().collect();
+        let transactions = if receipts {
+            draft.custody.transactions().par_iter().copied().collect()
+        } else {
+            draft.custody.take_outcome_batch();
+            Vec::new()
+        };
         let (movements, spoiled) = self.store.commit(draft.custody)?;
         self.work_interval
             .as_mut()

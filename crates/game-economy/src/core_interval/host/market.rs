@@ -170,7 +170,7 @@ impl CoreHost {
             together: (self.walking().is_some() || self.confinement().is_some())
                 .then_some(&together),
         };
-        let Some(plan) = context.trade(&mut busy, 1)? else {
+        let Some(mut plan) = context.trade(&mut busy, 1)? else {
             return Ok(CoreMarketResults::default());
         };
         let actors = plan.actors();
@@ -185,7 +185,7 @@ impl CoreHost {
         let physical = self
             .core
             .physical
-            .prepare_interval_transfer(&actions, self.core.seed)?;
+            .prepare_interval_transfer(actions, self.core.seed)?;
         let decisions = plan.interval_decisions(owner, tick, physical.transactions())?;
         let Some(decisions) = decisions else {
             return Ok(CoreMarketResults {
@@ -199,17 +199,26 @@ impl CoreHost {
             .par_iter()
             .map(|event| event.offer)
             .collect();
-        let accepted = plan.accepted_offers(&decisions);
+        let accepted =
+            if owner.conventions.is_some() || owner.demand.is_some() || self.health.is_some() {
+                plan.accepted_offers(&decisions)
+            } else {
+                Vec::new()
+            };
         let trade_units = owner.conventions.as_ref().map(|conventions| {
             conventions.observe_exchanges(&accepted, now, |id| {
                 self.core.person(id).is_some_and(|row| row.controlled)
             })
         });
-        let mut contacts: Vec<_> = accepted.par_iter()
-            .map(|offer| (offer.proposer, offer.recipient))
-            .collect();
-        contacts.par_sort_unstable();
-        let health = self.stage_contact_health(None, &contacts, tick)?;
+        let health = if self.health.is_some() {
+            let contacts: Vec<_> = accepted
+                .par_iter()
+                .map(|offer| (offer.proposer, offer.recipient))
+                .collect();
+            self.stage_contact_health(None, &contacts, tick)?
+        } else {
+            None
+        };
         let tools = self.stage_tools(&[], None, physical.item_updates())?;
         let writing = self.stage_written_page_removals(physical.item_updates());
         let mut opinions = self
@@ -222,17 +231,24 @@ impl CoreHost {
         }
         self.core
             .physical
-            .validate_interval_consumption(&physical)?;
-        self.core.physical.commit_interval_consumption(physical)?;
-        let market = self.market.as_mut().expect("checked personal exchange owner");
+            .commit_interval_consumption_without_receipts(physical)?;
+        let market = self
+            .market
+            .as_mut()
+            .expect("checked personal exchange owner");
         decisions.commit(market);
         if let Some(demand) = &mut market.demand {
             std::sync::Arc::make_mut(demand).observe(&accepted, now);
         }
         let unit_changes = trade_units.map_or_else(Vec::new, |draft| {
             if !draft.edits.is_empty() {
-                std::sync::Arc::make_mut(market.conventions.as_mut().expect("observed trade conventions"))
-                    .publish(draft.edits);
+                std::sync::Arc::make_mut(
+                    market
+                        .conventions
+                        .as_mut()
+                        .expect("observed trade conventions"),
+                )
+                .publish(draft.edits);
             }
             draft.changes
         });

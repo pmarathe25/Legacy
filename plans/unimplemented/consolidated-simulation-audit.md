@@ -14,6 +14,17 @@ to track rates, deadlines, and behavior under different advance sizes. The
 
 ## Verified restoration checkpoints
 
+- Independent reciprocal exchanges settle together in parallel over exclusive
+  custody pairs. They preserve dated batches, apply simultaneous carrying
+  limits, and publish both legs or neither. Shared endpoints use the general
+  arbiter. Its custody and receipts agreed exactly with the new planner in a
+  fixture of 25,000 exchanges. From one to six workers, median preparation
+  ranged from 84 to 133 ms on the new path and 345 to 647 ms on the general
+  path on the loaded host. The measurements do not establish near-linear
+  scaling. Ordered custody changes publish expiry edits by index shard in
+  one pass, and the market consumes its staged acceptance records without
+  materializing movement receipts it has already reconciled.
+
 - A borrower can compare acceptable loan offers using personal resale
   estimates for both the goods received and the goods promised. In the
   composed test, a completed exchange made the borrower choose timber.
